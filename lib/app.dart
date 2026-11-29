@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import 'core/theme.dart';
+import 'features/day/now_tag.dart' show scrollToNowProvider;
 import 'router.dart';
 import 'services/contact_actions.dart';
 import 'services/notifications.dart';
@@ -49,9 +50,21 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     super.dispose();
   }
 
+  DateTime? _pausedAt;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _onOpen();
+    if (state == AppLifecycleState.paused) _pausedAt = DateTime.now();
+    if (state == AppLifecycleState.resumed) {
+      _onOpen();
+      // رجع بعد أكثر من دقيقتين: نمرّر للعنصر الحالي. أقل من كذا: مكانه.
+      final away = _pausedAt == null
+          ? Duration.zero
+          : DateTime.now().difference(_pausedAt!);
+      if (away > const Duration(minutes: 2)) {
+        ref.read(scrollToNowProvider.notifier).request();
+      }
+    }
   }
 
   /// عند الفتح: تحديث الساعة، إقفال الأيام الماضية، وإعادة جدولة التنبيهات.

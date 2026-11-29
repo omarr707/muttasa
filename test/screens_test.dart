@@ -335,6 +335,14 @@ Map<String, ItemLog> pastLogs() {
 }
 
 void main() {
+  // نبضة «الحين» تتكرر، فنطفئ الحركة في الاختبار مثل «تقليل الحركة».
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+  });
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   setUpAll(() async {
     tzdata.initializeTimeZones();

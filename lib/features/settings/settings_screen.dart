@@ -129,7 +129,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 SettingsRow(
                   icon: Icons.local_cafe_outlined,
-                  title: 'الطلعات',
+                  title: 'الطلعات والتسوق',
                   subtitle: outingsSummary(contacts),
                   onTap: () => pushPage(context, const OutingsPage()),
                 ),
@@ -214,7 +214,7 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'مُتَّسَع ${nums('0.7.0')}',
+                'مُتَّسَع ${nums('0.8.0')}',
                 style: T.micro.copyWith(color: context.c.muted),
               ),
             ),

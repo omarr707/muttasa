@@ -26,6 +26,7 @@ class EngineInput {
     this.holidays = const [],
     this.partner = const PartnerShare(),
     this.imported = const [],
+    this.contactSwaps = const {},
     required this.prayers,
     required this.today,
     required this.nowMinute,
@@ -59,6 +60,9 @@ class EngineInput {
   /// مواعيد التقويم المستوردة (قراءة فقط).
   final List<ImportedEvent> imported;
 
+  /// تبديل طريقة التواصل من البطاقة، بمفتاح [recordKey].
+  final Map<String, ContactWay> contactSwaps;
+
   /// مواقيت اليوم. لمن اختار «بدون» دين تُستخدم مراسٍ محايدة.
   final DayPrayers Function(Day) prayers;
   final Day today;
@@ -88,6 +92,7 @@ class EngineInput {
     holidays: holidays,
     partner: partner,
     imported: imported,
+    contactSwaps: contactSwaps,
     prayers: prayers,
     today: today ?? this.today,
     nowMinute: nowMinute ?? this.nowMinute,
@@ -243,8 +248,11 @@ class ScheduleEngine {
     final ctx = contextFor(d);
     final pr = prayersFor(d);
     // في الصيام ينتهي النوم قبل الفجر بساعة على الأقل (للسحور).
-    final wake = ctx.fasting && pr.fajr - 60 < _p.wake
-        ? (pr.fajr - 60).clamp(0, minutesPerDay)
+    final lastTen =
+        ctx.ramadan && _season.lastTen && (ctx.hijri?.day ?? 0) >= 21;
+    final suhoorLead = _season.suhoorBefore.clamp(30, 60) + (lastTen ? 45 : 15);
+    final wake = ctx.fasting && pr.fajr - suhoorLead < _p.wake
+        ? (pr.fajr - suhoorLead).clamp(0, minutesPerDay)
         : _p.wake;
     final bed = bedtimeOn(d);
     final busy = <Busy>[];
@@ -404,7 +412,7 @@ class ScheduleEngine {
             ruleKey: 'prayers',
             kind: ItemKind.prayer,
             title: 'صلاة التراويح',
-            subtitle: 'رمضان',
+            subtitle: _season.taraweehPlace.label,
             icon: 'prayer',
             start: pr.isha + 20,
             end: pr.isha + 80,
@@ -646,13 +654,17 @@ class ScheduleEngine {
             key: 'meal:suhoor',
             kind: ItemKind.meal,
             title: 'السحور',
-            subtitle: 'قبل الفجر',
-            icon: 'meal',
-            duration: 25,
+            subtitle: 'قبل الفجر بـ ${_season.suhoorBefore} د',
+            icon: 'moon',
+            duration: 30,
             window: Window.any,
-            span: Span((pr.fajr - 60).clamp(0, minutesPerDay), pr.fajr - 5),
-            preferred: pr.fajr - 45,
-            track: TrackMode.confirm,
+            span: Span(
+              (pr.fajr - _season.suhoorBefore - 15).clamp(0, minutesPerDay),
+              pr.fajr - 5,
+            ),
+            preferred: pr.fajr - _season.suhoorBefore,
+            track: TrackMode.auto,
+            counted: false,
             category: 'meals',
           ),
         );
@@ -670,11 +682,13 @@ class ScheduleEngine {
               (pr.maghrib + 120).clamp(0, minutesPerDay),
             ),
             preferred: pr.maghrib + 20,
-            track: TrackMode.confirm,
+            track: TrackMode.auto,
+            counted: false,
             category: 'meals',
           ),
         );
       }
+      if (ctx.ramadan) queue.addAll(_ramadanFlex(d, ctx, pr, wake, bed));
     } else {
       for (final r in meals) {
         queue.addAll(_flexFromRule(d, r, r.config as FlexConfig, withWeekly));
@@ -1420,11 +1434,122 @@ class ScheduleEngine {
   }
 
   // ---------------------------------------------------------------------------
+  // رمضان: النوم والورد والعشر الأواخر
+  // ---------------------------------------------------------------------------
+
+  List<_Flex> _ramadanFlex(
+    Day d,
+    DayContext ctx,
+    DayPrayers pr,
+    int wake,
+    int bed,
+  ) {
+    final s = _season;
+    final out = <_Flex>[];
+    final end = bed.clamp(0, minutesPerDay);
+    final hd = ctx.hijri?.day ?? 1;
+    // النوم: القيلولة في المقسّم، أو النوم بعد الفجر.
+    final work = _ruleOfKind<WorkConfig>(rulesOn(d));
+    final periods = work == null
+        ? const <WorkPeriod>[]
+        : workPeriodsOn(d, work);
+    if (s.ramadanSleepMode == RamadanSleep.split) {
+      final after = periods.isEmpty ? 15 * 60 : periods.last.end + 20;
+      out.add(
+        _Flex(
+          key: 'ramadan:nap',
+          kind: ItemKind.habit,
+          title: 'قيلولة',
+          subtitle: 'رمضان · ساعة',
+          icon: 'sleep',
+          duration: 60,
+          window: Window.any,
+          span: Span(
+            after.clamp(wake, end),
+            (pr.maghrib - 60).clamp(wake, end),
+          ),
+          preferred: after,
+          track: TrackMode.auto,
+          counted: false,
+          category: 'sleep',
+        ),
+      );
+    } else if (s.ramadanSleepMode == RamadanSleep.fajr) {
+      final start = pr.fajr + 30;
+      final limit = periods.isEmpty ? 11 * 60 : periods.first.start - 45;
+      // نترك نص ساعة للأذكار والورد بعد الفجر، ونخلي الموعد يتحرك داخل الفترة.
+      final dur = (limit - start - 30).clamp(0, 210);
+      if (dur >= 60) {
+        out.add(
+          _Flex(
+            key: 'ramadan:morningSleep',
+            kind: ItemKind.habit,
+            title: 'النوم بعد الفجر',
+            subtitle: 'رمضان',
+            icon: 'sleep',
+            duration: dur,
+            window: Window.any,
+            span: Span(start, limit),
+            preferred: start,
+            track: TrackMode.auto,
+            counted: false,
+            category: 'sleep',
+          ),
+        );
+      }
+    }
+    // ورد القرآن: جزء لكل ختمة في اليوم، يتوزّع في الوقت الفاضي.
+    if (s.khatmas > 0) {
+      final juz = ((hd - 1) * s.khatmas) % 30 + 1;
+      out.add(
+        _Flex(
+          key: 'ramadan:quran',
+          kind: ItemKind.quran,
+          title: 'ورد القرآن',
+          subtitle: s.khatmas == 1
+              ? 'جزء $juz من 30'
+              : '${s.khatmas} أجزاء · من جزء $juz',
+          icon: 'quran',
+          duration: 30 * s.khatmas.clamp(1, 3),
+          window: Window.any,
+          span: Span(wake, end),
+          preferred: (pr.asr + 30).clamp(wake, end),
+          track: TrackMode.confirm,
+          category: 'quran',
+        ),
+      );
+    }
+    // العشر الأواخر: قيام الليل قبل السحور.
+    if (s.lastTen && hd >= 21) {
+      final at = pr.fajr - s.suhoorBefore - 30;
+      out.add(
+        _Flex(
+          key: 'ramadan:qiyam',
+          kind: ItemKind.prayer,
+          title: 'قيام الليل',
+          subtitle: 'العشر الأواخر',
+          icon: 'moon',
+          duration: 30,
+          window: Window.any,
+          span: Span(
+            wake.clamp(0, minutesPerDay),
+            (pr.fajr - 10).clamp(0, minutesPerDay),
+          ),
+          preferred: at.clamp(wake, minutesPerDay),
+          track: TrackMode.confirm,
+          category: 'prayer',
+        ),
+      );
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
   // التواصل مع الناس
   // ---------------------------------------------------------------------------
 
   /// توزيع الأسبوع: من يُقترح في أي يوم. ثابت طوال الأسبوع لأنه لا يقرأ
-  /// إلا السجلات التي قبل بدايته.
+  /// إلا السجلات التي قبل بدايته. والطريقة لكل مرة في [contactWay].
   Map<Day, List<Person>> contactWeek(Day anyDay) {
     final ws = anyDay.weekStart;
     final cached = _contactCache[ws];
@@ -1443,7 +1568,8 @@ class ScheduleEngine {
       final prev = last[pid];
       if (prev == null || l.date.isAfter(prev)) last[pid] = l.date;
     }
-    Day lastOf(Person p) => last[p.id] ?? p.addedAt.add(-p.freq.days);
+    Day lastOf(Person p) =>
+        last[p.id] ?? p.addedAt.add(-(p.interval ?? 7).round());
     var allowed = [
       for (var i = 0; i < 7; i++)
         if (!c.excludedDays.contains(ws.add(i).weekday)) i,
@@ -1454,29 +1580,46 @@ class ScheduleEngine {
       if (!l.any((x) => x.id == p.id)) l.add(p);
     }
 
-    // أصحاب التكرار القصير (أقل من أسبوع): كل N يوم من آخر تواصل.
-    // الزيارة اليومية غير منطقية، فنعاملها اتصالًا.
-    final short = input.people.where((p) => p.freq.days < 7).toList();
+    bool isWeekend(Day d) => _p.weekend.contains(d.weekday);
+
+    // الزيارة الثابتة: نفس اليوم كل أسبوع.
+    for (final p in input.people) {
+      final vd = p.visitDay;
+      if (vd == null || p.times <= 0) continue;
+      final d = ws.add((vd - ws.weekday + 7) % 7);
+      put(d, p);
+      _wayCache['${d.key}:${p.id}'] = ContactWay.visit;
+    }
+
+    // التكرار القصير (أقل من أسبوع): كل [interval] يوم من آخر تواصل.
+    final short = input.people.where((p) => (p.interval ?? 99) < 7).toList();
     for (final p in short) {
-      var d = lastOf(p).add(p.freq.days);
-      if (d.isBefore(ws)) d = ws;
-      while (d.isBefore(ws.add(7))) {
-        // يوم مستثنى؟ أقرب يوم مسموح بعده داخل الأسبوع.
-        var k = d.difference(ws);
+      final iv = p.interval!;
+      var t = lastOf(p).difference(ws) + iv;
+      if (t < 0) t = 0;
+      final days = <int>[];
+      while (t < 7) {
+        var k = t.round();
         while (k < 7 && !allowed.contains(k)) {
           k++;
         }
         if (k >= 7) break;
-        put(ws.add(k), p);
-        d = ws.add(k).add(p.freq.days);
+        final d = ws.add(k);
+        if (!(out[d]?.any((x) => x.id == p.id) ?? false)) {
+          put(d, p);
+          days.add(k);
+        }
+        t = k + iv;
       }
+      _assignWays(p, ws, days, isWeekend, c.visitsWeekendOnly);
     }
 
     // الباقي: مرة في الأسبوع إذا حان موعده، بالأولوية: مناسبة خلال أسبوع
     // ثم الأطول بدون تواصل. ونوزّعهم بحد أقصى في اليوم.
+    int every(Person p) => p.interval!.round();
     bool soon(Person p) => occasionSoon(p, ws, days: 6);
     bool due(Person p) =>
-        soon(p) || !lastOf(p).add(p.freq.days).isAfter(ws.add(6));
+        soon(p) || !lastOf(p).add(every(p)).isAfter(ws.add(6));
     int byStale(Person a, Person b) {
       final o = (soon(b) ? 1 : 0) - (soon(a) ? 1 : 0);
       if (o != 0) return o;
@@ -1484,37 +1627,36 @@ class ScheduleEngine {
       return x != 0 ? x : a.name.compareTo(b.name);
     }
 
-    final all = input.people.where((p) => p.freq.days >= 7 && due(p)).toList()
-      ..sort(byStale);
+    final all =
+        input.people.where((p) => (p.interval ?? 0) >= 7 && due(p)).toList()
+          ..sort(byStale);
     // الزيارات في عطلة نهاية الأسبوع فقط (إذا الخيار مفعّل).
     bool weekendVisit(Person p) =>
-        p.method == ContactMethod.visit && c.visitsWeekendOnly;
+        _wayAt(p, ws) == ContactWay.visit && c.visitsWeekendOnly;
     final visits = all.where(weekendVisit).toList();
     final chosen = all.where((p) => !weekendVisit(p)).toList();
     final weekendDays = [
       for (final i in allowed)
-        if (_p.weekend.contains(ws.add(i).weekday)) ws.add(i),
+        if (isWeekend(ws.add(i))) ws.add(i),
     ];
     for (var k = 0; k < visits.length; k++) {
       final day = weekendDays.isEmpty
           ? ws.add(6)
           : weekendDays[k % weekendDays.length];
       put(day, visits[k]);
+      _wayCache['${day.key}:${visits[k].id}'] = ContactWay.visit;
     }
     final cap = c.maxPerDay.clamp(1, 10);
     int load(int i) => (out[ws.add(i)] ?? const <Person>[])
-        .where((p) => p.freq.days >= 7)
+        .where((p) => (p.interval ?? 0) >= 7)
         .length;
     final n = chosen.length;
     final len = allowed.length;
     for (var k = 0; k < n; k++) {
-      // توزيع متساوٍ على الأيام المسموحة، من منتصف كل حصة. ولو امتلأ اليوم
-      // ننتقل لأقرب يوم بعده فيه مكان، وإلا يتأجل للأسبوع الجاي.
-      // وما نقترحه قبل موعده (إلا لو عنده مناسبة).
       final p = chosen[k];
       final earliest = soon(p)
           ? 0
-          : lastOf(p).add(p.freq.days).difference(ws).clamp(0, 6);
+          : lastOf(p).add(every(p)).difference(ws).clamp(0, 6);
       final idx = ((k * len + len ~/ 2) ~/ n).clamp(0, len - 1);
       int? slot;
       for (var j = 0; j < len; j++) {
@@ -1525,9 +1667,61 @@ class ScheduleEngine {
         }
       }
       if (slot == null) continue;
-      put(ws.add(slot), p);
+      final d = ws.add(slot);
+      put(d, p);
+      _wayCache['${d.key}:${p.id}'] = _wayAt(p, ws);
     }
     return out;
+  }
+
+  final _wayCache = <String, ContactWay>{};
+
+  /// الطريقة حسب الدورة: رقم المرة منذ الإضافة على نمط التوزيع.
+  ContactWay _wayAt(Person p, Day d) {
+    final pattern = wayPattern(p.distribution);
+    if (pattern.isEmpty) return p.waysOrLegacy.first;
+    final iv = p.interval ?? 7;
+    final idx = (d.difference(p.addedAt) / iv).round();
+    return pattern[idx % pattern.length];
+  }
+
+  void _assignWays(
+    Person p,
+    Day ws,
+    List<int> days,
+    bool Function(Day) isWeekend,
+    bool weekendOnly,
+  ) {
+    final ways = [for (final k in days) _wayAt(p, ws.add(k))];
+    if (weekendOnly) {
+      // الزيارة تروح لأقرب يوم عطلة من أيام الشخص، وإلا تصير اتصالًا.
+      for (var i = 0; i < ways.length; i++) {
+        if (ways[i] != ContactWay.visit || isWeekend(ws.add(days[i]))) continue;
+        final j = [
+          for (var x = 0; x < days.length; x++)
+            if (isWeekend(ws.add(days[x])) && ways[x] != ContactWay.visit) x,
+        ].firstOrNull;
+        if (j != null) {
+          ways[i] = ways[j];
+          ways[j] = ContactWay.visit;
+        } else {
+          ways[i] = p.waysOrLegacy.contains(ContactWay.call)
+              ? ContactWay.call
+              : ContactWay.message;
+        }
+      }
+    }
+    for (var i = 0; i < days.length; i++) {
+      _wayCache['${ws.add(days[i]).key}:${p.id}'] = ways[i];
+    }
+  }
+
+  /// طريقة التواصل مع [p] في يوم [d]، بعد تبديل المستخدم إن وُجد.
+  ContactWay contactWay(Person p, Day d) {
+    contactWeek(d);
+    final sw = input.contactSwaps[recordKey(d, p.itemKey)];
+    if (sw != null) return sw;
+    return _wayCache['${d.key}:${p.id}'] ?? _wayAt(p, d);
   }
 
   /// يوم الطلعة في أسبوعها: أول يوم مسموح في الأسبوع، كل [everyWeeks] أسبوع
@@ -1584,19 +1778,29 @@ class ScheduleEngine {
       c.windowEnd.clamp(wake, bed.clamp(0, minutesPerDay)),
     );
     for (final p in contactWeek(d)[d] ?? const <Person>[]) {
-      if (p.method == ContactMethod.visit && p.freq.days >= 7) {
+      var way = contactWay(p, d);
+      if (way == ContactWay.call && !c.calls) way = ContactWay.message;
+      if (way == ContactWay.message && !c.messages) way = ContactWay.call;
+      final sub = '${p.relation.label} · ${p.freqLabel}';
+      if (way == ContactWay.visit) {
         final end = bed.clamp(0, minutesPerDay);
+        final fixedVisit = p.visitDay == d.weekday;
         out.add(
           _Flex(
             key: p.itemKey,
             kind: ItemKind.contact,
             title: 'زُر ${p.name}',
-            subtitle: '${p.relation.label} · ${p.freq.label}',
+            subtitle: fixedVisit ? 'زيارة ثابتة · ${p.relation.label}' : sub,
             icon: 'visit',
             duration: 60,
             window: Window.afternoon,
-            span: Span((16 * 60).clamp(wake, end), end),
-            preferred: c.windowStart.clamp(wake, end),
+            span: Span(
+              (fixedVisit ? pr.asr + 20 : 16 * 60).clamp(wake, end),
+              end,
+            ),
+            preferred: fixedVisit
+                ? (pr.asr + 30).clamp(wake, end)
+                : c.windowStart.clamp(wake, end),
             track: TrackMode.confirm,
             category: 'contacts',
             isExtra: true,
@@ -1605,15 +1809,13 @@ class ScheduleEngine {
         );
         continue;
       }
-      final call = (p.method == ContactMethod.call && c.calls) || !c.messages;
+      final call = way == ContactWay.call;
       out.add(
         _Flex(
           key: p.itemKey,
           kind: ItemKind.contact,
           title: call ? 'اتصل ب${p.name}' : 'أرسل لـ${p.name}',
-          subtitle: call
-              ? '${p.relation.label} · ${p.freq.label}'
-              : contactDraft(p, c.windowStart),
+          subtitle: call ? sub : contactDraft(p, c.windowStart),
           icon: call ? 'call' : 'message',
           duration: call ? 15 : 5,
           window: Window.night,
@@ -1626,8 +1828,74 @@ class ScheduleEngine {
         ),
       );
     }
+    // ميزات العائلة: «وقت لنا» مساء الخميس، و«رسالة لطيفة» مرة بالأسبوع.
+    for (final p in input.people.where((p) => p.relation.spouse)) {
+      if (p.features.contains('usTime') && d.weekday == DateTime.thursday) {
+        final end = bed.clamp(0, minutesPerDay);
+        out.add(
+          _Flex(
+            key: 'usTime:${p.id}',
+            kind: ItemKind.event,
+            title: 'وقت لنا',
+            subtitle: 'مع ${p.name}',
+            icon: 'friends',
+            duration: 90,
+            window: Window.night,
+            span: Span((19 * 60).clamp(wake, end), end),
+            preferred: (20 * 60).clamp(wake, end),
+            track: TrackMode.confirm,
+            category: 'outings',
+            isExtra: true,
+            personId: p.id,
+          ),
+        );
+      }
+      if (p.features.contains('kindMsg') && d.weekday == DateTime.monday) {
+        out.add(
+          _Flex(
+            key: 'kindMsg:${p.id}',
+            kind: ItemKind.contact,
+            title: 'رسالة لطيفة لـ${p.name}',
+            subtitle: kindMessages(p)[d.difference(p.addedAt).abs() ~/ 7 % 3],
+            icon: 'message',
+            duration: 5,
+            window: Window.any,
+            span: Span(wake, bed.clamp(0, minutesPerDay)),
+            preferred: (13 * 60).clamp(wake, bed.clamp(0, minutesPerDay)),
+            track: TrackMode.confirm,
+            category: 'contacts',
+            isExtra: true,
+            personId: p.id,
+          ),
+        );
+      }
+    }
     if (c.occasions) {
       for (final p in input.people) {
+        for (final o in p.occasions.where(
+          (o) => o.kind == OccasionKind.anniversary && o.on(d.add(7)),
+        )) {
+          final gift = p.giftBudget != null
+              ? 'فكرة هدية ${p.giftBudget} ر.س · ${giftIdea(o.kind, p.giftBudget!)}'
+              : 'فكّر بهدية أو طلعة';
+          out.add(
+            _Flex(
+              key: 'occasionSoon:${p.id}:${o.kind.name}',
+              kind: ItemKind.contact,
+              title: 'ذكرى زواجكم بعد أسبوع',
+              subtitle: gift,
+              icon: 'gift',
+              duration: 10,
+              window: Window.any,
+              span: Span(wake, bed.clamp(0, minutesPerDay)),
+              preferred: (20 * 60).clamp(wake, bed.clamp(0, minutesPerDay)),
+              track: TrackMode.confirm,
+              category: 'contacts',
+              isExtra: true,
+              personId: p.id,
+            ),
+          );
+        }
         for (final o in p.occasions.where((o) => o.on(d))) {
           final gift = c.gifts && p.giftBudget != null
               ? 'فكرة هدية ${p.giftBudget} ر.س · ${giftIdea(o.kind, p.giftBudget!)}'

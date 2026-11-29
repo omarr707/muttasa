@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -109,10 +110,25 @@ EngineInput buildInput(
   holidays: holidays,
   partner: d.partner,
   imported: d.calendar.events,
+  contactSwaps: contactSwapsOf(d.meta),
   prayers: calc?.forDay ?? (_) => DayPrayers.neutral,
   today: today,
   nowMinute: 0,
 );
+
+/// تبديلات طريقة التواصل من البطاقة (مخزنة في meta).
+Map<String, ContactWay> contactSwapsOf(Map<String, String> meta) {
+  final raw = meta['contactSwaps'];
+  if (raw == null || raw.isEmpty) return const {};
+  try {
+    final m = (jsonDecode(raw) as Map).cast<String, String>();
+    return {
+      for (final e in m.entries) e.key: ContactWay.values.byName(e.value),
+    };
+  } catch (_) {
+    return const {};
+  }
+}
 
 /// dayPlanProvider(date): يجمع القواعد السارية وسياق اليوم وتعديلاته، ثم يستدعي المحرك.
 final dayPlanProvider = Provider.family<DayPlan, Day>(
@@ -469,6 +485,27 @@ class AppController extends Notifier<AppData> {
     }
     await _repo.savePeople(list);
     state = state.copyWith(people: list);
+    // الأبناء مع «طلعة عائلية»: نفعّل طلعة العائلة ونضيفهم لها.
+    if (p.relation == Relation.child && p.features.contains('outing')) {
+      final o = state.contacts.outing(OutingKind.family);
+      await updateContacts(
+        state.contacts.withOuting(
+          o.copyWith(enabled: true, people: {...o.people, p.id}.toList()),
+        ),
+      );
+    }
+  }
+
+  /// «خلّها رسالة / زيارة» من بطاقة التواصل: تبديل لليوم فقط.
+  Future<void> swapContactWay(Day d, String itemKey, ContactWay w) async {
+    final m = {
+      for (final e in contactSwapsOf(state.meta).entries)
+        // نحتفظ بآخر 60 يوم فقط.
+        if (!Day.parse(e.key.split('|').first).isBefore(d.add(-60)))
+          e.key: e.value.name,
+    };
+    m[recordKey(d, itemKey)] = w.name;
+    await setMeta('contactSwaps', jsonEncode(m));
   }
 
   Future<void> deletePerson(String id) async {

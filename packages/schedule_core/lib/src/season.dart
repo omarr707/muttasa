@@ -70,7 +70,31 @@ class SeasonSettings {
     this.eid = true,
     this.holidays = true,
     this.ramadanYears = const {},
+    this.suhoorBefore = 45,
+    this.ramadanSleepMode = RamadanSleep.split,
+    this.taraweehPlace = TaraweehPlace.mosque,
+    this.khatmas = 1,
+    this.lastTen = true,
+    this.noFastDays = const {},
   });
+
+  /// السحور قبل الفجر بكم دقيقة: 30 أو 45 أو 60.
+  final int suhoorBefore;
+
+  /// النوم في رمضان: مقسّم (ليل + قيلولة)، بعد التراويح، أو بعد الفجر.
+  final RamadanSleep ramadanSleepMode;
+
+  /// التراويح في المسجد أو البيت.
+  final TaraweehPlace taraweehPlace;
+
+  /// عدد الختمات في رمضان (0 = بدون ورد).
+  final int khatmas;
+
+  /// العشر الأواخر: تذكير قيام الليل.
+  final bool lastTen;
+
+  /// أيام رمضان اللي ما صامها المستخدم (مفاتيح الأيام). بدون سبب.
+  final Set<String> noFastDays;
 
   final FastingMode fasting;
 
@@ -108,7 +132,19 @@ class SeasonSettings {
     bool? eid,
     bool? holidays,
     Map<int, bool>? ramadanYears,
+    int? suhoorBefore,
+    RamadanSleep? ramadanSleepMode,
+    TaraweehPlace? taraweehPlace,
+    int? khatmas,
+    bool? lastTen,
+    Set<String>? noFastDays,
   }) => SeasonSettings(
+    suhoorBefore: suhoorBefore ?? this.suhoorBefore,
+    ramadanSleepMode: ramadanSleepMode ?? this.ramadanSleepMode,
+    taraweehPlace: taraweehPlace ?? this.taraweehPlace,
+    khatmas: khatmas ?? this.khatmas,
+    lastTen: lastTen ?? this.lastTen,
+    noFastDays: noFastDays ?? this.noFastDays,
     fasting: fasting ?? this.fasting,
     ramadanWork: ramadanWork ?? this.ramadanWork,
     ramadanWorkStart: ramadanWorkStart ?? this.ramadanWorkStart,
@@ -132,6 +168,12 @@ class SeasonSettings {
     'eid': eid,
     'holidays': holidays,
     'ramadanYears': {for (final e in ramadanYears.entries) '${e.key}': e.value},
+    'suhoorBefore': suhoorBefore,
+    'ramadanSleepMode': ramadanSleepMode.name,
+    'taraweehPlace': taraweehPlace.name,
+    'khatmas': khatmas,
+    'lastTen': lastTen,
+    'noFastDays': noFastDays.toList()..sort(),
   };
 
   factory SeasonSettings.fromJson(Map<String, Object?> j) => SeasonSettings(
@@ -148,7 +190,36 @@ class SeasonSettings {
       for (final e in ((j['ramadanYears'] as Map?) ?? const {}).entries)
         int.parse(e.key as String): e.value as bool,
     },
+    suhoorBefore: (j['suhoorBefore'] as int?) ?? 45,
+    ramadanSleepMode: RamadanSleep.values.byName(
+      (j['ramadanSleepMode'] as String?) ?? 'split',
+    ),
+    taraweehPlace: TaraweehPlace.values.byName(
+      (j['taraweehPlace'] as String?) ?? 'mosque',
+    ),
+    khatmas: (j['khatmas'] as int?) ?? 1,
+    lastTen: (j['lastTen'] as bool?) ?? true,
+    noFastDays: {...((j['noFastDays'] as List?) ?? const []).cast<String>()},
   );
+}
+
+/// النوم في رمضان.
+enum RamadanSleep {
+  split('مقسّم'),
+  night('بعد التراويح'),
+  fajr('بعد الفجر');
+
+  const RamadanSleep(this.label);
+  final String label;
+}
+
+/// مكان التراويح.
+enum TaraweehPlace {
+  mosque('في المسجد'),
+  home('في البيت');
+
+  const TaraweehPlace(this.label);
+  final String label;
 }
 
 // -----------------------------------------------------------------------------
@@ -426,16 +497,18 @@ DayContext dayContext(
   }
   final ramadanOn = season.fasting != FastingMode.off;
   final answer = season.ramadanYears[h.year];
-  final ramadan = ramadanOn && h.month == 9 && answer == true;
+  // يبدأ تلقائيًا مع 1 رمضان إلا لو اختار المستخدم «خلّ جدولي كما هو».
+  final ramadan = ramadanOn && h.month == 9 && answer != false;
   final pending =
       ramadanOn &&
       answer == null &&
-      (h.month == 9 || (h.month == 8 && h.day >= 27));
+      (h.month == 9 || (h.month == 8 && h.day >= 22));
   final monThu =
       season.fasting == FastingMode.ramadanMonThu &&
       h.month != 9 &&
       (d.weekday == DateTime.monday || d.weekday == DateTime.thursday);
-  final fasting = eid == null && (ramadan || monThu);
+  final fasting =
+      eid == null && (ramadan || monThu) && !season.noFastDays.contains(d.key);
   return DayContext(
     hijri: h,
     ramadan: ramadan,

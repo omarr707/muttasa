@@ -11,11 +11,26 @@ import 'settings_screen.dart' show SettingsPage;
 String outingsSummary(ContactsConfig c) {
   final on = [
     for (final k in OutingKind.values)
-      if (c.outing(k).enabled)
-        '${k == OutingKind.friends ? 'الأصحاب' : 'العائلة'} ${c.outing(k).frequencyLabel}',
+      if (c.outing(k).enabled) '${_short(k)} ${c.outing(k).frequencyLabel}',
   ];
   return on.isEmpty ? 'متوقفة' : on.join(' · ');
 }
+
+String _short(OutingKind k) => switch (k) {
+  OutingKind.friends => 'الأصحاب',
+  OutingKind.family => 'العائلة',
+  OutingKind.shopping => 'التسوق',
+  OutingKind.leisure => 'الترفيه',
+  OutingKind.cafe => 'المقهى',
+};
+
+IconData outingIcon(OutingKind k) => switch (k) {
+  OutingKind.friends => Icons.groups_outlined,
+  OutingKind.family => Icons.family_restroom,
+  OutingKind.shopping => Icons.shopping_bag_outlined,
+  OutingKind.leisure => Icons.movie_outlined,
+  OutingKind.cafe => Icons.local_cafe_outlined,
+};
 
 /// الطلعات: تبويبان، خرجة الأصحاب وطلعة العائلة. كل واحدة بأيامها وفترتها
 /// ومدتها وتكرارها، ثابتة أو مقترحة، ومع مين.
@@ -42,22 +57,24 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
     );
 
     return SettingsPage(
-      title: 'الطلعات',
+      title: 'الطلعات والتسوق',
       children: [
+        Text(
+          'اقتراحات تدخل وقتك الفاضي، وأنت تعتمدها أو تأجلها.',
+          style: T.meta.copyWith(color: c.muted),
+        ),
         const SizedBox(height: 8),
-        Segmented<OutingKind>(
+        ChoiceChips<OutingKind>(
           values: OutingKind.values,
-          labels: [for (final k in OutingKind.values) k.label],
-          selected: _tab,
-          onChanged: (k) => setState(() => _tab = k),
+          label: (k) => k.label,
+          selected: (k) => k == _tab,
+          onSelected: (k) => setState(() => _tab = k),
         ),
         const SizedBox(height: 12),
         SettingsGroup(
           children: [
             SettingsRow(
-              icon: _tab == OutingKind.friends
-                  ? Icons.local_cafe_outlined
-                  : Icons.family_restroom,
+              icon: outingIcon(_tab),
               title: _tab.label,
               subtitle: 'نحجز لها وقتًا في يومك حسب إعدادك',
               toggle: o.enabled,
@@ -134,6 +151,37 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
               style: T.meta.copyWith(color: c.muted),
             ),
           ),
+          if (_tab == OutingKind.shopping) ...[
+            const SizedBox(height: 12),
+            const Opacity(
+              opacity: .55,
+              child: SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: Icons.account_balance_wallet_outlined,
+                    title: 'ميزانية التسوق',
+                    subtitle: 'تذكير بالمبلغ قبل تطلع · لاحقًا مع ميزة المال',
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.shopping_cart_outlined, size: 16, color: c.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'مقاضي البيت مو اقتراح: أضفها كروتين ثابت من «روتيني» لأنها لازم تصير.',
+                      style: T.meta.copyWith(color: c.muted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           label('مع مين؟ (اختياري)'),
           if (people.isEmpty)
             Text(

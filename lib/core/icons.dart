@@ -48,6 +48,9 @@ IconData iconFor(String name) => switch (name) {
   'coin' => Icons.savings_outlined,
   'flag' => Icons.flag_outlined,
   'visit' => Icons.home_outlined,
+  'shopping' => Icons.shopping_bag_outlined,
+  'leisure' => Icons.movie_outlined,
+  'cafe' => Icons.local_cafe_outlined,
   _ => Icons.star_outline,
 };
 

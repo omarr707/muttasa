@@ -42,7 +42,8 @@ class RamadanPage extends ConsumerWidget {
                 title: m.label,
                 subtitle: switch (m) {
                   FastingMode.off => 'جدولك ما يتغير في رمضان',
-                  FastingMode.ramadan => 'نسألك قبل رمضان بأيام ونجهّز جدوله',
+                  FastingMode.ramadan =>
+                    'يبدأ تلقائيًا مع 1 رمضان، ونذكّرك قبله بأسبوع',
                   FastingMode.ramadanMonThu =>
                     'والاثنين والخميس: سحور وإفطار بدل الوجبات، والدوام كما هو',
                 },
@@ -60,11 +61,10 @@ class RamadanPage extends ConsumerWidget {
               SettingsRow(
                 title: 'جدول رمضان',
                 subtitle: switch (answer) {
-                  true => 'يشتغل مع دخول الشهر، ويرجع جدولك بعد العيد',
                   false => 'جدولك يبقى كما هو في رمضان',
-                  null => 'نسألك من ٢٧ شعبان',
+                  _ => 'يبدأ تلقائيًا مع دخول الشهر، ويرجع جدولك بعد العيد',
                 },
-                toggle: answer == true,
+                toggle: answer != false,
                 onToggle: (v) => ctrl.answerRamadan(year, v),
               ),
               SettingsRow(
@@ -101,6 +101,16 @@ class RamadanPage extends ConsumerWidget {
                 toggle: s.taraweeh,
                 onToggle: (v) => set(s.copyWith(taraweeh: v)),
               ),
+              if (s.taraweeh)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Segmented<TaraweehPlace>(
+                    values: TaraweehPlace.values,
+                    labels: [for (final t in TaraweehPlace.values) t.label],
+                    selected: s.taraweehPlace,
+                    onChanged: (v) => set(s.copyWith(taraweehPlace: v)),
+                  ),
+                ),
               SettingsRow(
                 title: 'المشي والطلعات بعد الإفطار',
                 toggle: s.lateOutings,
@@ -120,12 +130,77 @@ class RamadanPage extends ConsumerWidget {
               ),
             ],
           ),
+          const FieldLabel('السحور قبل الفجر بـ'),
+          Segmented<int>(
+            values: const [30, 45, 60],
+            labels: const ['30 د', '45 د', 'ساعة'],
+            selected: s.suhoorBefore,
+            onChanged: (v) => set(s.copyWith(suhoorBefore: v)),
+          ),
+          const FieldLabel('نومك في رمضان'),
+          Segmented<RamadanSleep>(
+            values: RamadanSleep.values,
+            labels: [for (final m in RamadanSleep.values) m.label],
+            selected: s.ramadanSleepMode,
+            onChanged: (v) => set(s.copyWith(ramadanSleepMode: v)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text(switch (s.ramadanSleepMode) {
+              RamadanSleep.split =>
+                'نومة بالليل حتى السحور، وقيلولة ساعة بعد الدوام.',
+              RamadanSleep.night => 'نومة وحدة بعد التراويح حتى السحور.',
+              RamadanSleep.fajr => 'نوم بعد الفجر لين قبل الدوام.',
+            }, style: T.meta.copyWith(color: context.c.muted)),
+          ),
+          const SizedBox(height: 12),
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                icon: Icons.auto_stories_outlined,
+                title: 'ختمة القرآن',
+                subtitle: s.khatmas == 0
+                    ? 'بدون ورد يومي'
+                    : nums(
+                        '${s.khatmas == 1 ? 'جزء' : '${s.khatmas} أجزاء'} يوميًا تقريبًا، في وقتك الفاضي',
+                      ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'أقل',
+                      onPressed: s.khatmas > 0
+                          ? () => set(s.copyWith(khatmas: s.khatmas - 1))
+                          : null,
+                      icon: const Icon(Icons.remove, size: 18),
+                    ),
+                    Text(nums(s.khatmas), style: T.section),
+                    IconButton(
+                      tooltip: 'أكثر',
+                      onPressed: s.khatmas < 3
+                          ? () => set(s.copyWith(khatmas: s.khatmas + 1))
+                          : null,
+                      icon: const Icon(Icons.add, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+              SettingsRow(
+                icon: Icons.nightlight_outlined,
+                title: 'العشر الأواخر',
+                subtitle: 'تذكير قيام الليل قبل السحور',
+                toggle: s.lastTen,
+                onToggle: (v) => set(s.copyWith(lastTen: v)),
+              ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
               nums(
-                'السحور قبل الفجر بـ 45 دقيقة، والإفطار مع أذان المغرب، والماء بعد الإفطار فقط. '
-                'بأم القرى العشاء بعد المغرب بساعتين في رمضان. وزكاة الفطر تذكير من 27 رمضان.',
+                'الإفطار مع أذان المغرب، والماء بين الإفطار والسحور. السحور والإفطار ما ينحسبون في الإنجاز. '
+                'بأم القرى العشاء بعد المغرب بساعتين في رمضان. وزكاة الفطر تذكير من 27 رمضان. '
+                'نعطي أوقاتًا وتذكيرات فقط، بدون فتاوى.',
               ),
               style: T.meta.copyWith(color: context.c.muted),
             ),

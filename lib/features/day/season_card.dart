@@ -30,10 +30,10 @@ class SeasonCards extends ConsumerWidget {
     if (date == today && ctx.ramadanPending && ctx.hijri != null) {
       final soon = daysToRamadan(date, hijriOffset: offset) ?? 0;
       final title = switch (soon) {
-        0 => 'رمضان مبارك! نبدأ جدول رمضان؟',
-        1 => 'رمضان بكرة. نجهّز جدول رمضان؟',
-        2 => 'رمضان بعد يومين. نجهّز جدول رمضان؟',
-        _ => 'رمضان بعد ${nums(soon)} أيام. نجهّز جدول رمضان؟',
+        0 => 'رمضان مبارك! هذا جدول رمضان',
+        1 => 'رمضان بكرة. جهّز جدول رمضان',
+        2 => 'رمضان بعد يومين. جهّز جدول رمضان',
+        _ => 'رمضان بعد ${nums(soon)} أيام. جهّز جدول رمضان',
       };
       final year = ctx.hijri!.year;
       cards.add(
@@ -41,7 +41,8 @@ class SeasonCards extends ConsumerWidget {
           icon: Icons.nightlight_outlined,
           title: title,
           body: [
-            'سحور وإفطار بدل الوجبات',
+            'يبدأ تلقائيًا. سحور قبل الفجر بـ ${nums(season.suhoorBefore)} د',
+            'نوم ${season.ramadanSleepMode.label}',
             if (season.taraweeh) 'التراويح',
             if (season.ramadanWork)
               'دوام رمضان ${fmtRange(season.ramadanWorkStart, season.ramadanWorkEnd)}',
@@ -49,16 +50,19 @@ class SeasonCards extends ConsumerWidget {
           ].join('، '),
           actions: [
             SmallButton(
-              label: 'ابدأ جدول رمضان',
+              label: 'جهّز الجدول',
               primary: true,
               onTap: () async {
                 await ctrl.answerRamadan(year, true);
-                if (context.mounted) toast(context, 'رمضان مبارك. جدولك جاهز');
+                if (context.mounted) pushPage(context, const RamadanPage());
               },
             ),
             SmallButton(
-              label: 'عدّل قبل',
-              onTap: () => pushPage(context, const RamadanPage()),
+              label: 'تمام كذا',
+              onTap: () async {
+                await ctrl.answerRamadan(year, true);
+                if (context.mounted) toast(context, 'جدول رمضان جاهز');
+              },
             ),
             TextButton(
               onPressed: () async {
@@ -89,6 +93,16 @@ class SeasonCards extends ConsumerWidget {
             SmallButton(
               label: 'عدّل',
               onTap: () => pushPage(context, const RamadanPage()),
+            ),
+            SmallButton(
+              label: season.noFastDays.contains(date.key)
+                  ? 'رجّع الصيام لهذا اليوم'
+                  : 'اليوم بدون صيام',
+              onTap: () {
+                final set = {...season.noFastDays};
+                if (!set.remove(date.key)) set.add(date.key);
+                ctrl.updateSeason(season.copyWith(noFastDays: set));
+              },
             ),
           ],
         ),

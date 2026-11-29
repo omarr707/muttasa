@@ -27,6 +27,14 @@ UserProfile riyadh() => UserProfile(
 );
 
 void main() {
+  // نبضة «الحين» تتكرر، فنطفئ الحركة في الاختبار مثل «تقليل الحركة».
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+  });
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   setUpAll(tzdata.initializeTimeZones);
 
@@ -160,6 +168,8 @@ void main() {
     await tester.tap(find.text('اكتب اسم'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'أمي');
+    await tester.ensureVisible(find.text('أضف للقائمة'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('أضف للقائمة'));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('التالي'));
@@ -177,6 +187,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // «يومي» يمرّر للعنصر الحالي، فنرجع لأعلى الصفحة.
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 4000),
+    );
+    await tester.pumpAndSettle();
     expect(find.bySemanticsLabel(RegExp('^إنجازك')), findsOneWidget);
     expect(find.text('يومي'), findsOneWidget);
     final data = await repo.loadAll();

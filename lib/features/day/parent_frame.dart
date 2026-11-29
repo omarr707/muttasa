@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'item_card.dart';
+import 'now_tag.dart';
 import 'item_sheet.dart';
 
 /// هل العنصر «أب» يحتوي ما يقع داخل وقته؟ الدوام والتزاماتي (الجامعة والنادي)
@@ -158,36 +159,6 @@ class ParentFrame extends ConsumerWidget {
       ));
     }
     rows.sort((a, b) => a.$1.compareTo(b.$1));
-    if (inside) {
-      final at = rows.indexWhere((r) => r.$1 > now);
-      final nowRow = _Grid(
-        time: now,
-        timeColor: c.accent,
-        node: Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: c.accent,
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: c.accentSoft, spreadRadius: 4)],
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-              decoration: BoxDecoration(
-                color: c.accent,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text('الحين', style: T.micro.copyWith(color: c.onAccent)),
-            ),
-            Expanded(child: Container(height: 2, color: c.accent)),
-          ],
-        ),
-      );
-      rows.insert(at < 0 ? rows.length : at, (now, nowRow));
-    }
     rows.add((
       i.end,
       _Grid(
@@ -485,6 +456,7 @@ class _ChildRow extends ConsumerWidget {
     final isNow = isToday && i.start <= now && now < i.end && pending;
     final upcoming = isFuture || (isToday && i.start > now && pending);
     final ctrl = ref.read(appDataProvider.notifier);
+    final tag = nowTagFor(ref, date, i.key);
     final canCheck =
         !isFuture &&
         i.track != TrackMode.auto &&
@@ -515,7 +487,9 @@ class _ChildRow extends ConsumerWidget {
               shape: BoxShape.circle,
               color: done ? c.good : c.card,
               border: Border.all(
-                color: done ? c.good : (isNow ? c.accent : c.lineStrong),
+                color: done
+                    ? c.good
+                    : (isNow || tag != null ? c.accent : c.lineStrong),
                 width: 1.5,
               ),
             ),
@@ -540,7 +514,11 @@ class _ChildRow extends ConsumerWidget {
       if (i.duration >= 5 && i.end > i.start)
         fmtRange(i.start, i.end % minutesPerDay),
       if (i.kind != ItemKind.prayer && i.duration >= 5) fmtDurShort(i.duration),
-      if (isToday && pending && i.start > now && i.start - now <= 60)
+      if (isToday &&
+          pending &&
+          tag == null &&
+          i.start > now &&
+          i.start - now <= 60)
         'بعد ${fmtDuration(i.start - now)}',
     ].join(' · ');
     return InkWell(
@@ -580,7 +558,12 @@ class _ChildRow extends ConsumerWidget {
                 ],
               ),
             ),
-            if (i.fixed && !done)
+            if (tag != null) ...[
+              const SizedBox(width: 6),
+              NowTagPill(target: tag),
+              const SizedBox(width: 4),
+            ],
+            if (i.fixed && !done && tag == null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Icon(Icons.lock_outline, size: 14, color: c.muted),

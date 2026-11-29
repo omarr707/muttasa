@@ -15,6 +15,7 @@ import 'health_sheet.dart';
 import 'item_sheet.dart';
 import 'message_sheet.dart';
 import 'move_sheet.dart';
+import 'now_tag.dart';
 import 'water_sheet.dart';
 
 /// بطاقة المهمة من دليل التصميم: مربع أيقونة، عنوان بسطر، وصف بسطر، وإجراء واحد.
@@ -61,6 +62,7 @@ class ItemCard extends ConsumerWidget {
         i.status == ItemStatus.preJoin;
 
     if (i.kind == ItemKind.work) return _WorkCard(item: i, date: date);
+    final tag = nowTagFor(ref, date, i.key);
 
     final ctrl = ref.read(appDataProvider.notifier);
     Future<void> confirm() async {
@@ -235,7 +237,7 @@ class ItemCard extends ConsumerWidget {
 
     var border = c.line;
     var borderW = 1.0;
-    if ((isNow || running) && !done) {
+    if ((isNow || running || tag?.state == NowState.magnet) && !done) {
       border = c.accent;
       borderW = 2;
     }
@@ -328,6 +330,10 @@ class ItemCard extends ConsumerWidget {
                             ],
                           ),
                         ),
+                        if (tag != null) ...[
+                          const SizedBox(width: 6),
+                          NowTagPill(target: tag),
+                        ],
                         if (action != null) ...[
                           const SizedBox(width: 6),
                           action,
@@ -337,6 +343,12 @@ class ItemCard extends ConsumerWidget {
                   ),
                 ),
                 if (draftLine) _DraftLine(text: i.subtitle!),
+                if (i.key.startsWith('contact:') &&
+                    i.personId != null &&
+                    !done &&
+                    !isFuture &&
+                    !off)
+                  _SwapRow(item: i, date: date),
                 if (running || (i.log?.timerAccumSeconds ?? 0) > 0 && !done)
                   _TimerRow(item: i, date: date),
                 if (i.pagesFrom != null && !done && !isFuture && !off)
@@ -358,6 +370,52 @@ class ItemCard extends ConsumerWidget {
 
   static bool _isDraft(PlanItem i) =>
       i.kind == ItemKind.contact && i.icon == 'message';
+}
+
+/// «خلّها رسالة / زيارة»: تبديل طريقة التواصل لليوم من البطاقة نفسها.
+class _SwapRow extends ConsumerWidget {
+  const _SwapRow({required this.item, required this.date});
+  final PlanItem item;
+  final Day date;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final person = ref
+        .watch(appDataProvider.select((d) => d.people))
+        .where((p) => p.id == item.personId)
+        .firstOrNull;
+    if (person == null) return const SizedBox.shrink();
+    final cur = switch (item.icon) {
+      'call' => ContactWay.call,
+      'visit' => ContactWay.visit,
+      _ => ContactWay.message,
+    };
+    final others = [
+      for (final w in ContactWay.values)
+        if (w != cur && person.waysOrLegacy.contains(w)) w,
+    ];
+    if (others.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(54, 0, 10, 10),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final w in others)
+            SmallButton(
+              label: 'خلّها ${w.label}',
+              icon: switch (w) {
+                ContactWay.call => Icons.call_outlined,
+                ContactWay.message => Icons.chat_outlined,
+                ContactWay.visit => Icons.home_outlined,
+              },
+              onTap: () => ref
+                  .read(appDataProvider.notifier)
+                  .swapContactWay(date, item.key, w),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// دائرة التأكيد ٣٠: إطار، وتمتلئ بالأخضر عند الإنجاز.
