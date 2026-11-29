@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
+import '../settings/outings_screen.dart' show OutingsPage;
 import 'item_sheet.dart';
 
 class _AddType {
@@ -57,6 +58,7 @@ const _types = [
 
 /// «+ إضافة»: وش تبغى تضيف؟ كل نوع يظهر في الجدول بشكل مختلف.
 Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
+  var outings = false;
   final kind = await showModalBottomSheet<OneOffKind>(
     useRootNavigator: true,
     context: context,
@@ -117,12 +119,53 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                     ),
                 ],
               ),
+              const SizedBox(height: 10),
+              MCard(
+                onTap: () {
+                  outings = true;
+                  Navigator.pop(ctx);
+                },
+                child: Row(
+                  children: [
+                    Icon(Icons.shopping_bag_outlined, color: c.ink),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'اقتراح نشاط متكرر',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            'تسوق، ترفيه، مقهى، طلعة عائلية أو مع الأصحاب',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: c.ink2),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: c.lineStrong),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       );
     },
   );
+  if (outings && context.mounted) {
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(MaterialPageRoute<void>(builder: (_) => const OutingsPage()));
+    return;
+  }
   if (kind == null || !context.mounted) return;
   await showModalBottomSheet<void>(
     useRootNavigator: true,

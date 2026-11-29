@@ -2,13 +2,129 @@ import 'day.dart';
 
 /// صلة الشخص.
 enum Relation {
-  family('أهل'),
-  friend('صديق'),
-  colleague('زميل'),
-  neighbor('جار');
+  parent('الوالدين', 'أمي أو أبوي'),
+  wife('زوجتي', 'زوجتي'),
+  husband('زوجي', 'زوجي'),
+  child('الأبناء', 'ابني أو بنتي'),
+  sibling('الإخوان', 'أخ أو أخت'),
+  family('أقارب', 'من الأقارب'),
+  friend('صديق', 'صديق'),
+  colleague('زميل', 'زميل'),
+  neighbor('جار', 'جار');
 
-  const Relation(this.label);
+  const Relation(this.label, this.chip);
   final String label;
+
+  /// اسم الاختيار في «وش يكون لك؟».
+  final String chip;
+
+  bool get spouse => this == wife || this == husband;
+
+  /// يعيشون معك عادة، فما نقترح لهم اتصالًا دوريًا.
+  bool get household => spouse || this == child;
+}
+
+/// طرق التواصل الثلاث اللي يتوزّع عليها العدد.
+enum ContactWay {
+  call('اتصال', 'call'),
+  message('رسالة', 'message'),
+  visit('زيارة', 'visit');
+
+  const ContactWay(this.label, this.icon);
+  final String label;
+  final String icon;
+}
+
+/// أوزان «وزّع لي» حسب العلاقة (من 100).
+Map<ContactWay, int> relationWeights(Relation r) => switch (r) {
+  Relation.parent => {
+    ContactWay.visit: 45,
+    ContactWay.call: 40,
+    ContactWay.message: 15,
+  },
+  Relation.family || Relation.sibling => {
+    ContactWay.call: 50,
+    ContactWay.visit: 30,
+    ContactWay.message: 20,
+  },
+  Relation.friend => {
+    ContactWay.message: 50,
+    ContactWay.call: 35,
+    ContactWay.visit: 15,
+  },
+  Relation.colleague => {ContactWay.message: 70, ContactWay.call: 30},
+  Relation.neighbor => {
+    ContactWay.visit: 50,
+    ContactWay.message: 30,
+    ContactWay.call: 20,
+  },
+  _ => {ContactWay.message: 60, ContactWay.call: 40},
+};
+
+/// يقسم [n] مرة على الطرق المتاحة حسب الأوزان (أكبر باقٍ). الزيارة بحد
+/// أقصى مرتين في الأسبوع، والزائد يروح للاتصال أو الرسالة.
+Map<ContactWay, int> distributeWays(
+  int n,
+  Map<ContactWay, int> weights,
+  Set<ContactWay> enabled, {
+  bool weekly = true,
+}) {
+  final ks = [
+    for (final w in ContactWay.values)
+      if (enabled.contains(w) && (weights[w] ?? 0) > 0) w,
+  ];
+  final out = {for (final w in ContactWay.values) w: 0};
+  if (n <= 0) return out;
+  if (ks.isEmpty) {
+    final first = enabled.isEmpty ? ContactWay.call : enabled.first;
+    out[first] = n;
+    return out;
+  }
+  final tot = ks.fold<int>(0, (a, k) => a + weights[k]!);
+  final rem = <ContactWay, double>{};
+  var used = 0;
+  for (final k in ks) {
+    final v = n * weights[k]! / tot;
+    out[k] = v.floor();
+    rem[k] = v - v.floor();
+    used += out[k]!;
+  }
+  final order = [...ks]..sort((a, b) => rem[b]!.compareTo(rem[a]!));
+  for (final k in order) {
+    if (used >= n) break;
+    out[k] = out[k]! + 1;
+    used++;
+  }
+  if (weekly && out[ContactWay.visit]! > 2) {
+    final extra = out[ContactWay.visit]! - 2;
+    out[ContactWay.visit] = 2;
+    final alt = enabled.contains(ContactWay.call)
+        ? ContactWay.call
+        : (enabled.contains(ContactWay.message)
+              ? ContactWay.message
+              : ContactWay.visit);
+    out[alt] = out[alt]! + extra;
+  }
+  return out;
+}
+
+/// ترتيب الطرق في دورة واحدة: ما نكرر نفس الطريقة مرتين ورا بعض إذا فيه بديل.
+List<ContactWay> wayPattern(Map<ContactWay, int> counts) {
+  final left = {...counts};
+  final total = left.values.fold<int>(0, (a, b) => a + b);
+  final out = <ContactWay>[];
+  ContactWay? last;
+  for (var i = 0; i < total; i++) {
+    final opts = [
+      for (final w in ContactWay.values)
+        if (left[w]! > 0) w,
+    ]..sort((a, b) => left[b]!.compareTo(left[a]!));
+    final pick = opts.firstWhere((w) => w != last, orElse: () => opts.first);
+    out.add(pick);
+    left[pick] = left[pick]! - 1;
+    last = pick;
+  }
+  return out;
 }
 
 /// وحدة التكرار: يوم، أسبوع، شهر.
@@ -104,6 +220,7 @@ enum ContactMethod {
 enum OccasionKind {
   birthday('عيد ميلاد', 'عيد ميلاده'),
   wedding('زواج', 'الزواج'),
+  anniversary('ذكرى الزواج', 'ذكرى زواجكم'),
   other('مناسبة', 'المناسبة');
 
   const OccasionKind(this.label, this.phrase);
@@ -159,7 +276,81 @@ class Person {
     this.occasions = const [],
     this.giftBudget,
     required this.addedAt,
+    this.times = 1,
+    this.ways,
+    this.autoSplit = true,
+    this.split = const {},
+    this.visitDay,
+    this.features = const {},
   });
+
+  /// كم مرة في كل فترة [freq] (مثل 4 مرات كل أسبوع). صفر = بدون تواصل دوري.
+  final int times;
+
+  /// الطرق المتاحة. null = الطريقة القديمة [method] وحدها.
+  final Set<ContactWay>? ways;
+
+  /// «وزّع لي» حسب العلاقة، أو التوزيع اليدوي [split].
+  final bool autoSplit;
+  final Map<ContactWay, int> split;
+
+  /// زيارة ثابتة كل أسبوع في هذا اليوم (DateTime.weekday).
+  final int? visitDay;
+
+  /// ميزات العائلة المفعّلة: usTime، kindMsg، outing، ...
+  final Set<String> features;
+
+  Set<ContactWay> get waysOrLegacy =>
+      ways ??
+      {
+        switch (method) {
+          ContactMethod.call => ContactWay.call,
+          ContactMethod.visit => ContactWay.visit,
+          _ => ContactWay.message,
+        },
+      };
+
+  /// الزيارات الثابتة في الفترة (أسبوع = 1، شهر ≈ 4).
+  int get lockedVisits => visitDay == null
+      ? 0
+      : (freq.unit == EveryUnit.month ? 4 * freq.n : (freq.days / 7).ceil());
+
+  /// التوزيع على الطرق في فترة واحدة (بدون الزيارة الثابتة).
+  Map<ContactWay, int> get distribution {
+    final n = (times - lockedVisits).clamp(0, 60);
+    final enabled = {...waysOrLegacy};
+    if (visitDay != null) enabled.remove(ContactWay.visit);
+    if (!autoSplit) {
+      final m = {for (final w in ContactWay.values) w: 0};
+      for (final e in split.entries) {
+        if (enabled.contains(e.key)) m[e.key] = e.value;
+      }
+      return m;
+    }
+    return distributeWays(
+      n,
+      relationWeights(relation),
+      enabled,
+      weekly: freq.unit != EveryUnit.month,
+    );
+  }
+
+  /// كل كم يوم مرة (بدون الزيارات الثابتة). null = ما فيه تواصل دوري.
+  double? get interval {
+    final n = distribution.values.fold<int>(0, (a, b) => a + b);
+    if (n <= 0) return null;
+    return freq.days / n;
+  }
+
+  /// «4 مرات كل أسبوع»، أو التكرار القديم.
+  String get freqLabel {
+    if (times <= 0) return 'بدون تواصل دوري';
+    if (times == 1) return freq.label;
+    final per = freq.n <= 1
+        ? freq.unit.label
+        : freq.label.replaceFirst('كل ', '');
+    return '$times ${times <= 10 ? 'مرات' : 'مرة'} كل $per';
+  }
 
   final String id;
   final String name;
@@ -189,7 +380,20 @@ class Person {
     List<Occasion>? occasions,
     int? giftBudget,
     bool clearBudget = false,
+    int? times,
+    Set<ContactWay>? ways,
+    bool? autoSplit,
+    Map<ContactWay, int>? split,
+    int? visitDay,
+    bool clearVisitDay = false,
+    Set<String>? features,
   }) => Person(
+    times: times ?? this.times,
+    ways: ways ?? this.ways,
+    autoSplit: autoSplit ?? this.autoSplit,
+    split: split ?? this.split,
+    visitDay: clearVisitDay ? null : (visitDay ?? this.visitDay),
+    features: features ?? this.features,
     id: id,
     name: name ?? this.name,
     phone: phone ?? this.phone,
@@ -213,6 +417,12 @@ class Person {
     'occasions': occasions.map((o) => o.toJson()).toList(),
     'giftBudget': giftBudget,
     'addedAt': addedAt.key,
+    'times': times,
+    if (ways != null) 'ways': [for (final w in ways!) w.name],
+    'autoSplit': autoSplit,
+    'split': {for (final e in split.entries) e.key.name: e.value},
+    'visitDay': visitDay,
+    'features': features.toList()..sort(),
   };
 
   factory Person.fromJson(Map<String, Object?> j) => Person(
@@ -228,7 +438,50 @@ class Person {
         .toList(),
     giftBudget: j['giftBudget'] as int?,
     addedAt: Day.parse(j['addedAt']! as String),
+    times: (j['times'] as int?) ?? 1,
+    ways: j['ways'] == null
+        ? null
+        : {
+            for (final w in (j['ways']! as List).cast<String>())
+              ContactWay.values.byName(w),
+          },
+    autoSplit: (j['autoSplit'] as bool?) ?? true,
+    split: {
+      for (final e in ((j['split'] as Map?) ?? const {}).entries)
+        ContactWay.values.byName(e.key as String): e.value as int,
+    },
+    visitDay: j['visitDay'] as int?,
+    features: {...((j['features'] as List?) ?? const []).cast<String>()},
   );
+}
+
+/// ميزات العائلة حسب العلاقة: (المفتاح، العنوان، الوصف، مفعّلة افتراضيًا).
+List<(String, String, String, bool)> familyFeatures(Relation r) => switch (r) {
+  Relation.wife || Relation.husband => [
+    ('anniversary', 'ذكرى الزواج', 'تذكير قبلها بأسبوع مع فكرة هدية', true),
+    ('usTime', 'وقت لنا', 'اقتراح كل أسبوع، مساء الخميس', true),
+    ('kindMsg', 'رسالة لطيفة', 'مسودة مرة بالأسبوع، ترسلها أنت', true),
+  ],
+  Relation.child => [
+    ('outing', 'طلعة عائلية', 'اقتراح كل أسبوع في الإجازة', true),
+    ('birthday', 'عيد الميلاد', 'تهنئة في يومه', true),
+  ],
+  Relation.parent => [
+    ('visit', 'زيارة البيت', 'ثابتة كل جمعة بعد العصر', true),
+    ('dailyCall', 'اتصال يومي قصير', 'بدل 4 مرات بالأسبوع', false),
+  ],
+  Relation.sibling => [('birthday', 'عيد الميلاد', 'تهنئة في يومه', true)],
+  _ => const [],
+};
+
+/// قوالب «رسالة لطيفة»: شكر، شوق، دعاء.
+List<String> kindMessages(Person p) {
+  final first = p.name.split(' ').first;
+  return [
+    'يعطيك العافية يا $first على كل شي تسوينه، يومي أحلى فيك',
+    'اشتقت لك من الصبح يا $first، الله لا يحرمني منك',
+    'الله يحفظك يا $first ويسعدك ويجعل أيامك كلها خير',
+  ];
 }
 
 extension on String {
@@ -350,10 +603,22 @@ class ContactsConfig {
 
 /// الافتراضات حسب العلاقة: التكرار والطريقة. المستخدم يغيّرها من ⚙ فقط إذا بغى.
 (ContactEvery, ContactMethod) relationDefaults(Relation r) => switch (r) {
-  Relation.family => (const ContactEvery.weekly(), ContactMethod.call),
+  Relation.parent => (const ContactEvery.weekly(), ContactMethod.call),
+  Relation.sibling => (const ContactEvery.weekly(), ContactMethod.call),
+  Relation.wife ||
+  Relation.husband ||
+  Relation.child => (const ContactEvery.weekly(), ContactMethod.whatsapp),
+  Relation.family => (const ContactEvery.biweekly(), ContactMethod.call),
   Relation.friend => (const ContactEvery.biweekly(), ContactMethod.whatsapp),
   Relation.colleague => (const ContactEvery.monthly(), ContactMethod.whatsapp),
   Relation.neighbor => (const ContactEvery.monthly(), ContactMethod.visit),
+};
+
+/// العدد الافتراضي حسب العلاقة (مرات في فترة [relationDefaults]).
+int relationTimes(Relation r) => switch (r) {
+  Relation.parent => 4,
+  Relation.wife || Relation.husband || Relation.child => 0,
+  _ => 1,
 };
 
 /// هل عند الشخص مناسبة خلال [days] يوم من [from]؟
@@ -377,6 +642,8 @@ String giftIdea(OccasionKind k, int budget) {
   final idea = switch (k) {
     OccasionKind.wedding => budget >= 300 ? 'طقم ضيافة' : 'بوكيه ورد وبطاقة',
     OccasionKind.birthday => budget >= 200 ? 'عطر' : 'كتاب أو كوب مميز',
+    OccasionKind.anniversary =>
+      budget >= 300 ? 'عشاء لكما أو عطر' : 'ورد وبطاقة بخط يدك',
     OccasionKind.other => 'هدية رمزية',
   };
   return idea;
@@ -396,6 +663,10 @@ List<String> messageTemplates(Person p, int minute, {OccasionKind? occasion}) {
         'ألف مبروك يا $first، الله يتمم لكم على خير ويجعله زواج مبارك',
         'مبروك الزواج يا $first، بارك الله لكما وبارك عليكما وجمع بينكما في خير',
       ],
+      OccasionKind.anniversary => [
+        'كل سنة وأنت معي يا $first، أحلى أيامي معك',
+        'الحمد لله اللي جمعني فيك يا $first، عسى أيامنا كلها كذا',
+      ],
       OccasionKind.other => [
         'مبروك يا $first، الله يتمم فرحتك',
         'أبارك لك يا $first، فرحت لك من قلب',
@@ -403,7 +674,11 @@ List<String> messageTemplates(Person p, int minute, {OccasionKind? occasion}) {
     };
   }
   return switch (p.relation) {
-    Relation.family => [
+    Relation.wife || Relation.husband => kindMessages(p),
+    Relation.family ||
+    Relation.parent ||
+    Relation.sibling ||
+    Relation.child => [
       '$greet يا $first، وش أخبارك؟ اشتقت لك',
       'السلام عليكم يا $first، طمّني عنك وعن صحتك',
       'يا $first، وش رايك نجتمع هالأسبوع؟',
@@ -427,7 +702,10 @@ List<String> messageTemplates(Person p, int minute, {OccasionKind? occasion}) {
 /// نوع الطلعة: خرجة الأصحاب أو طلعة العائلة.
 enum OutingKind {
   friends('خرجة الأصحاب', 'friends'),
-  family('طلعة العائلة', 'family');
+  family('طلعة العائلة', 'family'),
+  shopping('تسوق', 'shopping'),
+  leisure('ترفيه', 'leisure'),
+  cafe('مقهى', 'cafe');
 
   const OutingKind(this.label, this.icon);
   final String label;
@@ -534,5 +812,28 @@ const defaultOutings = [
     days: {DateTime.friday},
     windowStart: 16 * 60 + 30,
     windowEnd: 21 * 60,
+  ),
+  OutingConfig(
+    kind: OutingKind.shopping,
+    days: {DateTime.thursday, DateTime.saturday},
+    everyWeeks: 2,
+    duration: 90,
+    windowStart: 19 * 60,
+    windowEnd: 22 * 60 + 30,
+  ),
+  OutingConfig(
+    kind: OutingKind.leisure,
+    days: {DateTime.friday, DateTime.saturday},
+    everyWeeks: 2,
+    duration: 150,
+    windowStart: 17 * 60,
+    windowEnd: 23 * 60,
+  ),
+  OutingConfig(
+    kind: OutingKind.cafe,
+    days: {DateTime.wednesday, DateTime.thursday},
+    duration: 60,
+    windowStart: 19 * 60 + 30,
+    windowEnd: 22 * 60 + 30,
   ),
 ];

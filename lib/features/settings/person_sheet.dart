@@ -5,6 +5,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart' show newId;
+import 'contact_plan.dart';
 
 /// «كل كم تتواصل معه؟»: خمسة اختيارات جاهزة بشبكة ثابتة، و«عدد مخصص»
 /// يفتح «كل N يوم/أسبوع/شهر».
@@ -151,9 +152,6 @@ class _RoundBtn extends StatelessWidget {
   }
 }
 
-/// الطريقة في ورقة الشخص: «التطبيق يختار» = حسب العلاقة.
-enum _How { call, message, visit, auto }
-
 /// سطر «كل أسبوع · تقريبًا 4 مرات في الشهر».
 String freqHint(ContactEvery f) {
   final m = f.perMonth;
@@ -192,16 +190,12 @@ Future<Person?> showPersonSheet(
     }
   }
   if (!context.mounted) return null;
-  var relation = initial?.relation ?? Relation.family;
-  var freq = initial?.freq ?? relationDefaults(relation).$1;
-  var freqTouched = initial != null && relationDefaults(relation).$1 != freq;
-  var how = initial == null
-      ? _How.auto
-      : switch (initial.method) {
-          ContactMethod.call => _How.call,
-          ContactMethod.visit => _How.visit,
-          _ => _How.message,
-        };
+  var plan =
+      initial ??
+      applyRelation(
+        Person(id: newId(), name: name, phone: phone, addedAt: today),
+        Relation.parent,
+      );
   final res = await showModalBottomSheet<Person>(
     useRootNavigator: true,
     context: context,
@@ -210,87 +204,47 @@ Future<Person?> showPersonSheet(
       text: name,
       builder: (ctrl) => StatefulBuilder(
         builder: (ctx, setState) {
-          final c = ctx.c;
-          Widget label(String t) => Padding(
-            padding: const EdgeInsets.only(top: 14, bottom: 8),
-            child: Text(t, style: T.section.copyWith(fontSize: 13)),
-          );
           return Padding(
             padding: EdgeInsets.only(
               bottom: MediaQuery.of(ctx).viewInsets.bottom,
             ),
             child: SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SheetHeader(
-                      initial == null ? 'شخص جديد' : 'تعديل ${initial.name}',
-                    ),
-                    TextField(
-                      controller: ctrl,
-                      autofocus: initial == null && name.isEmpty,
-                      textInputAction: TextInputAction.done,
-                      decoration: const InputDecoration(
-                        hintText: 'الاسم، مثل: أمي',
-                      ),
-                    ),
-                    label('العلاقة'),
-                    Segmented<Relation>(
-                      values: Relation.values,
-                      labels: [for (final r in Relation.values) r.label],
-                      selected: relation,
-                      onChanged: (r) => setState(() {
-                        relation = r;
-                        if (!freqTouched) freq = relationDefaults(r).$1;
-                      }),
-                    ),
-                    label('كل كم تتواصل معه؟'),
-                    FreqPicker(
-                      value: freq,
-                      onChanged: (f) => setState(() {
-                        freq = f;
-                        freqTouched = true;
-                      }),
-                    ),
-                    label('الطريقة (اختياري)'),
-                    Segmented<_How>(
-                      values: _How.values,
-                      labels: const [
-                        'اتصال',
-                        'رسالة',
-                        'زيارة',
-                        'التطبيق يختار',
-                      ],
-                      selected: how,
-                      onChanged: (v) => setState(() => how = v),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.event_repeat, size: 16, color: c.accent),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            freqHint(freq),
-                            style: T.meta.copyWith(color: c.ink2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SheetHeader(
+                            initial == null
+                                ? 'شخص جديد'
+                                : 'تعديل ${initial.name}',
                           ),
-                        ),
-                      ],
-                    ),
-                    if (how == _How.visit && freq.days < 7)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          'الزيارة اليومية صعبة، فنقترحها اتصالًا في الأيام العادية.',
-                          style: T.meta.copyWith(color: c.muted),
-                        ),
+                          TextField(
+                            controller: ctrl,
+                            autofocus: initial == null && name.isEmpty,
+                            textInputAction: TextInputAction.done,
+                            decoration: const InputDecoration(
+                              hintText: 'الاسم، مثل: أمي',
+                            ),
+                          ),
+                          ContactPlanFields(
+                            person: plan.copyWith(name: ctrl.text.trim()),
+                            onChanged: (v) => setState(() => plan = v),
+                          ),
+                        ],
                       ),
-                    const SizedBox(height: 16),
-                    PrimaryButton(
+                    ),
+                  ),
+                  // الزر ثابت تحت، ما يضيع مع طول الإعدادات.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                    child: PrimaryButton(
                       label: initial == null ? 'أضف للقائمة' : 'احفظ',
                       onPressed: () {
                         final n = ctrl.text.trim();
@@ -298,35 +252,14 @@ Future<Person?> showPersonSheet(
                           toast(ctx, 'اكتب الاسم');
                           return;
                         }
-                        final method = switch (how) {
-                          _How.call => ContactMethod.call,
-                          _How.message => ContactMethod.whatsapp,
-                          _How.visit => ContactMethod.visit,
-                          _How.auto => relationDefaults(relation).$2,
-                        };
                         Navigator.pop(
                           ctx,
-                          initial == null
-                              ? Person(
-                                  id: newId(),
-                                  name: n,
-                                  phone: phone,
-                                  relation: relation,
-                                  freq: freq,
-                                  method: method,
-                                  addedAt: today,
-                                )
-                              : initial.copyWith(
-                                  name: n,
-                                  relation: relation,
-                                  freq: freq,
-                                  method: method,
-                                ),
+                          plan.copyWith(name: n, phone: phone),
                         );
                       },
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           );
@@ -394,7 +327,7 @@ class PersonRow extends StatelessWidget {
                     style: T.cardTitle.copyWith(fontSize: 14),
                   ),
                   Text(
-                    trailing ?? '${p.relation.label} · ${p.method.label}',
+                    trailing ?? p.relation.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: T.meta.copyWith(color: c.muted),
@@ -409,7 +342,7 @@ class PersonRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
-                nums(p.freq.label),
+                nums(p.times <= 0 ? p.relation.label : p.freqLabel),
                 style: T.micro.copyWith(color: c.accent),
               ),
             ),

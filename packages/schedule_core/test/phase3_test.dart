@@ -53,13 +53,14 @@ void main() {
       expect(e.contextFor(eidFitr).fasting, isFalse);
     });
 
-    test('بطاقة «نبدأ جدول رمضان؟» من 27 شعبان حتى يجيب المستخدم', () {
+    test('بطاقة «جهّز جدول رمضان» قبله بأسبوع، ورمضان يبدأ تلقائيًا', () {
       final e = engine(settings: const AppSettings());
       expect(e.contextFor(sha27).ramadanPending, isTrue);
-      expect(e.contextFor(sha27.prev).ramadanPending, isFalse);
+      expect(e.contextFor(sha27.add(-5)).ramadanPending, isTrue);
+      expect(e.contextFor(sha27.add(-6)).ramadanPending, isFalse);
       expect(e.contextFor(ram1).ramadanPending, isTrue);
-      // بدون موافقة لا يتغير الجدول.
-      expect(e.contextFor(ram1).ramadan, isFalse);
+      // يبدأ تلقائيًا بالتاريخ الهجري.
+      expect(e.contextFor(ram1).ramadan, isTrue);
       expect(daysToRamadan(sha27), 4);
       final declined = engine(
         settings: const AppSettings(

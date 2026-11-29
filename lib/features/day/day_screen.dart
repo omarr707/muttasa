@@ -19,6 +19,7 @@ import 'item_sheet.dart';
 import 'light_day_sheet.dart';
 import 'missed_sheet.dart';
 import 'move_sheet.dart';
+import 'now_tag.dart';
 import 'outing_slot.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
@@ -45,6 +46,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   final Set<String> _hideDone = {};
   bool _grid = false;
 
+  /// مفاتيح صفوف الجدول للتمرير للعنصر الحالي أو عنصر الإشعار.
+  final Map<String, GlobalKey> _rowKeys = {};
+
+  /// العنصر الابن ← مفتاح الإطار الأب اللي يحتويه.
+  final Map<String, String> _frameOf = {};
+
   @override
   void initState() {
     super.initState();
@@ -52,12 +59,64 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (!mounted) return;
       final d = ref.read(selectedDayProvider);
       if (shouldShowFriday(ref, d)) showFridaySheet(context, ref, d);
+      _scrollTo(widget.focusKey);
     });
+  }
+
+  @override
+  void didUpdateWidget(DayScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.focusKey != null && widget.focusKey != old.focusKey) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollTo(widget.focusKey),
+      );
+    }
+  }
+
+  /// يمرّر للعنصر [key] (عنصر الإشعار)، أو للعنصر اللي عليه «الحين»
+  /// بحيث يكون في ثلث الشاشة الأعلى.
+  void _scrollTo(String? key, {int tries = 0}) {
+    if (!mounted || _tab != _Tab.timeline) return;
+    final today = ref.read(todayProvider);
+    if (key != null && key.startsWith('water#')) {
+      showWaterSheet(context, ref, ref.read(selectedDayProvider));
+      return;
+    }
+    final k =
+        key ??
+        (ref.read(selectedDayProvider) == today
+            ? ref.read(nowTargetProvider)?.key
+            : null);
+    if (k == null) return;
+    final target = _rowKeys[_frameOf[k] ?? k]?.currentContext;
+    if (target == null) {
+      // العنصر في «مضى» المطوي: نفتحه ونعيد المحاولة.
+      if (tries < 2 && !_showPast) {
+        setState(() => _showPast = true);
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _scrollTo(key, tries: tries + 1),
+        );
+      }
+      return;
+    }
+    final f = _frameOf[k];
+    if (f != null && _frameOpen[f] == false) {
+      setState(() => _frameOpen[f] = true);
+    }
+    Scrollable.ensureVisible(
+      target,
+      alignment: .25,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOut,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    ref.listen(scrollToNowProvider, (_, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(null));
+    });
     final date = ref.watch(selectedDayProvider);
     final today = ref.watch(todayProvider);
     final plan = ref.watch(dayPlanProvider(date));
@@ -469,6 +528,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             top.add(e);
           } else {
             (framed[f.key] ??= []).add(o);
+            if (o is PlanItem) _frameOf[o.key] = f.key;
           }
         }
         entries = top;
@@ -560,7 +620,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     }
 
     List<Widget> build(List<(int, Object)> list) => [
-      for (final (_, e) in list) row(e),
+      for (final (_, e) in list)
+        e is PlanItem
+            ? KeyedSubtree(
+                key: _rowKeys.putIfAbsent(e.key, GlobalKey.new),
+                child: row(e),
+              )
+            : row(e),
     ];
 
     if (!isToday || _filter == _Filter.done) return build(entries);

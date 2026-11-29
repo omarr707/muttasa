@@ -7,7 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
-import 'person_sheet.dart';
+import 'contact_plan.dart';
 import 'settings_screen.dart';
 
 String _people(int n) => peopleCount(n);
@@ -73,6 +73,12 @@ class ContactsSettingsPage extends ConsumerWidget {
                 title: 'الأشخاص',
                 value: _people(data.people.length),
                 onTap: () => pushPage(context, const PeoplePage()),
+              ),
+              SettingsRow(
+                icon: Icons.favorite_outline,
+                title: 'مناسباتنا',
+                subtitle: 'الذكرى والميلاد والزيارة والطلعات',
+                onTap: () => pushPage(context, const OccasionsPage()),
               ),
               SettingsRow(
                 icon: Icons.view_week_outlined,
@@ -293,7 +299,9 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                                     style: T.cardTitle,
                                   ),
                                   Text(
-                                    '${p.relation.label} · ${p.freq.label} · ${last(p)}',
+                                    nums(
+                                      '${p.relation.label} · ${p.freqLabel} · ${last(p)}',
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: T.meta.copyWith(color: c.muted),
@@ -352,27 +360,15 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
   late final _budget = TextEditingController(
     text: widget.person?.giftBudget?.toString() ?? '',
   );
-  late Relation _relation = widget.person?.relation ?? Relation.family;
-  late ContactEvery _freq =
-      widget.person?.freq ?? relationDefaults(Relation.family).$1;
-  late ContactMethod _method =
-      widget.person?.method ?? relationDefaults(Relation.family).$2;
 
-  /// الإعدادات المتقدمة مطوية: التكرار والطريقة تأتي من العلاقة تلقائيًا.
-  late bool _advanced =
-      widget.person != null &&
-      relationDefaults(widget.person!.relation) !=
-          (widget.person!.freq, widget.person!.method);
-  late bool _custom = _advanced;
-
-  void _setRelation(Relation r) => setState(() {
-    _relation = r;
-    if (!_custom) {
-      final d = relationDefaults(r);
-      _freq = d.$1;
-      _method = d.$2;
-    }
-  });
+  /// خطة التواصل (العلاقة والعدد والطرق والميزات) في نسخة قابلة للتعديل.
+  late Person _plan =
+      widget.person ??
+      applyRelation(
+        Person(id: newId(), name: '', addedAt: ref.read(todayProvider)),
+        Relation.parent,
+      );
+  late bool _advanced = widget.person?.giftBudget != null;
   late List<Occasion> _occasions = [...?widget.person?.occasions];
 
   @override
@@ -424,7 +420,7 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
           kind: kind,
           month: d.month,
           day: d.day,
-          year: kind == OccasionKind.birthday ? null : d.year,
+          year: kind == OccasionKind.wedding ? d.year : null,
         ),
       ];
     });
@@ -436,18 +432,13 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
       toast(context, 'اكتب الاسم');
       return;
     }
-    final old = widget.person;
-    final p = Person(
-      id: old?.id ?? newId(),
+    final b = int.tryParse(_budget.text.trim());
+    final p = _plan.copyWith(
       name: name,
       phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
-      relation: _relation,
-      freq: _freq,
-      method: _method,
-      pinned: widget.person?.pinned ?? false,
       occasions: _occasions,
-      giftBudget: int.tryParse(_budget.text.trim()),
-      addedAt: old?.addedAt ?? ref.read(todayProvider),
+      giftBudget: b,
+      clearBudget: b == null,
     );
     await ref.read(appDataProvider.notifier).savePerson(p);
     if (mounted) Navigator.pop(context);
@@ -515,27 +506,13 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
               ],
               decoration: const InputDecoration(hintText: '+966 5x xxx xxxx'),
             ),
-            label('العلاقة'),
-            Segmented<Relation>(
-              values: Relation.values,
-              labels: [for (final r in Relation.values) r.label],
-              selected: _relation,
-              onChanged: _setRelation,
-            ),
-            label('كل كم تتواصل معه؟'),
-            FreqPicker(
-              value: _freq,
-              onChanged: (v) => setState(() {
-                _freq = v;
-                _custom = true;
-              }),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),
-              child: Text(
-                freqHint(_freq),
-                style: T.meta.copyWith(color: c.muted),
+            ContactPlanFields(
+              person: _plan.copyWith(
+                name: _name.text.trim(),
+                occasions: _occasions,
               ),
+              onChanged: (v) => setState(() => _plan = v),
+              onPickDate: _addOccasion,
             ),
             const SizedBox(height: 8),
             InkWell(
@@ -548,7 +525,7 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
                     Icon(Icons.tune, size: 18, color: c.accent),
                     const SizedBox(width: 6),
                     Text(
-                      'الطريقة والمناسبات',
+                      'المناسبات والهدايا',
                       style: T.label.copyWith(color: c.accent),
                     ),
                     Icon(
@@ -559,19 +536,6 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
                 ),
               ),
             ),
-            if (_advanced) ...[
-              label('الطريقة'),
-              Segmented<ContactMethod>(
-                values: ContactMethod.values,
-                labels: [for (final m in ContactMethod.values) m.label],
-                selected: _method,
-                onChanged: (v) => setState(() {
-                  _method = v;
-                  _custom = true;
-                }),
-              ),
-              const SizedBox(height: 12),
-            ],
             if (_advanced)
               SettingsGroup(
                 title: 'مناسباته',
@@ -584,10 +548,17 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
                   ),
                   SettingsRow(
                     icon: Icons.celebration_outlined,
-                    title: 'الزواج',
+                    title: 'زواجه (تهنئة مرة وحدة)',
                     value: occ(OccasionKind.wedding),
                     onTap: () => _addOccasion(OccasionKind.wedding),
                   ),
+                  if (_plan.relation.spouse)
+                    SettingsRow(
+                      icon: Icons.favorite_outline,
+                      title: 'ذكرى زواجنا',
+                      value: occ(OccasionKind.anniversary),
+                      onTap: () => _addOccasion(OccasionKind.anniversary),
+                    ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: Row(
@@ -751,6 +722,107 @@ class ContactWeekPage extends ConsumerWidget {
           icon: const Icon(Icons.auto_fix_high, size: 18),
           label: const Text('أعد توزيع الأسبوع'),
         ),
+      ],
+    );
+  }
+}
+
+/// «مناسباتنا»: المناسبات القريبة من الأشخاص المضافين، وما يتكرر كل أسبوع.
+class OccasionsPage extends ConsumerWidget {
+  const OccasionsPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final data = ref.watch(appDataProvider);
+    final today = ref.watch(todayProvider);
+    final soon = <(int, Person, Occasion)>[];
+    for (final p in data.people) {
+      for (final o in p.occasions) {
+        for (var i = 0; i <= 120; i++) {
+          if (o.on(today.add(i))) {
+            soon.add((i, p, o));
+            break;
+          }
+        }
+      }
+    }
+    soon.sort((a, b) => a.$1.compareTo(b.$1));
+    String title(Person p, Occasion o) => switch (o.kind) {
+      OccasionKind.anniversary => 'ذكرى زواجنا',
+      OccasionKind.birthday => 'ميلاد ${p.name}',
+      OccasionKind.wedding => 'زواج ${p.name}',
+      OccasionKind.other => 'مناسبة ${p.name}',
+    };
+    final weekly = <(IconData, String, String)>[
+      for (final p in data.people)
+        if (p.visitDay != null)
+          (
+            Icons.home_outlined,
+            'زيارة ${p.name}',
+            '${arabicWeekdays[p.visitDay]} بعد العصر · ثابتة',
+          ),
+      for (final p in data.people.where((p) => p.relation.spouse)) ...[
+        if (p.features.contains('usTime'))
+          (
+            Icons.local_cafe_outlined,
+            'وقت لنا',
+            'اقتراح · الخميس مساءً · مع ${p.name}',
+          ),
+        if (p.features.contains('kindMsg'))
+          (
+            Icons.edit_note,
+            'رسالة لطيفة لـ${p.name}',
+            'مرة بالأسبوع · مسودة جاهزة يوم الاثنين',
+          ),
+      ],
+      for (final o in data.contacts.outings.where((o) => o.enabled))
+        (
+          Icons.family_restroom,
+          o.kind.label,
+          '${o.suggested ? 'اقتراح' : 'ثابتة'} · ${o.frequencyLabel}',
+        ),
+    ];
+    return SettingsPage(
+      title: 'مناسباتنا',
+      children: [
+        Text(
+          'من الأشخاص اللي أضفتهم. نحفظها على جوالك فقط.',
+          style: T.meta.copyWith(color: c.muted),
+        ),
+        SettingsGroup(
+          title: 'قريبًا',
+          children: [
+            if (soon.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'ما فيه مناسبات خلال 4 شهور. أضف التواريخ من صفحة الشخص.',
+                  style: T.meta.copyWith(color: c.muted),
+                ),
+              ),
+            for (final (i, p, o) in soon)
+              SettingsRow(
+                icon: o.kind == OccasionKind.anniversary
+                    ? Icons.favorite_outline
+                    : Icons.cake_outlined,
+                title: title(p, o),
+                subtitle: nums(
+                  '${o.day} ${arabicMonths[o.month - 1]}'
+                  '${o.kind == OccasionKind.anniversary ? ' · نذكّرك قبلها بأسبوع' : ''}',
+                ),
+                value: i == 0 ? 'اليوم' : nums('بعد $i يوم'),
+                onTap: () => pushPage(context, PersonEditPage(person: p)),
+              ),
+          ],
+        ),
+        if (weekly.isNotEmpty)
+          SettingsGroup(
+            title: 'كل أسبوع',
+            children: [
+              for (final (ic, t, s) in weekly)
+                SettingsRow(icon: ic, title: t, subtitle: s),
+            ],
+          ),
       ],
     );
   }

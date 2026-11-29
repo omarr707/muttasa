@@ -211,8 +211,236 @@ class _WeekStats extends ConsumerWidget {
                 ],
               ),
             ),
+          const _BadgesSection(),
         ],
       ),
     );
   }
+}
+
+/// «أوسمتك»: أوسمة خفيفة لإنجاز حقيقي، بدون نقاط ولا ترتيب.
+class _BadgesSection extends ConsumerWidget {
+  const _BadgesSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final engine = ref.watch(engineProvider);
+    final today = ref.watch(todayProvider);
+    final data = ref.watch(appDataProvider);
+    final r = badgesFor(
+      engine,
+      people: data.people,
+      goals: data.goals,
+      quits: data.quits,
+      today: today,
+    );
+    if (r.earned.isEmpty && r.next.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle('أوسمتك'),
+        if (r.earned.isEmpty)
+          Text(
+            'أول وسام قريب. كمّل يومك وبيظهر هنا.',
+            style: T.meta.copyWith(color: c.muted),
+          )
+        else
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: .95,
+            children: [
+              for (final b in r.earned)
+                _BadgeTile(badge: b, onTap: () => _showBadge(context, b)),
+            ],
+          ),
+        if (r.next.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(2, 14, 2, 6),
+            child: Text('قريب منك', style: T.label.copyWith(color: c.muted)),
+          ),
+          for (final n in r.next)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Icon(badgeIcon(n.icon), size: 18, color: c.muted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                n.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: T.label.copyWith(fontSize: 13),
+                              ),
+                            ),
+                            Text(
+                              nums(n.label),
+                              style: T.micro.copyWith(color: c.muted),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: n.ratio,
+                            minHeight: 6,
+                            backgroundColor: c.line,
+                            color: c.accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+IconData badgeIcon(String name) => switch (name) {
+  'home' => Icons.home_outlined,
+  'verified' => Icons.verified_outlined,
+  'shield' => Icons.shield_outlined,
+  'flag' => Icons.flag_outlined,
+  'people' => Icons.people_outline,
+  _ => Icons.calendar_month_outlined,
+};
+
+Color _toneColor(MColors c, String tone) => switch (tone) {
+  'good' => c.good,
+  'amber' => c.amber,
+  _ => c.accent,
+};
+
+class _BadgeTile extends StatelessWidget {
+  const _BadgeTile({required this.badge, required this.onTap});
+  final Medal badge;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final b = badge;
+    final tone = _toneColor(c, b.tone);
+    return Semantics(
+      button: true,
+      label: '${b.title}${b.count > 1 ? ' ${b.count} مرات' : ''}',
+      child: Material(
+        color: c.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: c.line),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: tone.withValues(alpha: .14),
+                      child: Icon(badgeIcon(b.icon), size: 20, color: tone),
+                    ),
+                    if (b.count > 1)
+                      PositionedDirectional(
+                        top: -4,
+                        end: -10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tone,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '×${b.count}',
+                            style: T.micro.copyWith(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  b.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: T.label.copyWith(fontSize: 12),
+                ),
+                Text(
+                  fmtDayShort(b.earned.first),
+                  maxLines: 1,
+                  style: T.micro.copyWith(color: c.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _showBadge(BuildContext context, Medal b) {
+  showModalBottomSheet<void>(
+    useRootNavigator: true,
+    context: context,
+    builder: (ctx) {
+      final c = ctx.c;
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SheetHeader(b.title),
+              Text(nums(b.desc), style: T.meta.copyWith(color: c.ink2)),
+              if (b.note != null) ...[
+                const SizedBox(height: 4),
+                Text(nums(b.note!), style: T.meta.copyWith(color: c.muted)),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                b.count > 1 ? 'أخذته ${nums(b.count)} مرات' : 'أخذته مرة',
+                style: T.label,
+              ),
+              const SizedBox(height: 6),
+              for (final d in b.earned.take(8))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(
+                    fmtDayLong(d),
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

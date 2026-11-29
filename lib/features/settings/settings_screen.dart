@@ -129,7 +129,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 SettingsRow(
                   icon: Icons.local_cafe_outlined,
-                  title: 'الطلعات',
+                  title: 'الطلعات والتسوق',
                   subtitle: outingsSummary(contacts),
                   onTap: () => pushPage(context, const OutingsPage()),
                 ),
