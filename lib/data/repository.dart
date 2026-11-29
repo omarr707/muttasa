@@ -23,6 +23,7 @@ class AppData {
     this.modes = const [],
     this.partner = const PartnerShare(),
     this.calendar = const CalendarLink(),
+    this.quits = const [],
   });
 
   final UserProfile? profile;
@@ -48,6 +49,9 @@ class AppData {
   /// التقويمات المربوطة وآخر نسخة من مواعيدها.
   final CalendarLink calendar;
 
+  /// خطط «ترك عادة». الخاصة منها لا تدخل النسخة الاحتياطية.
+  final List<QuitPlan> quits;
+
   bool get onboarded => profile != null;
 
   AppData copyWith({
@@ -65,6 +69,7 @@ class AppData {
     List<LifeMode>? modes,
     PartnerShare? partner,
     CalendarLink? calendar,
+    List<QuitPlan>? quits,
   }) => AppData(
     profile: profile ?? this.profile,
     settings: settings ?? this.settings,
@@ -80,6 +85,7 @@ class AppData {
     modes: modes ?? this.modes,
     partner: partner ?? this.partner,
     calendar: calendar ?? this.calendar,
+    quits: quits ?? this.quits,
   );
 }
 
@@ -166,8 +172,18 @@ class Repository {
       calendar: kv['calendar'] == null
           ? const CalendarLink()
           : CalendarLink.fromJson(_decode(kv['calendar']!)),
+      quits: kv['quits'] == null
+          ? const []
+          : _quits(jsonDecode(kv['quits']!) as List),
     );
   }
+
+  static List<QuitPlan> _quits(List l) => l
+      .map((e) => QuitPlan.fromJson((e as Map).cast<String, Object?>()))
+      .toList();
+
+  Future<void> saveQuits(List<QuitPlan> q) =>
+      setKv('quits', jsonEncode(q.map((e) => e.toJson()).toList()));
 
   static List<LifeMode> _modes(List l) => l
       .map((e) => LifeMode.fromJson((e as Map).cast<String, Object?>()))
@@ -327,15 +343,30 @@ class Repository {
     'oneOffs': d.oneOffs.map((o) => o.toJson()).toList(),
     'overrides': d.overrides.values.map((o) => o.toJson()).toList(),
     'carries': d.carries.map((c) => c.toJson()).toList(),
-    'logs': d.logs.values.map((l) => l.toJson()).toList(),
+    // سجلات العادة الخاصة تبقى على الجهاز فقط.
+    'logs': d.logs.values
+        .where((l) => !_privateKeys(d).contains(l.itemKey))
+        .map((l) => l.toJson())
+        .toList(),
     'meta': d.meta,
     'people': d.people.map((p) => p.toJson()).toList(),
     'contacts': d.contacts.toJson(),
     'goals': d.goals.map((g) => g.toJson()).toList(),
     'modes': d.modes.map((m) => m.toJson()).toList(),
     'partner': d.partner.toJson(),
+    'quits': d.quits
+        .where((q) => !q.isPrivate)
+        .map((q) => q.toJson())
+        .toList(),
     // مواعيد التقويم لا تُنسخ: تُقرأ من الجهاز من جديد.
     'calendar': CalendarLink(calendars: d.calendar.calendars).toJson(),
+  };
+
+  static Set<String> _privateKeys(AppData d) => {
+    for (final q in d.quits.where((q) => q.isPrivate)) ...[
+      q.checkKey,
+      q.urgeKey,
+    ],
   };
 
   /// يقرأ النسخة ويتحقق منها دون أن يكتب شيئًا.
@@ -389,6 +420,7 @@ class Repository {
           : CalendarLink.fromJson(
               (j['calendar']! as Map).cast<String, Object?>(),
             ),
+      quits: _quits((j['quits'] as List?) ?? const []),
     );
   }
 
@@ -404,6 +436,7 @@ class Repository {
       await saveModes(d.modes);
       await savePartner(d.partner);
       await saveCalendar(d.calendar);
+      await saveQuits(d.quits);
       for (final e in d.meta.entries) {
         await setMeta(e.key, e.value);
       }

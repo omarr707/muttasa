@@ -94,6 +94,10 @@ String _duration(int minutes) {
 
 String _minuteWord(int n) => (n >= 3 && n <= 10) ? 'دقائق' : 'دقيقة';
 
+/// مدة مختصرة لسطر البطاقة: «30 د»، «ساعة»، «ساعة ونص».
+String fmtDurShort(int minutes) =>
+    minutes < 60 ? nums('$minutes د') : fmtDuration(minutes);
+
 /// «5 من 18».
 String fmtCount(int done, int total) => nums('$done من $total');
 
