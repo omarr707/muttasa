@@ -1679,8 +1679,9 @@ class _SleepCard extends ConsumerWidget {
     final c = context.c;
     final sleep = plan.lines.where((l) => l.kind == LineKind.sleep).firstOrNull;
     if (sleep == null) return const SizedBox.shrink();
+    final ended = endedFilter(ref, plan.date);
     final pending = plan.items
-        .where((i) => i.counted && i.status == ItemStatus.pending)
+        .where((i) => i.counted && i.status == ItemStatus.pending && ended(i))
         .toList();
     return MCard(
       color: c.sunk,
@@ -1716,7 +1717,17 @@ class _SleepCard extends ConsumerWidget {
   }
 }
 
-/// مراجعة سريعة لما لم يُسجّل.
+/// هل انتهى وقت العنصر؟ الأيام الماضية كلها انتهت، والقادمة لا شي،
+/// واليوم: اللي نهايته قبل الحين (والعابر لمنتصف الليل ما انتهى).
+bool Function(PlanItem) endedFilter(WidgetRef ref, Day date) {
+  final today = ref.watch(todayProvider);
+  if (date.isBefore(today)) return (_) => true;
+  if (date.isAfter(today)) return (_) => false;
+  final now = ref.watch(nowMinuteProvider);
+  return (i) => i.end > i.start && i.end <= now;
+}
+
+/// مراجعة سريعة لما انتهى وقته ولم يُسجّل (الفائت فقط، لا المستقبل).
 Future<void> showReviewSheet(BuildContext context, WidgetRef ref, Day date) =>
     showModalBottomSheet<void>(
       useRootNavigator: true,
@@ -1726,10 +1737,12 @@ Future<void> showReviewSheet(BuildContext context, WidgetRef ref, Day date) =>
         builder: (ctx, ref, _) {
           final c = ctx.c;
           final plan = ref.watch(dayPlanProvider(date));
+          final ended = endedFilter(ref, date);
           final pending = plan.items
               .where(
                 (i) =>
                     i.counted &&
+                    ended(i) &&
                     (i.status == ItemStatus.pending ||
                         i.status == ItemStatus.missed),
               )

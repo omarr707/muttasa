@@ -214,7 +214,7 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'مُتَّسَع ${nums('0.8.0')}',
+                'مُتَّسَع ${nums('0.8.1')}',
                 style: T.micro.copyWith(color: context.c.muted),
               ),
             ),
