@@ -102,6 +102,8 @@ class QuitPlan {
     this.quitDay,
     this.cravings = const [],
     this.active = true,
+    this.ease = 0,
+    this.limit = 0,
   });
 
   final String id;
@@ -124,6 +126,12 @@ class QuitPlan {
   final Day? quitDay;
   final List<Craving> cravings;
   final bool active;
+
+  /// كم أسبوعًا رجعنا في التخفيف («خفّف الخطة هالأسبوع»).
+  final int ease;
+
+  /// حد يومي يسجّله المستخدم بنفسه (ساعات الجوال مثلًا). صفر = بدون حد.
+  final int limit;
 
   bool get isPrivate => kind == QuitKind.private;
   String get title =>
@@ -148,13 +156,14 @@ class QuitPlan {
 
   /// حد اليوم في التخفيف التدريجي: 75٪ ثم 50٪ ثم 25٪ ثم صفر، أسبوع لكل خطوة.
   /// [easeWeeks] يرجع خطوة لو المستخدم طلب «خفّف الخطة».
-  int targetOn(Day d, {int easeWeeks = 0}) {
+  int targetOn(Day d, {int? easeWeeks}) {
+    final back = easeWeeks ?? ease;
     if (kind != QuitKind.smoking || perDay <= 0) return 0;
     if (method == QuitMethod.quitDay) {
       final q = quitDay ?? startDay;
       return d.isBefore(q) ? perDay : 0;
     }
-    final week = (d.difference(startDay) ~/ 7 - easeWeeks).clamp(0, 99);
+    final week = (d.difference(startDay) ~/ 7 - back).clamp(0, 99);
     const steps = [75, 50, 25, 0];
     final pct = week < steps.length ? steps[week] : 0;
     return (perDay * pct / 100).round();
@@ -169,6 +178,8 @@ class QuitPlan {
     Day? quitDay,
     List<Craving>? cravings,
     bool? active,
+    int? ease,
+    int? limit,
   }) => QuitPlan(
     id: id,
     kind: kind,
@@ -182,6 +193,8 @@ class QuitPlan {
     quitDay: quitDay ?? this.quitDay,
     cravings: cravings ?? this.cravings,
     active: active ?? this.active,
+    ease: ease ?? this.ease,
+    limit: limit ?? this.limit,
   );
 
   Map<String, Object?> toJson() => {
@@ -197,6 +210,8 @@ class QuitPlan {
     'quitDay': quitDay?.key,
     'cravings': cravings.map((c) => c.toJson()).toList(),
     'active': active,
+    'ease': ease,
+    'limit': limit,
   };
 
   factory QuitPlan.fromJson(Map<String, Object?> j) => QuitPlan(
@@ -215,6 +230,8 @@ class QuitPlan {
         Craving.fromJson((c as Map).cast<String, Object?>()),
     ],
     active: (j['active'] as bool?) ?? true,
+    ease: (j['ease'] as int?) ?? 0,
+    limit: (j['limit'] as int?) ?? 0,
   );
 }
 

@@ -11,6 +11,7 @@ import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
 import 'amount_sheet.dart';
 import 'goal_editor.dart';
+import 'quit_screens.dart';
 
 /// «أهدافي»: الأهداف بالنتيجة والموعد (الحالة، المطلوب، التحذير)، ثم العادات.
 class GoalsScreen extends ConsumerWidget {
@@ -50,6 +51,7 @@ class GoalsScreen extends ConsumerWidget {
               'الهدف نتيجة لها موعد، والعادات هي اللي توصلك له. نقارن وين وصلت بوين المفروض تكون اليوم.',
               style: TextStyle(color: c.ink2),
             ),
+            const QuitSection(),
             const SectionTitle('الأهداف'),
             if (targets.isEmpty)
               Padding(

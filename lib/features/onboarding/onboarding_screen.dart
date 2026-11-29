@@ -184,6 +184,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   HealthConfig? _health;
   MotherConfig? _mother;
   bool _remind = true;
+  bool _quitAsk = false;
   bool _generating = false;
 
   // «مين تبغى تتواصل معه؟»: أسماء فقط، والتطبيق يوزّع.
@@ -1049,6 +1050,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         SettingsGroup(
           children: [
             SettingsRow(
+              title: 'فيه عادة تبغى تخففها أو تتركها؟',
+              subtitle: 'اختياري. نجهّز لها خطة صغيرة بعد ما تفتح يومك',
+              toggle: _quitAsk,
+              onToggle: (v) => setState(() => _quitAsk = v),
+            ),
+            SettingsRow(
               title: 'ذكّرني بالمهام',
               subtitle: 'نطلب إذن الإشعارات',
               toggle: _remind,
@@ -1136,6 +1143,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     for (final p in _people) {
       await ctrl.savePerson(p);
     }
+    if (_quitAsk) await ctrl.setMeta('quit.invite', 'show');
     if (mounted) context.go('/day');
   }
 }

@@ -112,4 +112,13 @@ void main() {
     expect(smoking.stageOn(start.add(30)), QuitStage.steady);
     expect(smoking.stageOn(start.add(120)), QuitStage.free);
   });
+
+  test('«خفّف الخطة» يرجع خطوة في التخفيف، والحد يتحفظ', () {
+    final eased = smoking.copyWith(ease: 1, limit: 3);
+    final wk2 = start.add(8);
+    expect(eased.targetOn(wk2), smoking.targetOn(start));
+    final back = QuitPlan.fromJson(eased.toJson());
+    expect(back.ease, 1);
+    expect(back.limit, 3);
+  });
 }

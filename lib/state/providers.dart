@@ -414,17 +414,23 @@ class AppController extends Notifier<AppData> {
   }
 
   /// تسجيل اليوم آخر الليل: نظيف أو زلّة (مع العدد إن وُجد).
-  Future<void> checkInQuit(QuitPlan q, Day d, {required bool clean, int? count}) =>
-      _putLog(
-        ItemLog(
-          date: d,
-          itemKey: q.checkKey,
-          status: clean ? ItemStatus.done : ItemStatus.notDone,
-          doneAt: _nowMin,
-          value: clean ? null : count,
-          category: 'quit',
-        ),
-      );
+  Future<void> checkInQuit(
+    QuitPlan q,
+    Day d, {
+    required bool clean,
+    int? count,
+    String? cause,
+  }) => _putLog(
+    ItemLog(
+      date: d,
+      itemKey: q.checkKey,
+      status: clean ? ItemStatus.done : ItemStatus.notDone,
+      doneAt: _nowMin,
+      value: clean ? null : count,
+      title: clean ? null : cause,
+      category: 'quit',
+    ),
+  );
 
   Future<void> undoQuitCheck(QuitPlan q, Day d) => undo(d, q.checkKey);
 

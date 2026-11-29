@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muttasa/features/goals/goals_screen.dart';
 import 'package:muttasa/app.dart';
 import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
@@ -156,10 +157,12 @@ void main() {
     await tester.tap(find.text('التالي'));
     await tester.pumpAndSettle();
     expect(find.text('مين تبغى تتواصل معه؟'), findsOneWidget);
+    await tester.tap(find.text('اكتب اسم'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'أمي');
     await tester.tap(find.text('أضف للقائمة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('التالي'));
+    await tester.tap(find.textContaining('التالي'));
     await tester.pumpAndSettle();
     expect(find.text('جدولك جاهز'), findsOneWidget);
     // نطفئ طلب الإذن في الاختبار.
@@ -205,7 +208,7 @@ void main() {
     expect(find.text('التواصل مع الناس'), findsOneWidget);
     await tester.tap(find.text('التواصل مع الناس'));
     await tester.pumpAndSettle();
-    expect(find.text('كم مرة في الأسبوع؟'), findsOneWidget);
+    expect(find.text('أقصى عدد اقتراحات في اليوم'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
@@ -215,6 +218,17 @@ void main() {
     expect(find.text('التزاماتي'), findsOneWidget);
     await tester.tap(find.text('أهدافي'));
     await tester.pumpAndSettle();
+    expect(find.text('ترك عادة'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('المشي'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(GoalsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('العادات'), findsOneWidget);
     expect(find.text('المشي'), findsOneWidget);
   });

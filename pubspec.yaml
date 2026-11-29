@@ -1,7 +1,7 @@
 name: muttasa
 description: "مُتَّسَع — روتينك اليومي. رتّب يومك، وخلّ فيه وقت للناس اللي يهمّونك."
 publish_to: 'none'
-version: 0.6.0+6
+version: 0.7.0+7
 
 environment:
   sdk: ^3.10.0
@@ -33,6 +33,7 @@ dependencies:
   geolocator: ^14.1.2
   flutter_native_contact_picker: ^0.0.13
   device_calendar_plus: ^0.12.0
+  local_auth: ^3.0.2
 
 dev_dependencies:
   flutter_test:

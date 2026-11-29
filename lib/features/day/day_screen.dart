@@ -6,6 +6,7 @@ import '../../core/hijri.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../goals/quit_screens.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'add_sheet.dart';
@@ -19,6 +20,8 @@ import 'light_day_sheet.dart';
 import 'missed_sheet.dart';
 import 'move_sheet.dart';
 import 'outing_slot.dart';
+import 'parent_frame.dart';
+import 'reorder_sheet.dart';
 import 'stats_view.dart';
 import 'water_sheet.dart';
 
@@ -38,6 +41,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   _Tab _tab = _Tab.timeline;
   _Filter _filter = _Filter.all;
   bool _showPast = false;
+  final Map<String, bool> _frameOpen = {};
+  final Set<String> _hideDone = {};
   bool _grid = false;
 
   @override
@@ -82,6 +87,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     };
     final contacts = ref.watch(appDataProvider.select((d) => d.contacts));
     final noPeople = ref.watch(appDataProvider.select((d) => d.people.isEmpty));
+    final quitInvite = ref.watch(
+      appDataProvider.select(
+        (d) => d.meta['quit.invite'] == 'show' && d.quits.isEmpty,
+      ),
+    );
     final inviteHidden = ref.watch(
       appDataProvider.select((d) => d.meta['contacts.invite'] == 'hidden'),
     );
@@ -245,11 +255,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                         ),
                       ],
                       _Banners(date: date, plan: plan, today: today),
+                      if (isToday) QuitCheckInCard(date: today.prev),
+                      QuitCheckInCard(date: date),
                       if (isToday &&
                           contacts.enabled &&
                           noPeople &&
                           !inviteHidden)
                         const _ContactsInvite(),
+                      if (isToday && quitInvite) const _QuitInvite(),
                     ],
                   ),
                 ),
@@ -313,6 +326,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 onTap: () => Navigator.pop(ctx, 'rearrange'),
               ),
             ListTile(
+              leading: const Icon(Icons.swap_vert),
+              title: const Text('رتّب بالسحب'),
+              subtitle: const Text('اختر الترتيب، ونوزّع الأوقات بين الثابت'),
+              onTap: () => Navigator.pop(ctx, 'reorder'),
+            ),
+            ListTile(
               leading: const Icon(Icons.spa_outlined),
               title: const Text('يوم خفيف'),
               subtitle: const Text(
@@ -328,6 +347,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     if (!context.mounted) return;
     if (choice == 'rearrange') {
       await rearrangeFlow(context, ref, date, plan);
+    } else if (choice == 'reorder') {
+      await showReorderSheet(context, ref, date);
     } else if (choice == 'light') {
       await showLightDaySheet(context, ref, date);
     }
@@ -401,7 +422,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           )
         : null;
 
-    if (items.isEmpty && lines.isEmpty && fridayGroup == null) {
+    // بدائل «ترك عادة»: أسطر اختيارية منقّطة، ما تدخل في الإنجاز.
+    final alts = _filter == _Filter.all && settings.showLines
+        ? [for (final l in dayQuitLines(ref, date, plan)) QuitAltEntry(l)]
+        : const <QuitAltEntry>[];
+
+    if (items.isEmpty && lines.isEmpty && fridayGroup == null && alts.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.all(24),
@@ -419,37 +445,95 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     }
 
     // ندمج البطاقات والخطوط بالترتيب الزمني.
-    final entries = <(int, Object)>[
+    var entries = <(int, Object)>[
       for (final i in items) (i.start, i),
       for (final l in lines) (l.minute, l),
+      for (final a in alts) (a.line.minute, a),
       if (fridayGroup != null) (fridayGroup.start, fridayGroup),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
-    Widget row(Object e, {int? hourOf}) {
-      final hourLabel = hourOf == null ? '' : fmtHour(hourOf);
+    // الإطار الأب: الدوام والتزاماتي والفترات الطويلة تضم ما يقع داخل وقتها.
+    final framed = <String, List<Object>>{};
+    if (_filter == _Filter.all) {
+      final frames = items.where(isContainer).toList();
+      if (frames.isNotEmpty) {
+        final top = <(int, Object)>[];
+        for (final e in entries) {
+          final o = e.$2;
+          final f = o is _FridayGroup || (o is PlanItem && isContainer(o))
+              ? null
+              : frames
+                    .where((f) => e.$1 >= f.start && e.$1 < f.end)
+                    .firstOrNull;
+          if (f == null) {
+            top.add(e);
+          } else {
+            (framed[f.key] ??= []).add(o);
+          }
+        }
+        entries = top;
+      }
+    }
+
+    Widget timeCol(int? minute, {double top = 12}) => SizedBox(
+      width: 40,
+      child: minute == null
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(top: top),
+              child: _TimeLabel(minute: minute),
+            ),
+    );
+
+    Widget row(Object e) {
       if (e is _FridayGroup) {
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 38,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    hourLabel,
-                    maxLines: 1,
-                    textAlign: TextAlign.center,
-                    style: T.micro.copyWith(
-                      color: c.muted,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ),
-              ),
+              timeCol(e.start),
               Expanded(
                 child: FridayCard(date: date, plan: plan),
+              ),
+            ],
+          ),
+        );
+      }
+      if (e is QuitAltEntry) {
+        return Row(
+          children: [
+            timeCol(null),
+            Expanded(
+              child: QuitAltTile(line: e.line, date: date),
+            ),
+          ],
+        );
+      }
+      if (e is PlanItem && framed.containsKey(e.key)) {
+        final inside = isToday && now >= e.start && now < e.end;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              timeCol(e.start, top: 14),
+              Expanded(
+                child: ParentFrame(
+                  item: e,
+                  date: date,
+                  children: framed[e.key]!,
+                  open: _frameOpen[e.key] ?? inside,
+                  onToggle: () => setState(
+                    () => _frameOpen[e.key] = !(_frameOpen[e.key] ?? inside),
+                  ),
+                  hideDone: _hideDone.contains(e.key),
+                  onToggleDone: () => setState(() {
+                    if (!_hideDone.remove(e.key)) _hideDone.add(e.key);
+                  }),
+                  altBuilder: (a) =>
+                      QuitAltTile(line: a.line, date: date, showTime: false),
+                ),
               ),
             ],
           ),
@@ -468,45 +552,25 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 38,
-              child: Padding(
-                padding: EdgeInsets.only(top: e is PlanItem ? 12 : 6),
-                child: Text(
-                  hourLabel,
-                  maxLines: 1,
-                  textAlign: TextAlign.center,
-                  style: T.micro.copyWith(
-                    color: c.muted,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ),
-            ),
+            timeCol(e is PlanItem ? e.start : null),
             Expanded(child: child),
           ],
         ),
       );
     }
 
-    List<Widget> build(List<(int, Object)> list) {
-      final out = <Widget>[];
-      int? lastHour;
-      for (final (m, e) in list) {
-        final h = m ~/ 60;
-        out.add(row(e, hourOf: h != lastHour ? m : null));
-        lastHour = h;
-      }
-      return out;
-    }
+    List<Widget> build(List<(int, Object)> list) => [
+      for (final (_, e) in list) row(e),
+    ];
 
     if (!isToday || _filter == _Filter.done) return build(entries);
 
-    // اليوم: مضى (مطوي) / خط الآن / الحين أو التالي.
+    // اليوم: مضى (مطوي) / بطاقة الحين / الباقي.
     bool isPast((int, Object) e) {
       final o = e.$2;
       if (o is PlanItem) return o.end <= now;
       if (o is _FridayGroup) return o.end <= now;
+      if (o is QuitAltEntry) return o.line.minute < now;
       return (o as ReminderLine).minute < now;
     }
 
@@ -529,35 +593,160 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       );
       if (_showPast) out.addAll(build(past));
     }
-    out.add(_NowLine(now: now));
-    final current = rest
-        .map((e) => e.$2)
-        .whereType<PlanItem>()
+    // الحين: أدق عنصر حالي (ابن داخل الدوام قبل الدوام نفسه).
+    final live = plan.items
+        .where((i) => !missedKeys.contains(i.key))
         .where((i) => i.start <= now && i.end > now)
+        .toList();
+    final current =
+        live.where((i) => !isContainer(i)).firstOrNull ?? live.firstOrNull;
+    final frame = live.where(isContainer).firstOrNull;
+    final upcoming = plan.items
+        .where((i) => i.start > now && !i.isDoneLike)
         .firstOrNull;
-    final upcoming = rest
-        .map((e) => e.$2)
-        .whereType<PlanItem>()
-        .where((i) => i.start > now)
-        .firstOrNull;
-    if (current != null) {
-      out.add(
-        _SectionHeader(
-          title: 'الحين',
-          trailing: 'باقي ${fmtDuration(current.end - now)}',
-        ),
-      );
-      out.add(_NowProgress(item: current));
-    } else if (upcoming != null) {
-      out.add(
-        _SectionHeader(
-          title: 'التالي',
-          trailing: 'بعد ${fmtDuration(upcoming.start - now)}',
-        ),
-      );
-    }
+    out.add(
+      _NowCard(
+        now: now,
+        current: current,
+        frame: frame == current ? null : frame,
+        next: upcoming,
+      ),
+    );
     out.addAll(build(rest));
     return out;
+  }
+}
+
+/// العمود الجانبي: وقت البداية، والفترة تحته.
+class _TimeLabel extends StatelessWidget {
+  const _TimeLabel({required this.minute});
+  final int minute;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final t = fmtTime(minute % minutesPerDay);
+    final sp = t.lastIndexOf(' ');
+    return Column(
+      children: [
+        Text(
+          t.substring(0, sp),
+          maxLines: 1,
+          style: T.micro.copyWith(color: c.ink2, fontSize: 11.5),
+        ),
+        Text(
+          t.substring(sp + 1),
+          maxLines: 1,
+          style: T.micro.copyWith(
+            color: c.muted,
+            fontWeight: FontWeight.w400,
+            fontSize: 10,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// بطاقة «الحين»: الساعة الآن، وأنت في إيش، والتالي بعد كم.
+class _NowCard extends StatelessWidget {
+  const _NowCard({
+    required this.now,
+    required this.current,
+    required this.frame,
+    required this.next,
+  });
+  final int now;
+  final PlanItem? current;
+  final PlanItem? frame;
+  final PlanItem? next;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final cur = current;
+    final nx = next;
+    final frac = cur == null
+        ? 0.0
+        : ((now - cur.start) / (cur.end - cur.start).clamp(1, 1440)).clamp(
+            0.0,
+            1.0,
+          );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: c.accentSoft,
+          borderRadius: BorderRadius.circular(R.md),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.accent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    fmtTime(now),
+                    style: T.label.copyWith(
+                      color: c.onAccent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    cur == null
+                        ? 'وقت فاضي الحين'
+                        : 'أنت الحين في ${cur.title}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.cardTitle.copyWith(fontSize: 14),
+                  ),
+                ),
+                if (cur != null)
+                  Text(
+                    'باقي ${fmtDurShort(cur.end - now)}',
+                    style: T.meta.copyWith(color: c.accent),
+                  ),
+              ],
+            ),
+            if (cur != null) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: frac,
+                  minHeight: 4,
+                  color: c.accent,
+                  backgroundColor: c.card,
+                ),
+              ),
+            ],
+            if (frame != null || nx != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                [
+                  if (frame != null) 'داخل ${frame!.title}',
+                  if (nx != null)
+                    'التالي: ${nx.title} ${fmtTime(nx.start)} · بعد ${fmtDurShort(nx.start - now)}',
+                ].join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: T.meta.copyWith(color: c.ink2),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -600,7 +789,18 @@ class _HabitChips extends ConsumerWidget {
         breaths.where((l) => !l.done).firstOrNull ?? breaths.firstOrNull;
     final stands = plan.lines.where((l) => l.kind == LineKind.stand).toList();
     final nextStand = stands.where((l) => !l.done).firstOrNull;
-    if (water.isEmpty && breathe == null && stands.isEmpty) {
+    final today = ref.watch(todayProvider);
+    final quits = date == today
+        ? ref.watch(
+            appDataProvider.select(
+              (d) => d.quits
+                  .where((q) => q.active && !date.isBefore(q.startDay))
+                  .toList(),
+            ),
+          )
+        : const <QuitPlan>[];
+    final shownQuit = quits.where((q) => !q.isPrivate).firstOrNull;
+    if (water.isEmpty && breathe == null && stands.isEmpty && quits.isEmpty) {
       return const SizedBox.shrink();
     }
     final standDone = ref.watch(
@@ -708,6 +908,23 @@ class _HabitChips extends ConsumerWidget {
                   lineKey: nextStand?.key,
                   seed: standDone,
                 ),
+              ),
+            ],
+            // ترك عادة: «يوم 50» و«جاتني رغبة». العادة الخاصة ما يظهر يومها.
+            if (shownQuit != null) ...[
+              const SizedBox(width: 8),
+              chip(
+                icon: quitIcon(shownQuit.kind),
+                label: nums('يوم ${shownQuit.dayNumber(date)}'),
+                onTap: () => openQuit(context, shownQuit),
+              ),
+            ],
+            if (quits.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              chip(
+                icon: Icons.self_improvement,
+                label: 'جاتني رغبة',
+                onTap: () => urgeFor(context, ref, date),
               ),
             ],
           ],
@@ -1069,6 +1286,21 @@ Future<void> _showConflicts(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
               const SheetHeader('التعارضات'),
+              if (plan.conflicts.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: PillButton(
+                    label: 'رتّبها بالسحب ونوزّع الأوقات',
+                    icon: Icons.swap_vert,
+                    expand: true,
+                    onPressed: () {
+                      final cf = plan.conflicts.first;
+                      final target = isMovable(cf.b) ? cf.b : cf.a;
+                      Navigator.pop(ctx);
+                      showReorderSheet(context, ref, date, around: target);
+                    },
+                  ),
+                ),
               if (plan.conflicts.isEmpty)
                 Text('ما فيه تعارض الحين ✓', style: TextStyle(color: c.good)),
               for (final cf in plan.conflicts)
@@ -1260,111 +1492,59 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// مؤشر فوق بطاقة «الحين»: شريط يمتلئ من بداية المهمة إلى نهايتها مع الوقت،
-/// ونقطة عند اللحظة الحالية وفوقها الساعة.
-class _NowProgress extends ConsumerWidget {
-  const _NowProgress({required this.item});
-  final PlanItem item;
+/// من التسجيل: «فيه عادة تبغى تخففها أو تتركها؟».
+class _QuitInvite extends ConsumerWidget {
+  const _QuitInvite();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final clock = ref.watch(clockProvider);
-    final now = clock.hour * 60 + clock.minute + clock.second / 60;
-    final span = (item.end - item.start).clamp(1, 24 * 60);
-    final frac = ((now - item.start) / span).clamp(0.0, 1.0);
-    const knob = 14.0;
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(38, 2, 4, 6),
-      child: LayoutBuilder(
-        builder: (context, cons) {
-          final w = cons.maxWidth;
-          final x = (w - knob) * frac;
-          const labelW = 80.0;
-          final lx = (x + knob / 2 - labelW / 2).clamp(0.0, w - labelW);
-          return SizedBox(
-            height: 46,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                PositionedDirectional(
-                  start: lx,
-                  top: 0,
-                  width: labelW,
-                  child: Text(
-                    fmtTime(now.floor()),
-                    textAlign: TextAlign.center,
-                    style: T.label.copyWith(
-                      fontSize: 12.5,
-                      color: c.accent,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+    final ctrl = ref.read(appDataProvider.notifier);
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.sunk,
+        borderRadius: BorderRadius.circular(R.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.spa_outlined, color: c.ink2),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'العادة اللي تبغى تخففها أو تتركها',
+                  style: T.cardTitle,
                 ),
-                PositionedDirectional(
-                  start: 0,
-                  end: 0,
-                  top: 22,
-                  child: Container(
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: c.accentSoft,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                ),
-                PositionedDirectional(
-                  start: 0,
-                  top: 22,
-                  width: x + knob / 2,
-                  child: Container(
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: c.accent,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                ),
-                PositionedDirectional(
-                  start: x,
-                  top: 18,
-                  child: Container(
-                    width: knob,
-                    height: knob,
-                    decoration: BoxDecoration(
-                      color: c.card,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: c.accent, width: 3),
-                    ),
-                  ),
-                ),
-                PositionedDirectional(
-                  start: 0,
-                  top: 32,
-                  child: Text(
-                    fmtTime(item.start),
-                    style: T.micro.copyWith(
-                      color: c.muted,
-                      fontWeight: FontWeight.w400,
-                      fontSize: 10,
-                    ),
-                  ),
-                ),
-                PositionedDirectional(
-                  end: 0,
-                  top: 32,
-                  child: Text(
-                    fmtTime(item.end % minutesPerDay),
-                    style: T.micro.copyWith(
-                      color: c.muted,
-                      fontWeight: FontWeight.w400,
-                      fontSize: 10,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'نحط لها خطة صغيرة داخل يومك، ونبدأ بعادة وحدة.',
+            style: T.meta.copyWith(color: c.ink2, fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              SmallButton(
+                label: 'ابدأ',
+                primary: true,
+                onTap: () async {
+                  await ctrl.setMeta('quit.invite', 'hidden');
+                  if (context.mounted) await openQuitSetup(context);
+                },
+              ),
+              const SizedBox(width: 8),
+              SmallButton(
+                label: 'لاحقًا',
+                onTap: () => ctrl.setMeta('quit.invite', 'hidden'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1418,34 +1598,6 @@ class _ContactsInvite extends ConsumerWidget {
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NowLine extends StatelessWidget {
-  const _NowLine({required this.now});
-  final int now;
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(4, 10, 0, 2),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-            decoration: BoxDecoration(
-              color: c.accent,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              'الآن ${fmtTime(now)}',
-              style: T.micro.copyWith(color: c.onAccent),
-            ),
-          ),
-          Expanded(child: Container(height: 1.5, color: c.accent)),
         ],
       ),
     );

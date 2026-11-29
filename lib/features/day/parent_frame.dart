@@ -21,6 +21,13 @@ bool isContainer(PlanItem i) {
   };
 }
 
+bool _hasAction(PlanItem i) =>
+    !i.isDoneLike &&
+    (i.kind == ItemKind.contact ||
+        i.kind == ItemKind.savings ||
+        i.category == 'health' ||
+        i.track == TrackMode.start);
+
 /// سطر بديل لعادة يتركها المستخدم، داخل الجدول. اختياري ولا يُحسب.
 class QuitAltEntry {
   const QuitAltEntry(this.line);
@@ -93,7 +100,21 @@ class ParentFrame extends ConsumerWidget {
     for (final e in children) {
       if (e is PlanItem) {
         if (hideDone && e.isDoneLike) continue;
-        rows.add((e.start, _ChildRow(item: e, date: date)));
+        // العنصر اللي له زر (اتصل، أرسل، هنّئ، سجّل، مؤقت) يبقى بطاقة كاملة
+        // داخل الإطار، عشان تنفّذ منه مباشرة.
+        rows.add((
+          e.start,
+          _hasAction(e)
+              ? _Grid(
+                  time: e.start,
+                  node: _dot(c.lineStrong),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: ItemCard(item: e, date: date),
+                  ),
+                )
+              : _ChildRow(item: e, date: date),
+        ));
       } else if (e is ReminderLine) {
         rows.add((e.minute, _LineRow(line: e, date: date)));
       } else if (e is QuitAltEntry && altBuilder != null) {
@@ -330,10 +351,7 @@ class ParentFrame extends ConsumerWidget {
                           color: c.sunk,
                           borderRadius: BorderRadius.circular(999),
                         ),
-                        child: Text(
-                          s,
-                          style: T.micro.copyWith(color: c.ink2),
-                        ),
+                        child: Text(s, style: T.micro.copyWith(color: c.ink2)),
                       ),
                   ],
                 ),
@@ -521,8 +539,7 @@ class _ChildRow extends ConsumerWidget {
     final sub = [
       if (i.duration >= 5 && i.end > i.start)
         fmtRange(i.start, i.end % minutesPerDay),
-      if (i.kind != ItemKind.prayer && i.duration >= 5)
-        fmtDurShort(i.duration),
+      if (i.kind != ItemKind.prayer && i.duration >= 5) fmtDurShort(i.duration),
       if (isToday && pending && i.start > now && i.start - now <= 60)
         'بعد ${fmtDuration(i.start - now)}',
     ].join(' · ');

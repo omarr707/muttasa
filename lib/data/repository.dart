@@ -354,10 +354,7 @@ class Repository {
     'goals': d.goals.map((g) => g.toJson()).toList(),
     'modes': d.modes.map((m) => m.toJson()).toList(),
     'partner': d.partner.toJson(),
-    'quits': d.quits
-        .where((q) => !q.isPrivate)
-        .map((q) => q.toJson())
-        .toList(),
+    'quits': d.quits.where((q) => !q.isPrivate).map((q) => q.toJson()).toList(),
     // مواعيد التقويم لا تُنسخ: تُقرأ من الجهاز من جديد.
     'calendar': CalendarLink(calendars: d.calendar.calendars).toJson(),
   };
