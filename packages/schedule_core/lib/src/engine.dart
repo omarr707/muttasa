@@ -1444,7 +1444,36 @@ class ScheduleEngine {
       if (prev == null || l.date.isAfter(prev)) last[pid] = l.date;
     }
     Day lastOf(Person p) => last[p.id] ?? p.addedAt.add(-p.freq.days);
-    // الأولوية: مناسبة خلال أسبوع، ثم الأطول بدون تواصل.
+    var allowed = [
+      for (var i = 0; i < 7; i++)
+        if (!c.excludedDays.contains(ws.add(i).weekday)) i,
+    ];
+    if (allowed.isEmpty) allowed = [for (var i = 0; i < 7; i++) i];
+    void put(Day d, Person p) {
+      final l = out.putIfAbsent(d, () => []);
+      if (!l.any((x) => x.id == p.id)) l.add(p);
+    }
+
+    // أصحاب التكرار القصير (أقل من أسبوع): كل N يوم من آخر تواصل.
+    // الزيارة اليومية غير منطقية، فنعاملها اتصالًا.
+    final short = input.people.where((p) => p.freq.days < 7).toList();
+    for (final p in short) {
+      var d = lastOf(p).add(p.freq.days);
+      if (d.isBefore(ws)) d = ws;
+      while (d.isBefore(ws.add(7))) {
+        // يوم مستثنى؟ أقرب يوم مسموح بعده داخل الأسبوع.
+        var k = d.difference(ws);
+        while (k < 7 && !allowed.contains(k)) {
+          k++;
+        }
+        if (k >= 7) break;
+        put(ws.add(k), p);
+        d = ws.add(k).add(p.freq.days);
+      }
+    }
+
+    // الباقي: مرة في الأسبوع إذا حان موعده، بالأولوية: مناسبة خلال أسبوع
+    // ثم الأطول بدون تواصل. ونوزّعهم بحد أقصى في اليوم.
     bool soon(Person p) => occasionSoon(p, ws, days: 6);
     bool due(Person p) =>
         soon(p) || !lastOf(p).add(p.freq.days).isAfter(ws.add(6));
@@ -1455,21 +1484,13 @@ class ScheduleEngine {
       return x != 0 ? x : a.name.compareTo(b.name);
     }
 
-    final pinned = input.people.where((p) => p.pinned && due(p)).toList()
+    final all = input.people.where((p) => p.freq.days >= 7 && due(p)).toList()
       ..sort(byStale);
-    final others = input.people.where((p) => !p.pinned && due(p)).toList()
-      ..sort(byStale);
-    final all = [...pinned, ...others.take(c.level.perWeek)];
     // الزيارات في عطلة نهاية الأسبوع فقط (إذا الخيار مفعّل).
     bool weekendVisit(Person p) =>
         p.method == ContactMethod.visit && c.visitsWeekendOnly;
     final visits = all.where(weekendVisit).toList();
     final chosen = all.where((p) => !weekendVisit(p)).toList();
-    var allowed = [
-      for (var i = 0; i < 7; i++)
-        if (!c.excludedDays.contains(ws.add(i).weekday)) i,
-    ];
-    if (allowed.isEmpty) allowed = [for (var i = 0; i < 7; i++) i];
     final weekendDays = [
       for (final i in allowed)
         if (_p.weekend.contains(ws.add(i).weekday)) ws.add(i),
@@ -1478,14 +1499,33 @@ class ScheduleEngine {
       final day = weekendDays.isEmpty
           ? ws.add(6)
           : weekendDays[k % weekendDays.length];
-      out.putIfAbsent(day, () => []).add(visits[k]);
+      put(day, visits[k]);
     }
+    final cap = c.maxPerDay.clamp(1, 10);
+    int load(int i) => (out[ws.add(i)] ?? const <Person>[])
+        .where((p) => p.freq.days >= 7)
+        .length;
     final n = chosen.length;
     final len = allowed.length;
     for (var k = 0; k < n; k++) {
-      // توزيع متساوٍ على الأيام المسموحة، من منتصف كل حصة.
+      // توزيع متساوٍ على الأيام المسموحة، من منتصف كل حصة. ولو امتلأ اليوم
+      // ننتقل لأقرب يوم بعده فيه مكان، وإلا يتأجل للأسبوع الجاي.
+      // وما نقترحه قبل موعده (إلا لو عنده مناسبة).
+      final p = chosen[k];
+      final earliest = soon(p)
+          ? 0
+          : lastOf(p).add(p.freq.days).difference(ws).clamp(0, 6);
       final idx = ((k * len + len ~/ 2) ~/ n).clamp(0, len - 1);
-      out.putIfAbsent(ws.add(allowed[idx]), () => []).add(chosen[k]);
+      int? slot;
+      for (var j = 0; j < len; j++) {
+        final cand = allowed[(idx + j) % len];
+        if (cand >= earliest && load(cand) < cap) {
+          slot = cand;
+          break;
+        }
+      }
+      if (slot == null) continue;
+      put(ws.add(slot), p);
     }
     return out;
   }
@@ -1544,7 +1584,7 @@ class ScheduleEngine {
       c.windowEnd.clamp(wake, bed.clamp(0, minutesPerDay)),
     );
     for (final p in contactWeek(d)[d] ?? const <Person>[]) {
-      if (p.method == ContactMethod.visit) {
+      if (p.method == ContactMethod.visit && p.freq.days >= 7) {
         final end = bed.clamp(0, minutesPerDay);
         out.add(
           _Flex(

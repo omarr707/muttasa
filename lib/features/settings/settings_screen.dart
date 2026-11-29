@@ -124,7 +124,7 @@ class SettingsScreen extends ConsumerWidget {
                       ? 'متوقف'
                       : (data.people.isEmpty
                             ? 'مفعّل · ما أضفت أحد بعد'
-                            : 'مفعّل · ${peopleCount(data.people.length)} · ${nums(contacts.level.perWeek)} في الأسبوع'),
+                            : 'مفعّل · ${peopleCount(data.people.length)}'),
                   onTap: () => pushPage(context, const ContactsSettingsPage()),
                 ),
                 SettingsRow(

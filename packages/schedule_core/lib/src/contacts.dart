@@ -11,15 +11,83 @@ enum Relation {
   final String label;
 }
 
-/// كل كم يوم نقترح التواصل معه.
-enum ContactFreq {
-  weekly('أسبوعيًا', 7),
-  biweekly('كل أسبوعين', 14),
-  monthly('شهريًا', 30);
+/// وحدة التكرار: يوم، أسبوع، شهر.
+enum EveryUnit {
+  day('يوم', 1),
+  week('أسبوع', 7),
+  month('شهر', 30);
 
-  const ContactFreq(this.label, this.days);
+  const EveryUnit(this.label, this.days);
   final String label;
   final int days;
+}
+
+/// كل كم نتواصل مع الشخص: «كل N يوم/أسبوع/شهر».
+class ContactEvery {
+  const ContactEvery(this.n, this.unit);
+  const ContactEvery.daily() : n = 1, unit = EveryUnit.day;
+  const ContactEvery.weekly() : n = 1, unit = EveryUnit.week;
+  const ContactEvery.biweekly() : n = 2, unit = EveryUnit.week;
+  const ContactEvery.monthly() : n = 1, unit = EveryUnit.month;
+
+  final int n;
+  final EveryUnit unit;
+
+  /// الاختيارات الجاهزة في ورقة الشخص.
+  static const presets = [
+    ContactEvery(1, EveryUnit.day),
+    ContactEvery(2, EveryUnit.day),
+    ContactEvery(1, EveryUnit.week),
+    ContactEvery(2, EveryUnit.week),
+    ContactEvery(1, EveryUnit.month),
+  ];
+
+  int get days => (n.clamp(1, 365)) * unit.days;
+  bool get isPreset => presets.contains(this);
+
+  /// «كل يوم»، «كل يومين»، «كل 3 أيام»، «كل 11 يوم».
+  String get label {
+    if (n <= 1) return 'كل ${unit.label}';
+    if (n == 2) {
+      return switch (unit) {
+        EveryUnit.day => 'كل يومين',
+        EveryUnit.week => 'كل أسبوعين',
+        EveryUnit.month => 'كل شهرين',
+      };
+    }
+    final plural = switch (unit) {
+      EveryUnit.day => 'أيام',
+      EveryUnit.week => 'أسابيع',
+      EveryUnit.month => 'شهور',
+    };
+    return 'كل $n ${n <= 10 ? plural : unit.label}';
+  }
+
+  /// تقريبًا كم مرة في الشهر.
+  int get perMonth => (30 / days).round().clamp(1, 30);
+
+  Map<String, Object?> toJson() => {'n': n, 'unit': unit.name};
+
+  factory ContactEvery.fromJson(Object? j) {
+    if (j is Map) {
+      return ContactEvery(
+        (j['n'] as int?) ?? 1,
+        EveryUnit.values.byName((j['unit'] as String?) ?? 'week'),
+      );
+    }
+    // الصيغة القديمة: weekly / biweekly / monthly.
+    return switch (j) {
+      'weekly' => const ContactEvery.weekly(),
+      'monthly' => const ContactEvery.monthly(),
+      _ => const ContactEvery.biweekly(),
+    };
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ContactEvery && other.n == n && other.unit == unit;
+  @override
+  int get hashCode => Object.hash(n, unit);
 }
 
 /// طريقة التواصل المفضلة.
@@ -85,7 +153,7 @@ class Person {
     required this.name,
     this.phone,
     this.relation = Relation.family,
-    this.freq = ContactFreq.biweekly,
+    this.freq = const ContactEvery.biweekly(),
     this.method = ContactMethod.call,
     this.pinned = false,
     this.occasions = const [],
@@ -97,7 +165,7 @@ class Person {
   final String name;
   final String? phone;
   final Relation relation;
-  final ContactFreq freq;
+  final ContactEvery freq;
   final ContactMethod method;
 
   /// المثبّت يُقترح بتكراره الخاص خارج عدد الاقتراحات الأسبوعي.
@@ -115,7 +183,7 @@ class Person {
     String? name,
     String? phone,
     Relation? relation,
-    ContactFreq? freq,
+    ContactEvery? freq,
     ContactMethod? method,
     bool? pinned,
     List<Occasion>? occasions,
@@ -139,7 +207,7 @@ class Person {
     'name': name,
     'phone': phone,
     'relation': relation.name,
-    'freq': freq.name,
+    'freq': freq.toJson(),
     'method': method.name,
     'pinned': pinned,
     'occasions': occasions.map((o) => o.toJson()).toList(),
@@ -152,7 +220,7 @@ class Person {
     name: j['name']! as String,
     phone: j['phone'] as String?,
     relation: Relation.values.byName((j['relation'] as String?) ?? 'family'),
-    freq: ContactFreq.values.byName((j['freq'] as String?) ?? 'biweekly'),
+    freq: ContactEvery.fromJson(j['freq']),
     method: ContactMethod.values.byName((j['method'] as String?) ?? 'call'),
     pinned: (j['pinned'] as bool?) ?? false,
     occasions: ((j['occasions'] as List?) ?? const [])
@@ -168,23 +236,11 @@ extension on String {
       runes.isEmpty ? '' : String.fromCharCode(runes.first);
 }
 
-/// مستوى التواصل: عدد الاقتراحات في الأسبوع.
-enum ContactLevel {
-  off('إيقاف', 0),
-  low('قليل', 1),
-  mid('متوسط', 3),
-  high('كثير', 5);
-
-  const ContactLevel(this.label, this.perWeek);
-  final String label;
-  final int perWeek;
-}
-
 /// إعدادات قسم التواصل مع الناس.
 class ContactsConfig {
   const ContactsConfig({
     this.enabled = false,
-    this.level = ContactLevel.mid,
+    this.maxPerDay = 2,
     this.calls = true,
     this.messages = true,
     this.occasions = true,
@@ -208,7 +264,9 @@ class ContactsConfig {
   final Set<int> excludedDays;
 
   final bool enabled;
-  final ContactLevel level;
+
+  /// أقصى عدد اقتراحات تواصل في اليوم (غير اللي تكرارهم يومي).
+  final int maxPerDay;
   final bool calls;
   final bool messages;
   final bool occasions;
@@ -220,11 +278,11 @@ class ContactsConfig {
   final bool avoidWork;
   final bool visitsWeekendOnly;
 
-  bool get active => enabled && level != ContactLevel.off;
+  bool get active => enabled;
 
   ContactsConfig copyWith({
     bool? enabled,
-    ContactLevel? level,
+    int? maxPerDay,
     bool? calls,
     bool? messages,
     bool? occasions,
@@ -237,7 +295,7 @@ class ContactsConfig {
     List<OutingConfig>? outings,
   }) => ContactsConfig(
     enabled: enabled ?? this.enabled,
-    level: level ?? this.level,
+    maxPerDay: maxPerDay ?? this.maxPerDay,
     calls: calls ?? this.calls,
     messages: messages ?? this.messages,
     occasions: occasions ?? this.occasions,
@@ -256,7 +314,7 @@ class ContactsConfig {
 
   Map<String, Object?> toJson() => {
     'enabled': enabled,
-    'level': level.name,
+    'maxPerDay': maxPerDay,
     'calls': calls,
     'messages': messages,
     'occasions': occasions,
@@ -271,7 +329,7 @@ class ContactsConfig {
 
   factory ContactsConfig.fromJson(Map<String, Object?> j) => ContactsConfig(
     enabled: (j['enabled'] as bool?) ?? false,
-    level: ContactLevel.values.byName((j['level'] as String?) ?? 'mid'),
+    maxPerDay: (j['maxPerDay'] as int?) ?? 2,
     calls: (j['calls'] as bool?) ?? true,
     messages: (j['messages'] as bool?) ?? true,
     occasions: (j['occasions'] as bool?) ?? true,
@@ -291,11 +349,11 @@ class ContactsConfig {
 }
 
 /// الافتراضات حسب العلاقة: التكرار والطريقة. المستخدم يغيّرها من ⚙ فقط إذا بغى.
-(ContactFreq, ContactMethod) relationDefaults(Relation r) => switch (r) {
-  Relation.family => (ContactFreq.weekly, ContactMethod.call),
-  Relation.friend => (ContactFreq.biweekly, ContactMethod.whatsapp),
-  Relation.colleague => (ContactFreq.monthly, ContactMethod.whatsapp),
-  Relation.neighbor => (ContactFreq.monthly, ContactMethod.visit),
+(ContactEvery, ContactMethod) relationDefaults(Relation r) => switch (r) {
+  Relation.family => (const ContactEvery.weekly(), ContactMethod.call),
+  Relation.friend => (const ContactEvery.biweekly(), ContactMethod.whatsapp),
+  Relation.colleague => (const ContactEvery.monthly(), ContactMethod.whatsapp),
+  Relation.neighbor => (const ContactEvery.monthly(), ContactMethod.visit),
 };
 
 /// هل عند الشخص مناسبة خلال [days] يوم من [from]؟

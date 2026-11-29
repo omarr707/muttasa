@@ -185,7 +185,7 @@ AppData sample() {
         name: 'أمي',
         phone: '+966500000000',
         pinned: true,
-        freq: ContactFreq.weekly,
+        freq: ContactEvery.weekly(),
         addedAt: Day(2026, 11, 1),
       ),
       Person(
@@ -206,7 +206,7 @@ AppData sample() {
       Person(
         id: 'uncle',
         name: 'عمي أبو فهد',
-        freq: ContactFreq.monthly,
+        freq: ContactEvery.monthly(),
         addedAt: Day(2026, 11, 1),
       ),
     ],
