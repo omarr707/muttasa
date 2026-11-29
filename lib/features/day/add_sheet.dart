@@ -358,12 +358,25 @@ class _AddFormState extends ConsumerState<_AddForm> {
                 onChanged: (v) => setState(() => _timed = v),
               ),
             ],
-            if (_timed || isReminder) ...[
+            if (isReminder) ...[
               const SizedBox(height: 8),
               TimeField(
-                label: isReminder ? 'وقت التذكير' : 'البداية',
+                label: 'وقت التذكير',
                 value: _start,
                 onChanged: (v) => setState(() => _start = v),
+              ),
+            ] else if (_timed) ...[
+              const SizedBox(height: 8),
+              // البداية والمدة في مكان واحد، والنهاية تنحسب.
+              TimeRangeField(
+                start: _start,
+                end: (_start + _duration) % minutesPerDay,
+                durations: const [10, 15, 30, 45, 60, 90, 120, 180],
+                onChanged: (s, e) => setState(() {
+                  _start = s;
+                  final d = (e - s) % minutesPerDay;
+                  _duration = d == 0 ? 15 : d;
+                }),
               ),
             ] else ...[
               const FieldLabel('الفترة المفضلة'),
@@ -379,7 +392,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
                 onSelected: (w) => setState(() => _window = w),
               ),
             ],
-            if (!isReminder) ...[
+            if (!isReminder && !_timed) ...[
               const FieldLabel('المدة'),
               ChoiceChips<int>(
                 values: const [10, 15, 30, 45, 60, 90, 120, 180],

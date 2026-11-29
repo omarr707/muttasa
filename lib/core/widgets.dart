@@ -495,7 +495,8 @@ class TimeField extends StatelessWidget {
   }
 }
 
-/// شرائح اختيار من قائمة.
+/// شرائح اختيار من قائمة، في سطر واحد يتمرر أفقيًا مع تلاشي عند الطرف،
+/// بدل ما تنزل لصف ثاني وتزحم الشاشة.
 class ChoiceChips<V> extends StatelessWidget {
   const ChoiceChips({
     super.key,
@@ -510,40 +511,259 @@ class ChoiceChips<V> extends StatelessWidget {
   final ValueChanged<V> onSelected;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final v in values)
-        ChoiceChip(
-          label: Text(label(v)),
-          selected: selected(v),
-          showCheckmark: false,
-          onSelected: (_) => onSelected(v),
-        ),
-    ],
+  Widget build(BuildContext context) => ShaderMask(
+    // يتلاشى الطرف الأيسر (نهاية السطر في العربي) ليبيّن إن فيه المزيد.
+    shaderCallback: (r) => const LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: [Color(0x00000000), Color(0xFF000000)],
+      stops: [0, .08],
+    ).createShader(r),
+    blendMode: BlendMode.dstIn,
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.only(end: 24),
+      child: Row(
+        children: [
+          for (final v in values)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: ChoiceChip(
+                label: Text(label(v)),
+                selected: selected(v),
+                showCheckmark: false,
+                onSelected: (_) => onSelected(v),
+              ),
+            ),
+        ],
+      ),
+    ),
   );
 }
 
-/// أيام الأسبوع بالترتيب من السبت.
+/// أيام الأسبوع: سبع دوائر بالحرف الأول من السبت، وتحتها ملخص واختصارات.
 class WeekdayPicker extends StatelessWidget {
   const WeekdayPicker({
     super.key,
     required this.selected,
     required this.onChanged,
+    this.workdays,
   });
   final Set<int> selected;
   final ValueChanged<Set<int>> onChanged;
 
+  /// أيام الدوام لاختصار «أيام الدوام». null = يخفي الاختصار.
+  final Set<int>? workdays;
+
+  static const _letters = {
+    DateTime.saturday: 'س',
+    DateTime.sunday: 'ح',
+    DateTime.monday: 'ن',
+    DateTime.tuesday: 'ث',
+    DateTime.wednesday: 'ر',
+    DateTime.thursday: 'خ',
+    DateTime.friday: 'ج',
+  };
+
   @override
-  Widget build(BuildContext context) => ChoiceChips<int>(
-    values: weekOrder,
-    label: (d) => arabicWeekdays[d]!,
-    selected: selected.contains,
-    onSelected: (d) => onChanged(
-      selected.contains(d) ? ({...selected}..remove(d)) : {...selected, d},
-    ),
-  );
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final all = {...weekOrder};
+    Widget link(String t, Set<int> v) => InkWell(
+      borderRadius: BorderRadius.circular(R.sm),
+      onTap: () => onChanged({...v}),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Text(
+          t,
+          style: T.label.copyWith(
+            color: selected.length == v.length && selected.containsAll(v)
+                ? c.muted
+                : c.accent,
+          ),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (final d in weekOrder)
+              Semantics(
+                button: true,
+                selected: selected.contains(d),
+                label: arabicWeekdays[d],
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => onChanged(
+                    selected.contains(d)
+                        ? ({...selected}..remove(d))
+                        : {...selected, d},
+                  ),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected.contains(d) ? c.accent : c.sunk,
+                    ),
+                    child: Text(
+                      _letters[d]!,
+                      style: T.label.copyWith(
+                        fontSize: 13.5,
+                        color: selected.contains(d) ? c.onAccent : c.ink2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                selected.isEmpty
+                    ? 'اختر يومًا واحدًا على الأقل'
+                    : selected.length == 7
+                    ? 'كل يوم'
+                    : fmtWeekdays(selected),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: T.meta.copyWith(color: c.muted),
+              ),
+            ),
+            link('كل يوم', all),
+            if (workdays != null && workdays!.isNotEmpty)
+              link('أيام الدوام', workdays!),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// الوقت «من–إلى» بالبداية والمدة: النهاية تنحسب، والمدة ظاهرة دائمًا.
+/// الضغط على النهاية يغيّرها والمدة تتعدّل. [compact] للصفوف داخل قائمة
+/// (بدون شرائح المدة).
+class TimeRangeField extends StatelessWidget {
+  const TimeRangeField({
+    super.key,
+    required this.start,
+    required this.end,
+    required this.onChanged,
+    this.compact = false,
+    this.startLabel = 'يبدأ',
+    this.endLabel = 'ينتهي',
+    this.durations = const [15, 30, 45, 60, 90, 120, 180],
+  });
+  final int start;
+  final int end;
+  final void Function(int start, int end) onChanged;
+  final bool compact;
+  final String startLabel;
+  final String endLabel;
+  final List<int> durations;
+
+  int get _dur {
+    final d = (end - start) % minutesPerDay;
+    return d == 0 ? minutesPerDay : d;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final dur = _dur;
+    Widget point(String label, int value, VoidCallback onTap) => Expanded(
+      child: Material(
+        color: c.sunk,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: compact ? 5 : 7,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: T.micro.copyWith(color: c.muted)),
+                Text(
+                  fmtTime(value % minutesPerDay),
+                  maxLines: 1,
+                  style: T.section.copyWith(fontSize: compact ? 14 : 17),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final row = Row(
+      children: [
+        point(startLabel, start, () async {
+          final v = await pickTime(context, initial: start, title: 'متى يبدأ؟');
+          if (v != null) onChanged(v, (v + dur) % minutesPerDay);
+        }),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.arrow_forward, size: 16, color: c.muted),
+              const SizedBox(height: 2),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                decoration: BoxDecoration(
+                  color: c.accentSoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  fmtDuration(dur),
+                  style: T.micro.copyWith(color: c.accent),
+                ),
+              ),
+            ],
+          ),
+        ),
+        point(endLabel, end, () async {
+          final v = await pickTime(context, initial: end, title: 'متى ينتهي؟');
+          if (v != null) onChanged(start, v);
+        }),
+      ],
+    );
+    if (compact) return row;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(R.md),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          const SizedBox(height: 10),
+          Text('المدة', style: T.micro.copyWith(color: c.ink2)),
+          const SizedBox(height: 6),
+          ChoiceChips<int>(
+            values: durations,
+            label: fmtDuration,
+            selected: (d) => d == dur,
+            onSelected: (d) => onChanged(start, (start + d) % minutesPerDay),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 void toast(

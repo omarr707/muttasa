@@ -166,24 +166,10 @@ class _SchedulingGroup extends ConsumerWidget {
                 style: T.body.copyWith(fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final d in weekOrder)
-                    FilterChip(
-                      label: Text(arabicWeekdays[d]!),
-                      selected: cfg.excludedDays.contains(d),
-                      showCheckmark: false,
-                      onSelected: (on) => ctrl.updateContacts(
-                        cfg.copyWith(
-                          excludedDays: on
-                              ? {...cfg.excludedDays, d}
-                              : ({...cfg.excludedDays}..remove(d)),
-                        ),
-                      ),
-                    ),
-                ],
+              WeekdayPicker(
+                selected: cfg.excludedDays,
+                onChanged: (v) =>
+                    ctrl.updateContacts(cfg.copyWith(excludedDays: v)),
               ),
             ],
           ),
