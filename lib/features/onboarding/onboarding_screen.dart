@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -16,6 +15,7 @@ import '../../services/notifications.dart';
 import '../../state/providers.dart';
 import '../routine/labels.dart';
 import '../routine/rule_editors.dart';
+import '../settings/person_sheet.dart';
 
 /// اهتمام في شاشة «وش تبغى يكون في يومك؟» وما يفعّله من القواعد.
 class _Interest {
@@ -184,14 +184,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   HealthConfig? _health;
   MotherConfig? _mother;
   bool _remind = true;
+  bool _quitAsk = false;
   bool _generating = false;
 
   // «مين تبغى تتواصل معه؟»: أسماء فقط، والتطبيق يوزّع.
   final _people = <Person>[];
-  final _personName = TextEditingController();
-  String? _personPhone;
-  Relation _personRelation = Relation.family;
-  ContactLevel _level = ContactLevel.mid;
 
   bool get _wantsPeople => _picked.contains('people');
 
@@ -217,7 +214,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void dispose() {
     _pages.dispose();
     _search.dispose();
-    _personName.dispose();
     super.dispose();
   }
 
@@ -474,24 +470,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// «عنك»: وش يتكرر في أسبوعك، والعمر والجنس اختياريًا. يرتّب ما بعدها.
   Widget _aboutStep() {
     final c = context.c;
-    Widget chips(
-      List<String> values,
-      String? sel,
-      ValueChanged<String?> f, {
-      Map<String, String>? labels,
-    }) => Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final v in values)
-          ChoiceChip(
-            label: Text(nums(labels?[v] ?? v)),
-            selected: sel == v,
-            showCheckmark: false,
-            onSelected: (on) => setState(() => f(on ? v : null)),
-          ),
-      ],
-    );
     return _page(
       title: 'وش يتكرر في أسبوعك؟',
       subtitle: 'اختر كل اللي ينطبق عليك، ونرتّب الاقتراحات على وضعك.',
@@ -521,14 +499,29 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 20),
         Text('عمرك (اختياري)', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
-        chips(_ages, _age, (v) => _age = v),
+        // سطر واحد بدل صفّين من الرقائق. الأرقام بين علامتي اتجاه حتى
+        // تنقرأ «18–24» لا «24–18».
+        Segmented<String>(
+          values: _ages,
+          labels: [
+            for (final a in _ages)
+              a == _ages.first ? 'تحت 18' : '\u2066${nums(a)}\u2069',
+          ],
+          selected: _age ?? '',
+          onChanged: (v) => setState(() => _age = _age == v ? null : v),
+        ),
         const SizedBox(height: 16),
         Text('الجنس (اختياري)', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
-        chips(const ['male', 'female'], _gender, (v) {
-          _gender = v;
-          if (v == 'male') _roles.removeAll({'pregnant', 'infant'});
-        }, labels: const {'male': 'ذكر', 'female': 'أنثى'}),
+        Segmented<String>(
+          values: const ['male', 'female'],
+          labels: const ['ذكر', 'أنثى'],
+          selected: _gender ?? '',
+          onChanged: (v) => setState(() {
+            _gender = _gender == v ? null : v;
+            if (_gender == 'male') _roles.removeAll({'pregnant', 'infant'});
+          }),
+        ),
       ],
       next: 'التالي',
       onNext: () {
@@ -868,109 +861,103 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     setState(() => _picked.add(i.id));
   }
 
-  Future<void> _pickPersonFromPhone() async {
-    try {
-      final picked = await FlutterNativeContactPicker().selectPhoneNumber();
-      if (picked == null || !mounted) return;
-      final phone =
-          picked.selectedPhoneNumber ??
-          ((picked.phoneNumbers?.isNotEmpty ?? false)
-              ? picked.phoneNumbers!.first
-              : null);
-      setState(() {
-        _personName.text = (picked.fullName ?? '').trim();
-        _personPhone = phone?.replaceAll(RegExp(r'[^0-9+ ]'), '').trim();
-      });
-    } catch (_) {
-      if (mounted) toast(context, 'ما قدرنا نفتح جهات الاتصال، اكتب الاسم');
-    }
-  }
-
-  void _addPerson() {
-    final name = _personName.text.trim();
-    if (name.isEmpty) return;
-    final (freq, method) = relationDefaults(_personRelation);
+  Future<void> _editPerson({Person? p, bool pick = false}) async {
+    final res = await showPersonSheet(
+      context,
+      initial: p,
+      today: Day.fromDateTime(DateTime.now()),
+      pickFirst: pick,
+    );
+    if (res == null || !mounted) return;
     setState(() {
-      _people.add(
-        Person(
-          id: newId(),
-          name: name,
-          phone: _personPhone,
-          relation: _personRelation,
-          freq: freq,
-          method: method,
-          addedAt: Day.fromDateTime(DateTime.now()),
-        ),
-      );
-      _personName.clear();
-      _personPhone = null;
+      final i = _people.indexWhere((x) => x.id == res.id);
+      if (i >= 0) {
+        _people[i] = res;
+      } else {
+        _people.add(res);
+      }
     });
   }
 
   Widget _peopleStep() {
     final c = context.c;
+    Widget big(IconData icon, String label, VoidCallback onTap) => Expanded(
+      child: Material(
+        color: c.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(R.md),
+          side: BorderSide(color: c.line),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(R.md),
+          onTap: onTap,
+          child: SizedBox(
+            height: 64,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 22, color: c.accent),
+                const SizedBox(height: 4),
+                Text(label, style: T.label.copyWith(fontSize: 13)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final count = peopleCount(_people.length);
     return _page(
       title: 'مين تبغى تتواصل معه؟',
       subtitle:
-          'أضف الأسماء مرة وحدة، والتطبيق يقترح اتصال أو رسالة أو زيارة حسب العلاقة، ويوزّعهم على أسابيعك.',
+          'أضف الناس اللي يهمّونك، وحدد كل كم تتواصل مع كل واحد. نقترح الوقت من يومك، وما نرسل شيئًا بدون تأكيدك.',
       children: [
-        PillButton(
-          label: 'اختر من جهات الاتصال',
-          icon: Icons.contacts_outlined,
-          soft: true,
-          expand: true,
-          onPressed: _pickPersonFromPhone,
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _personName,
-          onSubmitted: (_) => _addPerson(),
-          decoration: const InputDecoration(
-            hintText: 'أو اكتب الاسم، مثل: أمي',
-          ),
-        ),
-        const SizedBox(height: 10),
-        Segmented<Relation>(
-          values: Relation.values,
-          labels: [for (final r in Relation.values) r.label],
-          selected: _personRelation,
-          onChanged: (r) => setState(() => _personRelation = r),
-        ),
-        const SizedBox(height: 10),
-        PillButton(
-          label: 'أضف للقائمة',
-          icon: Icons.person_add_alt,
-          expand: true,
-          onPressed: _addPerson,
+        Row(
+          children: [
+            big(
+              Icons.contacts_outlined,
+              'من جهات الاتصال',
+              () => _editPerson(pick: true),
+            ),
+            const SizedBox(width: 8),
+            big(Icons.edit_outlined, 'اكتب اسم', () => _editPerson()),
+          ],
         ),
         if (_people.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 18, 4, 8),
+            child: Row(
+              children: [
+                Text('أضفتهم', style: T.section.copyWith(fontSize: 13)),
+                const Spacer(),
+                Text(count, style: T.meta.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
+          SettingsGroup(
             children: [
               for (final p in _people)
-                InputChip(
-                  label: Text('${p.name} · ${p.relation.label}'),
-                  onDeleted: () => setState(() => _people.remove(p)),
+                Dismissible(
+                  key: ValueKey(p.id),
+                  direction: DismissDirection.endToStart,
+                  onDismissed: (_) => setState(() => _people.remove(p)),
+                  background: Container(color: c.amberSoft),
+                  child: PersonRow(
+                    person: p,
+                    onTap: () => _editPerson(p: p),
+                  ),
                 ),
             ],
           ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'اضغط على الشخص لتعديله، واسحبه للحذف.',
+              style: T.meta.copyWith(color: c.muted),
+            ),
+          ),
         ],
-        const SizedBox(height: 18),
-        Text(
-          'كم مرة في الأسبوع نقترح؟',
-          style: T.label.copyWith(color: c.muted),
-        ),
-        const SizedBox(height: 8),
-        Segmented<ContactLevel>(
-          values: const [ContactLevel.low, ContactLevel.mid, ContactLevel.high],
-          labels: const ['قليل · 1', 'متوسط · 3', 'كثير · 5'],
-          selected: _level,
-          onChanged: (v) => setState(() => _level = v),
-        ),
       ],
-      next: _people.isEmpty ? 'أضيفهم بعدين' : 'التالي',
+      next: _people.isEmpty ? 'أضيفهم بعدين' : 'التالي · $count',
       onNext: () => _go(6),
     );
   }
@@ -1048,16 +1035,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             if (people)
               SettingsRow(
                 icon: Icons.forum_outlined,
-                title: '${nums(_level.perWeek)} اقتراحات تواصل أسبوعيًا',
+                title: _people.isEmpty
+                    ? 'التواصل مع الناس'
+                    : 'التواصل مع ${peopleCount(_people.length)}',
                 subtitle: _people.isEmpty
                     ? 'تضيف الأسماء من الإعدادات › التواصل'
-                    : _people.map((p) => p.name).join('، '),
+                    : _people
+                          .map((p) => '${p.name} ${nums(p.freq.label)}')
+                          .join('، '),
               ),
           ],
         ),
         const SizedBox(height: 16),
         SettingsGroup(
           children: [
+            SettingsRow(
+              title: 'فيه عادة تبغى تخففها أو تتركها؟',
+              subtitle: 'اختياري. نجهّز لها خطة صغيرة بعد ما تفتح يومك',
+              toggle: _quitAsk,
+              onToggle: (v) => setState(() => _quitAsk = v),
+            ),
             SettingsRow(
               title: 'ذكّرني بالمهام',
               subtitle: 'نطلب إذن الإشعارات',
@@ -1132,7 +1129,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         .completeOnboarding(
           profile,
           rules,
-          contacts: ContactsConfig(enabled: people, level: _level).withOuting(
+          contacts: ContactsConfig(enabled: people).withOuting(
             defaultOutings
                 .firstWhere((o) => o.kind == OutingKind.family)
                 .copyWith(enabled: family),
@@ -1146,6 +1143,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     for (final p in _people) {
       await ctrl.savePerson(p);
     }
+    if (_quitAsk) await ctrl.setMeta('quit.invite', 'show');
     if (mounted) context.go('/day');
   }
 }

@@ -1,5 +1,6 @@
 package app.muttasa.muttasa
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FragmentActivity: يحتاجها قفل البصمة (local_auth) للعادة الخاصة.
+class MainActivity : FlutterFragmentActivity()

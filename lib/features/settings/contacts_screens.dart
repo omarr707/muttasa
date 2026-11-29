@@ -7,6 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'person_sheet.dart';
 import 'settings_screen.dart';
 
 String _people(int n) => peopleCount(n);
@@ -45,20 +46,24 @@ class ContactsSettingsPage extends ConsumerWidget {
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(4, 20, 4, 8),
             child: Text(
-              'كم مرة في الأسبوع؟',
+              'أقصى عدد اقتراحات في اليوم',
               style: T.label.copyWith(color: c.muted),
             ),
           ),
-          Segmented<ContactLevel>(
-            values: const [
-              ContactLevel.low,
-              ContactLevel.mid,
-              ContactLevel.high,
-              ContactLevel.off,
+          Segmented<int>(
+            values: const [1, 2, 3, 5],
+            labels: [
+              for (final n in const [1, 2, 3, 5]) nums(n),
             ],
-            labels: const ['قليل', 'متوسط', 'كثير', 'إيقاف'],
-            selected: cfg.level,
-            onChanged: (v) => set(cfg.copyWith(level: v)),
+            selected: cfg.maxPerDay,
+            onChanged: (v) => set(cfg.copyWith(maxPerDay: v)),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 6, 4, 0),
+            child: Text(
+              'كل شخص له تكراره من صفحته. اللي تكراره يومي ما يدخل في هذا الحد.',
+              style: T.meta.copyWith(color: c.muted),
+            ),
           ),
           const SizedBox(height: 12),
           SettingsGroup(
@@ -161,24 +166,10 @@ class _SchedulingGroup extends ConsumerWidget {
                 style: T.body.copyWith(fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final d in weekOrder)
-                    FilterChip(
-                      label: Text(arabicWeekdays[d]!),
-                      selected: cfg.excludedDays.contains(d),
-                      showCheckmark: false,
-                      onSelected: (on) => ctrl.updateContacts(
-                        cfg.copyWith(
-                          excludedDays: on
-                              ? {...cfg.excludedDays, d}
-                              : ({...cfg.excludedDays}..remove(d)),
-                        ),
-                      ),
-                    ),
-                ],
+              WeekdayPicker(
+                selected: cfg.excludedDays,
+                onChanged: (v) =>
+                    ctrl.updateContacts(cfg.copyWith(excludedDays: v)),
               ),
             ],
           ),
@@ -362,11 +353,10 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
     text: widget.person?.giftBudget?.toString() ?? '',
   );
   late Relation _relation = widget.person?.relation ?? Relation.family;
-  late ContactFreq _freq =
+  late ContactEvery _freq =
       widget.person?.freq ?? relationDefaults(Relation.family).$1;
   late ContactMethod _method =
       widget.person?.method ?? relationDefaults(Relation.family).$2;
-  late bool _pinned = widget.person?.pinned ?? false;
 
   /// الإعدادات المتقدمة مطوية: التكرار والطريقة تأتي من العلاقة تلقائيًا.
   late bool _advanced =
@@ -454,7 +444,7 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
       relation: _relation,
       freq: _freq,
       method: _method,
-      pinned: _pinned,
+      pinned: widget.person?.pinned ?? false,
       occasions: _occasions,
       giftBudget: int.tryParse(_budget.text.trim()),
       addedAt: old?.addedAt ?? ref.read(todayProvider),
@@ -532,10 +522,18 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
               selected: _relation,
               onChanged: _setRelation,
             ),
+            label('كل كم تتواصل معه؟'),
+            FreqPicker(
+              value: _freq,
+              onChanged: (v) => setState(() {
+                _freq = v;
+                _custom = true;
+              }),
+            ),
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),
               child: Text(
-                'نقترح ${_method.label} ${_freq.label}، والتطبيق يوزّعها على أسابيعك تلقائيًا.',
+                freqHint(_freq),
                 style: T.meta.copyWith(color: c.muted),
               ),
             ),
@@ -550,7 +548,7 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
                     Icon(Icons.tune, size: 18, color: c.accent),
                     const SizedBox(width: 6),
                     Text(
-                      'التكرار والطريقة والمناسبات',
+                      'الطريقة والمناسبات',
                       style: T.label.copyWith(color: c.accent),
                     ),
                     Icon(
@@ -562,16 +560,6 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
               ),
             ),
             if (_advanced) ...[
-              label('كم مرة؟'),
-              Segmented<ContactFreq>(
-                values: ContactFreq.values,
-                labels: [for (final f in ContactFreq.values) f.label],
-                selected: _freq,
-                onChanged: (v) => setState(() {
-                  _freq = v;
-                  _custom = true;
-                }),
-              ),
               label('الطريقة'),
               Segmented<ContactMethod>(
                 values: ContactMethod.values,
@@ -583,17 +571,6 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
                 }),
               ),
               const SizedBox(height: 12),
-              SettingsGroup(
-                children: [
-                  SettingsRow(
-                    icon: Icons.push_pin_outlined,
-                    title: 'ثبّته',
-                    subtitle: 'يُقترح بتكراره دائمًا، خارج العدد الأسبوعي',
-                    toggle: _pinned,
-                    onToggle: (v) => setState(() => _pinned = v),
-                  ),
-                ],
-              ),
             ],
             if (_advanced)
               SettingsGroup(

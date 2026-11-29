@@ -30,6 +30,52 @@ class FridayClock extends FixedClock {
   DateTime build() => DateTime(2026, 11, 27, 9, 48);
 }
 
+class SaturdayClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 28, 6, 0);
+}
+
+class NightClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 21, 10);
+}
+
+AppData withQuit(AppData d) {
+  const start = Day(2026, 10, 7);
+  const q = QuitPlan(
+    id: 'q1',
+    kind: QuitKind.smoking,
+    startDay: start,
+    perDay: 20,
+    packPrice: 25,
+    cravings: [
+      Craving(when: CravingTime.lunch),
+      Craving(when: CravingTime.afterWork),
+      Craving(when: CravingTime.bed),
+    ],
+  );
+  final logs = {...d.logs};
+  for (var x = start; x.isBefore(const Day(2026, 11, 26)); x = x.next) {
+    final slip = x.month == 11 && {3, 12, 20}.contains(x.day);
+    logs[recordKey(x, q.checkKey)] = ItemLog(
+      date: x,
+      itemKey: q.checkKey,
+      status: slip ? ItemStatus.notDone : ItemStatus.done,
+      value: slip ? 2 : null,
+      title: slip ? 'بعد الدوام' : null,
+    );
+    if (x.day % 3 == 0) {
+      logs[recordKey(x, q.urgeKey)] = ItemLog(
+        date: x,
+        itemKey: q.urgeKey,
+        status: ItemStatus.done,
+        value: 1,
+      );
+    }
+  }
+  return d.copyWith(quits: [q], logs: logs);
+}
+
 /// 29 شعبان 1448: بطاقة «نبدأ جدول رمضان؟».
 class RamadanEveClock extends FixedClock {
   @override
@@ -185,7 +231,7 @@ AppData sample() {
         name: 'أمي',
         phone: '+966500000000',
         pinned: true,
-        freq: ContactFreq.weekly,
+        freq: ContactEvery.weekly(),
         addedAt: Day(2026, 11, 1),
       ),
       Person(
@@ -206,7 +252,7 @@ AppData sample() {
       Person(
         id: 'uncle',
         name: 'عمي أبو فهد',
-        freq: ContactFreq.monthly,
+        freq: ContactEvery.monthly(),
         addedAt: Day(2026, 11, 1),
       ),
     ],
@@ -459,6 +505,62 @@ void main() {
     find.byType(MaterialApp),
     matchesGoldenFile('goldens/$name.png'),
   );
+
+  testWidgets('ترك عادة', (tester) async {
+    await pumpApp(tester, data: withQuit(sample()), clock: NightClock.new);
+    await shot(tester, 'quit_day_top');
+    await tester.tap(find.text('أهدافي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_goals');
+    await tester.tap(find.text('التدخين'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_detail');
+    await tester.scrollUntilVisible(
+      find.text('سجّل زلّة'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_detail2');
+    await tester.tap(find.text('جاتني رغبة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_urge');
+    await tester.tap(find.text('ما قدرت، سجّل زلّة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_slip');
+  });
+
+  testWidgets('رتّب بالسحب', (tester) async {
+    await pumpApp(tester, clock: SaturdayClock.new);
+    await tester.tap(find.byTooltip('رتّب أو خفّف يومي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رتّب بالسحب'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'reorder');
+  });
+
+  testWidgets('إعداد ترك عادة والترتيب', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('أهدافي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فيه عادة تبغى تخففها أو تتركها؟'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التدخين'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_kind');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_stage');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_details');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بعد الغداء'));
+    await tester.tap(find.text('قبل النوم'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_cravings');
+  });
 
   testWidgets('ساعات: شبكة اليوم', (tester) async {
     await pumpApp(tester);

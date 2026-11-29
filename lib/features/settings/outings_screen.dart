@@ -67,22 +67,9 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
         ),
         if (o.enabled) ...[
           label('الأيام'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final d in weekOrder)
-                FilterChip(
-                  label: Text(arabicWeekdays[d]!),
-                  selected: o.days.contains(d),
-                  showCheckmark: false,
-                  onSelected: (on) => set(
-                    o.copyWith(
-                      days: on ? {...o.days, d} : ({...o.days}..remove(d)),
-                    ),
-                  ),
-                ),
-            ],
+          WeekdayPicker(
+            selected: o.days,
+            onChanged: (v) => set(o.copyWith(days: v)),
           ),
           label('الفترة'),
           SettingsGroup(

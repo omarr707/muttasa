@@ -11,7 +11,7 @@ void main() {
         id: 'p$i',
         name: 'شخص $i',
         addedAt: const Day(2026, 11, 1),
-        freq: ContactFreq.weekly,
+        freq: const ContactEvery.weekly(),
         method: i.isEven ? ContactMethod.call : ContactMethod.whatsapp,
       ),
     const Person(
@@ -19,10 +19,10 @@ void main() {
       name: 'أمي',
       pinned: true,
       addedAt: Day(2026, 11, 1),
-      freq: ContactFreq.weekly,
+      freq: ContactEvery.weekly(),
     ),
   ];
-  const cfg = ContactsConfig(enabled: true, level: ContactLevel.mid);
+  const cfg = ContactsConfig(enabled: true);
 
   EngineInput withContacts({Map<String, ItemLog> logs = const {}}) {
     final base = input(logs: logs);
@@ -39,13 +39,14 @@ void main() {
     );
   }
 
-  test('٣ اقتراحات بالأسبوع + المثبّت، موزعة على أيام مختلفة', () {
+  test('كل شخص بتكراره، وما يزيد اليوم عن حد الاقتراحات', () {
     final e = ScheduleEngine(withContacts());
     final week = e.contactWeek(sat);
     final all = week.values.expand((l) => l).toList();
-    expect(all.length, 4);
-    expect(all.first.id, 'pin');
-    expect(week.keys.toSet().length, 4);
+    expect(all.length, 7);
+    for (final l in week.values) {
+      expect(l.length, lessThanOrEqualTo(cfg.maxPerDay));
+    }
     // كل اقتراح يظهر في خطة يومه داخل نافذة المساء.
     for (final entry in week.entries) {
       final plan = e.day(entry.key);
@@ -60,7 +61,89 @@ void main() {
     }
   });
 
-  test('من تواصلت معه الأسبوع الماضي لا يُقترح هذا الأسبوع', () {
+  test('كل يوم، كل يومين، وكل 10 أيام', () {
+    final base = withContacts();
+    EngineInput withPeople(
+      List<Person> ps, {
+      Map<String, ItemLog> logs = const {},
+    }) => EngineInput(
+      profile: base.profile,
+      settings: base.settings,
+      rules: base.rules,
+      logs: logs,
+      people: ps,
+      contacts: cfg,
+      prayers: base.prayers,
+      today: base.today,
+      nowMinute: 0,
+    );
+    final e = ScheduleEngine(
+      withPeople(const [
+        Person(
+          id: 'mom',
+          name: 'أمي',
+          addedAt: Day(2026, 11, 1),
+          freq: ContactEvery.daily(),
+        ),
+        Person(
+          id: 'dad',
+          name: 'أبوي',
+          addedAt: Day(2026, 11, 1),
+          freq: ContactEvery(2, EveryUnit.day),
+        ),
+      ]),
+    );
+    final week = e.contactWeek(sat);
+    int count(String id) =>
+        week.values.where((l) => l.any((p) => p.id == id)).length;
+    expect(count('mom'), 7);
+    expect(count('dad'), 4); // السبت، الاثنين، الأربعاء، الجمعة
+    // كل 10 أيام: تواصلت قبل 4 أيام من بداية الأسبوع ← يحين يوم 7 من الأسبوع (الجمعة).
+    final logs = {
+      recordKey(sat.add(-4), 'contact:x'): ItemLog(
+        date: sat.add(-4),
+        itemKey: 'contact:x',
+        status: ItemStatus.done,
+      ),
+    };
+    final e2 = ScheduleEngine(
+      withPeople(const [
+        Person(
+          id: 'x',
+          name: 'سحر',
+          addedAt: Day(2026, 10, 1),
+          freq: ContactEvery(10, EveryUnit.day),
+        ),
+      ], logs: logs),
+    );
+    final w2 = e2.contactWeek(sat);
+    expect(w2.length, 1);
+    expect(w2.keys.single, sat.add(6));
+  });
+
+  test('التكرار: النصوص والصيغة القديمة', () {
+    expect(const ContactEvery.daily().label, 'كل يوم');
+    expect(const ContactEvery(2, EveryUnit.day).label, 'كل يومين');
+    expect(const ContactEvery(3, EveryUnit.week).label, 'كل 3 أسابيع');
+    expect(const ContactEvery(12, EveryUnit.day).label, 'كل 12 يوم');
+    expect(ContactEvery.fromJson('weekly'), const ContactEvery.weekly());
+    expect(ContactEvery.fromJson('monthly').days, 30);
+    final p = Person.fromJson({
+      'id': 'a',
+      'name': 'سعد',
+      'freq': 'biweekly',
+      'addedAt': '2026-11-01',
+    });
+    expect(p.freq, const ContactEvery.biweekly());
+    expect(
+      Person.fromJson(
+        p.copyWith(freq: const ContactEvery(5, EveryUnit.day)).toJson(),
+      ).freq.days,
+      5,
+    );
+  });
+
+  test('من تواصلت معه قريب ما يُقترح قبل موعده', () {
     final logs = {
       for (final id in ['p0', 'p1', 'p2'])
         recordKey(const Day(2026, 11, 19), 'contact:$id'): ItemLog(
@@ -69,11 +152,15 @@ void main() {
           status: ItemStatus.done,
         ),
     };
-    final ids = ScheduleEngine(
-      withContacts(logs: logs),
-    ).contactWeek(sat).values.expand((l) => l).map((p) => p.id).toSet();
+    final week = ScheduleEngine(withContacts(logs: logs)).contactWeek(sat);
+    // تواصلت معهم الخميس، فأقرب موعد لهم الخميس الجاي.
+    for (final e in week.entries) {
+      for (final p in e.value.where((p) => ['p0', 'p1', 'p2'].contains(p.id))) {
+        expect(e.key.isBefore(const Day(2026, 11, 26)), isFalse, reason: p.id);
+      }
+    }
+    final ids = week.values.expand((l) => l).map((p) => p.id).toSet();
     expect(ids, containsAll(['p3', 'p4', 'p5', 'pin']));
-    expect(ids.intersection({'p0', 'p1', 'p2'}), isEmpty);
   });
 
   test('المناسبة تظهر في يومها مع فكرة هدية', () {
@@ -133,7 +220,6 @@ void main() {
       withCfg(
         const ContactsConfig(
           enabled: true,
-          level: ContactLevel.high,
           excludedDays: {DateTime.thursday, DateTime.friday},
         ),
       ),

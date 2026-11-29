@@ -163,26 +163,14 @@ class _WorkEditorState extends State<_WorkEditor> {
           }),
         ),
         if (_same) ...[
-          TimeField(
-            label: 'البداية',
-            value: _base.start,
-            onChanged: (v) => setState(
+          TimeRangeField(
+            start: _base.start,
+            end: _base.end,
+            durations: const [240, 360, 420, 480, 540, 600, 720],
+            onChanged: (s, e) => setState(
               () => _base = WorkPeriod(
-                v,
-                _base.end,
-                breakStart: _base.breakStart,
-                breakEnd: _base.breakEnd,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          TimeField(
-            label: 'النهاية',
-            value: _base.end,
-            onChanged: (v) => setState(
-              () => _base = WorkPeriod(
-                _base.start,
-                v,
+                s,
+                e,
                 breakStart: _base.breakStart,
                 breakEnd: _base.breakEnd,
               ),
@@ -191,27 +179,11 @@ class _WorkEditorState extends State<_WorkEditor> {
         ] else
           for (final d in weekOrder.where(_days.containsKey)) ...[
             FieldLabel(arabicWeekdays[d]!),
-            Row(
-              children: [
-                Expanded(
-                  child: TimeField(
-                    label: 'من',
-                    value: _days[d]!.start,
-                    onChanged: (v) =>
-                        setState(() => _days[d] = WorkPeriod(v, _days[d]!.end)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TimeField(
-                    label: 'إلى',
-                    value: _days[d]!.end,
-                    onChanged: (v) => setState(
-                      () => _days[d] = WorkPeriod(_days[d]!.start, v),
-                    ),
-                  ),
-                ),
-              ],
+            TimeRangeField(
+              compact: true,
+              start: _days[d]!.start,
+              end: _days[d]!.end,
+              onChanged: (s, e) => setState(() => _days[d] = WorkPeriod(s, e)),
             ),
           ],
         if ((_same ? _base : _days.values.firstOrNull)?.crossesMidnight ??
@@ -241,38 +213,18 @@ class _WorkEditorState extends State<_WorkEditor> {
           }),
         ),
         if (_break)
-          Row(
-            children: [
-              Expanded(
-                child: TimeField(
-                  label: 'من',
-                  value: _base.breakStart ?? 720,
-                  onChanged: (v) => setState(
-                    () => _base = WorkPeriod(
-                      _base.start,
-                      _base.end,
-                      breakStart: v,
-                      breakEnd: _base.breakEnd ?? v + 30,
-                    ),
-                  ),
-                ),
+          TimeRangeField(
+            compact: true,
+            start: _base.breakStart ?? 720,
+            end: _base.breakEnd ?? 750,
+            onChanged: (s, e) => setState(
+              () => _base = WorkPeriod(
+                _base.start,
+                _base.end,
+                breakStart: s,
+                breakEnd: e,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TimeField(
-                  label: 'إلى',
-                  value: _base.breakEnd ?? 750,
-                  onChanged: (v) => setState(
-                    () => _base = WorkPeriod(
-                      _base.start,
-                      _base.end,
-                      breakStart: _base.breakStart,
-                      breakEnd: v,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -498,16 +450,13 @@ class _ClassEditorState extends State<_ClassEditor> {
           onChanged: (v) => setState(() => _same = v),
         ),
         if (_same) ...[
-          TimeField(
-            label: 'البداية',
-            value: _start,
-            onChanged: (v) => setState(() => _start = v),
-          ),
-          const SizedBox(height: 8),
-          TimeField(
-            label: 'النهاية',
-            value: _end,
-            onChanged: (v) => setState(() => _end = v),
+          TimeRangeField(
+            start: _start,
+            end: _end,
+            onChanged: (s, e) => setState(() {
+              _start = s;
+              _end = e;
+            }),
           ),
         ] else
           for (final d in weekOrder.where(_days.contains)) ...[
@@ -524,22 +473,12 @@ class _ClassEditorState extends State<_ClassEditor> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: TimeField(
-                        label: 'من',
-                        value: _daySlots(d)[k].start,
-                        onChanged: (v) => setState(
-                          () => _slots[d]![k] = Slot(v, _slots[d]![k].end),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TimeField(
-                        label: 'إلى',
-                        value: _daySlots(d)[k].end,
-                        onChanged: (v) => setState(
-                          () => _slots[d]![k] = Slot(_slots[d]![k].start, v),
-                        ),
+                      child: TimeRangeField(
+                        compact: true,
+                        start: _daySlots(d)[k].start,
+                        end: _daySlots(d)[k].end,
+                        onChanged: (s, e) =>
+                            setState(() => _slots[d]![k] = Slot(s, e)),
                       ),
                     ),
                     if (k > 0)

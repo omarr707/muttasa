@@ -380,6 +380,77 @@ class AppController extends Notifier<AppData> {
   }
 
   // --------------------------------------------------------------------------
+  // ترك عادة
+  // --------------------------------------------------------------------------
+
+  Future<void> saveQuit(QuitPlan q) async {
+    final list = [...state.quits];
+    final i = list.indexWhere((e) => e.id == q.id);
+    if (i >= 0) {
+      list[i] = q;
+    } else {
+      list.add(q);
+    }
+    await _repo.saveQuits(list);
+    state = state.copyWith(quits: list);
+  }
+
+  Future<void> deleteQuit(String id) async {
+    final q = state.quits.where((e) => e.id == id).firstOrNull;
+    final list = state.quits.where((e) => e.id != id).toList();
+    await _repo.saveQuits(list);
+    state = state.copyWith(quits: list);
+    // العادة الخاصة: نمسح سجلاتها كاملة من الجهاز.
+    if (q != null && q.isPrivate) {
+      final next = {...state.logs};
+      for (final e in state.logs.entries.toList()) {
+        if (e.value.itemKey == q.checkKey || e.value.itemKey == q.urgeKey) {
+          await _repo.deleteLog(e.value.date, e.value.itemKey);
+          next.remove(e.key);
+        }
+      }
+      state = state.copyWith(logs: next);
+    }
+  }
+
+  /// تسجيل اليوم آخر الليل: نظيف أو زلّة (مع العدد إن وُجد).
+  Future<void> checkInQuit(
+    QuitPlan q,
+    Day d, {
+    required bool clean,
+    int? count,
+    String? cause,
+  }) => _putLog(
+    ItemLog(
+      date: d,
+      itemKey: q.checkKey,
+      status: clean ? ItemStatus.done : ItemStatus.notDone,
+      doneAt: _nowMin,
+      value: clean ? null : count,
+      title: clean ? null : cause,
+      category: 'quit',
+    ),
+  );
+
+  Future<void> undoQuitCheck(QuitPlan q, Day d) => undo(d, q.checkKey);
+
+  /// «رغبة قاومتها»: +١ لعداد اليوم.
+  Future<int> addUrge(QuitPlan q, Day d) async {
+    final old = state.logs[recordKey(d, q.urgeKey)]?.value ?? 0;
+    await _putLog(
+      ItemLog(
+        date: d,
+        itemKey: q.urgeKey,
+        status: ItemStatus.done,
+        doneAt: _nowMin,
+        value: old + 1,
+        category: 'quit',
+      ),
+    );
+    return old + 1;
+  }
+
+  // --------------------------------------------------------------------------
   // التواصل مع الناس
   // --------------------------------------------------------------------------
 

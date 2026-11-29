@@ -124,7 +124,7 @@ class SettingsScreen extends ConsumerWidget {
                       ? 'متوقف'
                       : (data.people.isEmpty
                             ? 'مفعّل · ما أضفت أحد بعد'
-                            : 'مفعّل · ${peopleCount(data.people.length)} · ${nums(contacts.level.perWeek)} في الأسبوع'),
+                            : 'مفعّل · ${peopleCount(data.people.length)}'),
                   onTap: () => pushPage(context, const ContactsSettingsPage()),
                 ),
                 SettingsRow(
@@ -214,7 +214,7 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'مُتَّسَع ${nums('0.6.0')}',
+                'مُتَّسَع ${nums('0.7.0')}',
                 style: T.micro.copyWith(color: context.c.muted),
               ),
             ),

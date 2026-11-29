@@ -23,3 +23,4 @@ export 'src/goals.dart';
 export 'src/report.dart';
 export 'src/season.dart';
 export 'src/partner.dart';
+export 'src/quit.dart';

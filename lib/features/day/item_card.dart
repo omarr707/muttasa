@@ -114,6 +114,8 @@ class ItemCard extends ConsumerWidget {
       if (outing && !done && !off) scheduled ? 'مجدولة' : 'مقترحة',
       ?reading,
       fmtRange(i.start, i.end % minutesPerDay),
+      if (i.duration >= 10 && i.kind != ItemKind.prayer)
+        fmtDurShort(i.duration),
       if (off) statusLabel(i, isToday: isToday, now: now),
       if (!off &&
           reading == null &&
@@ -841,9 +843,17 @@ class _WorkCard extends ConsumerWidget {
 
 /// الخطوط الخفيفة بين البطاقات: بلا أزرار. خط الماء يفتح ورقة الماء.
 class ReminderLineTile extends ConsumerWidget {
-  const ReminderLineTile({super.key, required this.line, required this.date});
+  const ReminderLineTile({
+    super.key,
+    required this.line,
+    required this.date,
+    this.showTime = true,
+  });
   final ReminderLine line;
   final Day date;
+
+  /// داخل إطار الأب الوقت في عموده، فما نكرره.
+  final bool showTime;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -891,7 +901,9 @@ class ReminderLineTile extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                '${fmtTime(line.minute)} · ${line.title}',
+                showTime
+                    ? '${fmtTime(line.minute)} · ${line.title}'
+                    : line.title,
                 style: T.micro.copyWith(
                   color: line.done ? c.muted : c.ink2,
                   fontWeight: FontWeight.w400,
