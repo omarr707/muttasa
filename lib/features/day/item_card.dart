@@ -11,10 +11,13 @@ import '../../services/contact_actions.dart';
 import '../../state/providers.dart';
 import '../goals/amount_sheet.dart';
 import 'breathe_sheet.dart';
+import 'fun.dart';
 import 'health_sheet.dart';
 import 'item_sheet.dart';
+import 'meals.dart' show MealLogRow;
 import 'message_sheet.dart';
 import 'move_sheet.dart';
+import 'night.dart' show showJournalSheet;
 import 'now_tag.dart';
 import 'water_sheet.dart';
 
@@ -152,7 +155,10 @@ class ItemCard extends ConsumerWidget {
           }
         },
       );
-    } else if (contact && !done && !isFuture && !off) {
+    } else if (contact &&
+        !done &&
+        !isFuture &&
+        (!off || i.status == ItemStatus.preJoin)) {
       final person = ref
           .watch(appDataProvider.select((d) => d.people))
           .where((p) => p.id == i.personId)
@@ -188,7 +194,7 @@ class ItemCard extends ConsumerWidget {
         i.personId != null &&
         !done &&
         !isFuture &&
-        !off) {
+        (!off || i.status == ItemStatus.preJoin)) {
       action = SmallButton(
         label: 'هنّئ',
         primary: true,
@@ -226,12 +232,15 @@ class ItemCard extends ConsumerWidget {
       );
     }
 
+    final fun = isFun(i) && !done;
     final iconBg = switch (i.icon) {
       'gift' => c.amberSoft,
+      _ when fun => funSoft(context),
       _ => done ? c.card : c.sunk,
     };
     final iconFg = switch (i.icon) {
       'gift' => c.amber,
+      _ when fun => funColor(context),
       _ => done ? c.muted : c.ink2,
     };
 
@@ -278,71 +287,80 @@ class ItemCard extends ConsumerWidget {
                       8,
                       compact ? 6 : 10,
                     ),
-                    child: Row(
-                      children: [
-                        IconSquare(
-                          iconFor(i.icon),
-                          bg: iconBg,
-                          fg: iconFg,
-                          size: compact ? 30 : 34,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                i.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: T.cardTitle.copyWith(
-                                  color: done || off ? c.muted : c.ink,
-                                  decoration: i.status == ItemStatus.skipped
-                                      ? TextDecoration.lineThrough
-                                      : null,
+                    child: LayoutBuilder(
+                      builder: (context, box) => Row(
+                        children: [
+                          IconSquare(
+                            iconFor(i.icon),
+                            bg: iconBg,
+                            fg: iconFg,
+                            size: compact ? 30 : 34,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  i.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.cardTitle.copyWith(
+                                    color: done || off ? c.muted : c.ink,
+                                    decoration: i.status == ItemStatus.skipped
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
                                 ),
-                              ),
-                              Row(
-                                children: [
-                                  if (missedDot) ...[
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: c.amber,
-                                        shape: BoxShape.circle,
+                                Row(
+                                  children: [
+                                    if (missedDot) ...[
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: c.amber,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Expanded(
+                                      child: Text(
+                                        meta,
+                                        // فكرة الهدية تنكتب كاملة في سطرين.
+                                        maxLines: i.icon == 'gift' ? 3 : 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: T.meta.copyWith(color: c.muted),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
                                   ],
-                                  Expanded(
-                                    child: Text(
-                                      meta,
-                                      // فكرة الهدية تنكتب كاملة في سطرين.
-                                      maxLines: i.icon == 'gift' ? 3 : 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: T.meta.copyWith(color: c.muted),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        if (tag != null) ...[
-                          const SizedBox(width: 6),
-                          NowTagPill(target: tag),
+                          // في الإطار الضيق (مع الأشرطة الجانبية) نشيل شارة الوقت.
+                          if (tag != null && box.maxWidth >= 240) ...[
+                            const SizedBox(width: 6),
+                            NowTagPill(target: tag),
+                          ],
+                          if (action != null) ...[
+                            const SizedBox(width: 6),
+                            action,
+                          ],
                         ],
-                        if (action != null) ...[
-                          const SizedBox(width: 6),
-                          action,
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
-                if (draftLine) _DraftLine(text: i.subtitle!),
+                if (draftLine)
+                  _DraftLine(
+                    text: i.subtitle!,
+                    onTap: i.personId == null
+                        ? null
+                        : () => showMessageSheet(context, ref, i, date),
+                  ),
                 if (i.key.startsWith('contact:') &&
                     i.personId != null &&
                     !done &&
@@ -355,6 +373,11 @@ class ItemCard extends ConsumerWidget {
                   _PagesRow(item: i, date: date),
                 if (i.subs.isNotEmpty)
                   _Subs(item: i, date: date, enabled: !isFuture),
+                if (i.kind == ItemKind.meal &&
+                    !isFuture &&
+                    !off &&
+                    (!isToday || now >= i.start - 30))
+                  MealLogRow(item: i, date: date),
                 if (nested.isNotEmpty)
                   Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(22, 0, 8, 8),
@@ -459,7 +482,18 @@ class CheckCircle extends StatelessWidget {
               ),
             ),
             child: checked
-                ? Icon(Icons.check, size: size * .55, color: c.card)
+                // الصح يطلع بنطّة صغيرة (تقف مع «تقليل الحركة»).
+                ? TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration:
+                        MediaQuery.maybeDisableAnimationsOf(context) ?? false
+                        ? Duration.zero
+                        : const Duration(milliseconds: 320),
+                    curve: Curves.elasticOut,
+                    builder: (_, v, child) =>
+                        Transform.scale(scale: v, child: child),
+                    child: Icon(Icons.check, size: size * .55, color: c.card),
+                  )
                 : (icon == null
                       ? null
                       : Icon(icon, size: size * .55, color: c.accent)),
@@ -472,32 +506,54 @@ class CheckCircle extends StatelessWidget {
 
 /// سطر المسودة داخل بطاقة الرسالة.
 class _DraftLine extends StatelessWidget {
-  const _DraftLine({required this.text});
+  const _DraftLine({required this.text, this.onTap});
   final String text;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      child: Material(
         color: c.sunk,
         borderRadius: BorderRadius.circular(R.sm),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '«$text»',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: T.meta.copyWith(color: c.ink2, fontSize: 13),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(R.sm),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '«$text»',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.meta.copyWith(color: c.ink2, fontSize: 13),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'ما نرسل شي عنك. اختر الرسالة وأرسلها بنفسك.',
+                        style: T.micro.copyWith(color: c.muted),
+                      ),
+                    ),
+                    if (onTap != null)
+                      Text(
+                        'اختر وأرسل',
+                        style: T.micro.copyWith(
+                          color: c.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          Text(
-            'مسودة لا تُرسل إلا منك',
-            style: T.micro.copyWith(color: c.muted),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -834,6 +890,7 @@ class _WorkCard extends ConsumerWidget {
                             fmtRange(s, e % minutesPerDay),
                             if (item.subtitle == 'ذيل وردية أمس')
                               item.subtitle!,
+                            if (item.estimated) 'تقديري',
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -922,12 +979,14 @@ class ReminderLineTile extends ConsumerWidget {
       LineKind.stand => 'stand',
       LineKind.breathe => 'breathe',
       LineKind.sleep => 'sleep',
-      LineKind.custom => 'bell',
+      LineKind.custom => line.key == 'journal' ? 'journal' : 'bell',
     };
     final color = line.kind == LineKind.water ? c.water : c.muted;
     VoidCallback? onTap;
     if (!date.isAfter(today)) {
-      if (line.kind == LineKind.water) {
+      if (line.key == 'journal') {
+        onTap = () => showJournalSheet(context, ref, date);
+      } else if (line.kind == LineKind.water) {
         onTap = () => showWaterSheet(context, ref, date);
       } else if (line.kind == LineKind.stand && !line.done) {
         onTap = () => showMoveDialog(context, ref, date, lineKey: line.key);

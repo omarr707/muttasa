@@ -348,7 +348,7 @@ Future<void> rearrangeFlow(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SheetHeader(
-                'رتّبنا ${nums(r.moves.length)}، وهذي ما لقت وقت اليوم',
+                'رتّبنا ${nums(r.moves.length)}، وهذي ما لقينا لها وقت اليوم',
               ),
               for (final i in r.failed)
                 ListTile(

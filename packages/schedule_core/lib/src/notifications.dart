@@ -137,6 +137,26 @@ NotificationPlan planNotifications(
       ),
     );
   }
+  // الترفيه: تنبيه هادي لما يخلص الوقت اللي حددته.
+  if (s.notifyEnabled.contains(NotifyKind.routine)) {
+    for (final i in plan.items.where(
+      (i) => i.category == 'fun' && i.status == ItemStatus.pending,
+    )) {
+      if (isToday && i.end <= now) continue;
+      candidates.add(
+        PlannedNotification(
+          id: notificationId(d, '${i.key}#end'),
+          date: d,
+          minute: i.end,
+          kind: NotifyKind.routine,
+          itemKey: i.key,
+          title: 'خلص وقت ${i.title}',
+          body: '${fmtDuration(i.duration)} كاملة. استمتعت؟',
+          actionable: true,
+        ),
+      );
+    }
+  }
   if (s.notifyEnabled.contains(NotifyKind.water)) {
     for (final l in plan.lines.where(
       (l) => l.kind == LineKind.water && !l.done,
@@ -174,6 +194,12 @@ NotificationPlan planNotifications(
           itemKey: l.key,
           title: l.title,
           body: switch (l.kind) {
+            _ when l.key == 'journal' => 'وش أبرز شي صار لك اليوم؟',
+            _ when l.key == 'fast:open' => 'نافذة الأكل بدأت. بالعافية',
+            _ when l.key == 'fast:start' =>
+              'من الحين لين أول وجبة بكرة. الماء عادي',
+            _ when l.key == 'fast:close' => 'آخر وجبة قبل ما يبدأ الصيام',
+            _ when l.key == 'work:leave' => 'باقي ربع ساعة على نهاية دوامك',
             LineKind.stand => 'دقيقتين حركة خفيفة؟ افتح التمرين',
             LineKind.breathe => 'جلسة هادئة مع الزهرة',
             _ => 'سجّلها بلمسة',
@@ -202,7 +228,8 @@ NotificationPlan planNotifications(
   final prayers = candidates.where((c) => c.kind == NotifyKind.prayer).toList();
   final others = <PlannedNotification>[];
   for (final c in candidates.where((c) => c.kind != NotifyKind.prayer)) {
-    if (_inQuiet(c.minute, s)) {
+    // التدوين يجي قبل النوم، فما يمنعه وقت الهدوء.
+    if (_inQuiet(c.minute, s) && c.itemKey != 'journal') {
       dropped.add(DroppedNotification(c.title, c.minute, 'في أوقات الهدوء'));
     } else {
       others.add(c);

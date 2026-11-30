@@ -4,8 +4,12 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../services/fx.dart' show FxSound;
 import '../../state/providers.dart';
+import 'sleep_log.dart' show SleepWeekCard;
+import 'night.dart' show JournalPage;
 import 'report_view.dart';
+import 'week_health_time.dart';
 
 const categoryLabels = {
   'prayer': 'الصلاة والأذكار',
@@ -45,7 +49,34 @@ class _StatsViewState extends State<StatsView> {
         ),
       ),
       switch (_range) {
-        _Range.week => _WeekStats(date: widget.date),
+        _Range.week => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _WeekStats(date: widget.date),
+            HealthWeekSection(date: widget.date),
+            TimeWeekSection(date: widget.date),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SleepWeekCard(date: widget.date),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+              child: MCard(
+                onTap: () => Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute<void>(builder: (_) => const JournalPage()),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.edit_note),
+                    SizedBox(width: 10),
+                    Expanded(child: Text('دفتري', style: T.cardTitle)),
+                    Icon(Icons.chevron_right),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
         _Range.month => CommitmentReport(
           key: const ValueKey('m'),
           yearly: false,
@@ -82,7 +113,7 @@ class _WeekStats extends ConsumerWidget {
         .fold(1, (a, b) => a > b ? a : b);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 120),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -236,6 +267,18 @@ class _BadgesSection extends ConsumerWidget {
       today: today,
     );
     if (r.earned.isEmpty && r.next.isEmpty) return const SizedBox.shrink();
+    // وسام جديد من آخر مرة: صوت قصير مرة وحدة.
+    final seen = int.tryParse(data.meta['fx.medals'] ?? '') ?? -1;
+    final got = r.earned.fold(0, (a, m) => a + m.count);
+    if (got != seen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctrl = ref.read(appDataProvider.notifier);
+        if (seen >= 0 && got > seen) {
+          ctrl.fx(FxSound.medal, strong: true);
+        }
+        ctrl.setMeta('fx.medals', '$got');
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

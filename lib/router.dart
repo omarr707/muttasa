@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'features/day/day_screen.dart';
 import 'features/goals/goals_screen.dart';
+import 'features/lists/task_lists.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/routine/routine_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -55,6 +56,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
+              GoRoute(path: '/lists', builder: (_, _) => const MyListsScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
               GoRoute(path: '/goals', builder: (_, _) => const GoalsScreen()),
             ],
           ),
@@ -72,7 +78,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-/// أربعة تبويبات سفلية: يومي · روتيني · أهدافي · الإعدادات.
+/// خمسة تبويبات سفلية: يومي · روتيني · مهامي · أهدافي · الإعدادات.
 class _Shell extends StatelessWidget {
   const _Shell({required this.shell});
   final StatefulNavigationShell shell;
@@ -95,6 +101,11 @@ class _Shell extends StatelessWidget {
           icon: Icon(Icons.tune_outlined),
           selectedIcon: Icon(Icons.tune),
           label: 'روتيني',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.checklist_outlined),
+          selectedIcon: Icon(Icons.checklist),
+          label: 'مهامي',
         ),
         NavigationDestination(
           icon: Icon(Icons.track_changes_outlined),

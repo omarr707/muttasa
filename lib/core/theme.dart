@@ -221,10 +221,10 @@ ThemeData buildTheme(Brightness b) {
           titleLarge: T.screenTitle.copyWith(color: c.ink),
           labelLarge: T.section.copyWith(color: c.ink),
         ),
-    // زر الرجوع يشير لليسار مثل باقي أسهم التطبيق (طلب المستخدم).
-    // arrow_forward تنعكس في العربي فتظهر «←».
+    // زر الرجوع يشير لليمين (اتجاه البداية في العربي)، وأسهم الدخول لليسار.
+    // arrow_back تنعكس في العربي فتظهر «→».
     actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (_) => const Icon(Icons.arrow_forward),
+      backButtonIconBuilder: (_) => const Icon(Icons.arrow_back),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: c.page,

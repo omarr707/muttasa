@@ -29,6 +29,7 @@ String ruleTitle(RuleConfig c) => switch (c) {
   SavingsConfig() => 'الادخار',
   HealthConfig() => 'صحتي',
   MotherConfig() => 'الحمل والطفل',
+  FastingConfig() => 'الصيام المتقطع',
 };
 
 String ruleIcon(RuleConfig c) => switch (c) {
@@ -43,6 +44,7 @@ String ruleIcon(RuleConfig c) => switch (c) {
   HealthConfig() => 'health',
   MotherConfig(:final stage) =>
     stage == MotherStage.pregnant ? 'pregnant' : 'baby',
+  FastingConfig() => 'fast',
 };
 
 String ruleSummary(RuleConfig c, {String city = ''}) =>
@@ -66,6 +68,11 @@ String _ruleSummary(RuleConfig c, {String city = ''}) {
       if (c.preferred != null) parts.add('يفضّل ${fmtTime(c.preferred!)}');
       if (c.pages != null) parts.add('${c.pages} صفحات');
       return parts.join(' · ');
+    case FastingConfig(:final pattern, :final firstMeal, :final lastMeal):
+      return 'صيام ${pattern.label} · الأكل ${fmtRange(firstMeal, lastMeal % minutesPerDay)}';
+    case WorkConfig(:final days, :final flexible) when flexible:
+      if (days.isEmpty) return 'بدون أيام';
+      return 'مرن ${fmtWeekdays(days.keys.toSet())} · ${fmtDuration(c.flexMinutes)} باليوم · توصل ${fmtRange(c.arriveFrom, c.arriveTo)}';
     case WorkConfig(:final days, :final pattern):
       if (days.isEmpty) return 'بدون أيام';
       final periods = days.values.expand((p) => p).toList();

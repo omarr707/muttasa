@@ -501,6 +501,7 @@ class ContactsConfig {
     this.windowStart = 19 * 60,
     this.windowEnd = 21 * 60,
     this.avoidWork = true,
+    this.messagesAtWork = true,
     this.visitsWeekendOnly = true,
     this.excludedDays = const {},
     this.outings = defaultOutings,
@@ -529,6 +530,10 @@ class ContactsConfig {
   final int windowStart;
   final int windowEnd;
   final bool avoidWork;
+
+  /// الرسائل القصيرة تنحط داخل الدوام (استراحة أو بين المهام)، والمكالمات
+  /// والزيارات تبقى بعده. وقت البيت والنادي ما ينحط فيه شي لأنه محجوز.
+  final bool messagesAtWork;
   final bool visitsWeekendOnly;
 
   bool get active => enabled;
@@ -543,6 +548,7 @@ class ContactsConfig {
     int? windowStart,
     int? windowEnd,
     bool? avoidWork,
+    bool? messagesAtWork,
     bool? visitsWeekendOnly,
     Set<int>? excludedDays,
     List<OutingConfig>? outings,
@@ -556,6 +562,7 @@ class ContactsConfig {
     windowStart: windowStart ?? this.windowStart,
     windowEnd: windowEnd ?? this.windowEnd,
     avoidWork: avoidWork ?? this.avoidWork,
+    messagesAtWork: messagesAtWork ?? this.messagesAtWork,
     visitsWeekendOnly: visitsWeekendOnly ?? this.visitsWeekendOnly,
     excludedDays: excludedDays ?? this.excludedDays,
     outings: outings ?? this.outings,
@@ -575,6 +582,7 @@ class ContactsConfig {
     'windowStart': windowStart,
     'windowEnd': windowEnd,
     'avoidWork': avoidWork,
+    'messagesAtWork': messagesAtWork,
     'visitsWeekendOnly': visitsWeekendOnly,
     'excludedDays': excludedDays.toList()..sort(),
     'outings': outings.map((o) => o.toJson()).toList(),
@@ -590,6 +598,7 @@ class ContactsConfig {
     windowStart: (j['windowStart'] as int?) ?? 19 * 60,
     windowEnd: (j['windowEnd'] as int?) ?? 21 * 60,
     avoidWork: (j['avoidWork'] as bool?) ?? true,
+    messagesAtWork: (j['messagesAtWork'] as bool?) ?? true,
     visitsWeekendOnly: (j['visitsWeekendOnly'] as bool?) ?? true,
     excludedDays: {...((j['excludedDays'] as List?) ?? const []).cast<int>()},
     outings: j['outings'] == null

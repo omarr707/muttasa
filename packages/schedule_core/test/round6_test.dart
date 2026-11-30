@@ -35,7 +35,11 @@ void main() {
     final lines = e.day(fri).lines;
     expect(lines.where((l) => l.kind == LineKind.water).length, 3);
     expect(
-      lines.where((l) => l.kind == LineKind.breathe).map((l) => l.key).toSet(),
+      lines
+          .where((l) => l.kind == LineKind.breathe)
+          .map((l) => l.key)
+          .where((k) => !k.startsWith('breathe#f'))
+          .toSet(),
       {'breathe#am', 'breathe#pm'},
     );
     // الحركة مقصورة على الأحد هنا.

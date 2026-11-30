@@ -1451,7 +1451,7 @@ class _QuitSetupPageState extends ConsumerState<QuitSetupPage> {
         title: Text(title),
         leading: IconButton(
           tooltip: 'رجوع',
-          icon: const Icon(Icons.arrow_forward),
+          icon: const Icon(Icons.arrow_back),
           onPressed: () =>
               _i == 0 ? Navigator.pop(context) : setState(() => _i--),
         ),

@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/hijri.dart';
 import '../../core/theme.dart';
+import '../../core/burst.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
@@ -11,7 +12,11 @@ import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'add_sheet.dart';
 import 'breathe_sheet.dart';
+import 'flex_work.dart';
 import 'friday_sheet.dart';
+import 'meals.dart';
+import 'rails.dart';
+import '../lists/task_lists.dart' show DueListsCard;
 import 'season_card.dart';
 import 'item_card.dart';
 import 'hour_grid.dart';
@@ -21,6 +26,8 @@ import 'missed_sheet.dart';
 import 'move_sheet.dart';
 import 'now_tag.dart';
 import 'outing_slot.dart';
+import 'sleep_log.dart' show WakeCard;
+import 'night.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
 import 'stats_view.dart';
@@ -161,9 +168,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ? null
           : _Fabs(
               onAdd: () => showAddSheet(context, ref, date),
-              onRearrange: date.isBefore(today)
-                  ? null
-                  : () => _dayTools(context, date, plan, isToday),
+              onRearrange: null,
             ),
       body: SafeArea(
         bottom: false,
@@ -222,6 +227,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                         ],
                       ),
                     ),
+                    if (!date.isBefore(today))
+                      IconButton(
+                        tooltip: 'رتّب أو خفّف يومي',
+                        onPressed: () =>
+                            _dayTools(context, date, plan, isToday),
+                        icon: Icon(Icons.auto_fix_high, color: c.accent),
+                      ),
                     _MiniRing(
                       progress: dayProgress(plan),
                       label: isToday
@@ -305,6 +317,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                       if (!date.isAfter(today))
                         _HabitChips(date: date, plan: plan),
                       SeasonCards(date: date, plan: plan),
+                      WorkArriveCard(date: date, plan: plan),
+                      DueListsCard(date: date),
                       if (missed.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         MissedBar(
@@ -342,7 +356,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
                   child: Column(
                     children: [
-                      if (isToday) _SleepCard(plan: plan),
+                      SleepFrame(plan: plan),
                       const SizedBox(height: 12),
                       TextButton(
                         onPressed: () => ref
@@ -446,8 +460,15 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final items = plan.items
         .where((i) => _filter == _Filter.all || i.isDoneLike)
         .where((i) => !missedKeys.contains(i.key))
-        .where((i) => !nestedKeys.contains(i.key) && !isFridayChild(i.key))
+        .where((i) => !nestedKeys.contains(i.key))
         .toList();
+    // داخل الإطارات نعرض الفترة كاملة: حتى اللي فات (رمادي) وكل التذكيرات.
+    final frameItems = _filter == _Filter.all
+        ? plan.items.where((i) => !nestedKeys.contains(i.key)).toList()
+        : items;
+    final virtual = _filter == _Filter.all
+        ? virtualFrames(plan)
+        : const <PlanItem>[];
     // الماء يعيش في شريحته فوق، وفي الجدول نعرض تذكيره الجاي فقط.
     final nextWater = isToday
         ? plan.lines
@@ -470,23 +491,42 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               .where((l) => l.kind != LineKind.sleep)
               .where((l) => l.kind != LineKind.water || l == nextWater)
               .where((l) => l.kind != LineKind.stand || l == nextStand)
+              // «بدأ صيامك» مكتوب في سطر الشريط نفسه.
+              .where((l) => l.key != 'fast:start')
               .toList()
         : <ReminderLine>[];
-    // أعمال الجمعة: بطاقة أب واحدة في مكانها من الجدول.
-    final fridayItems = plan.items.where((i) => isFridayChild(i.key)).toList();
-    final fridayGroup = _filter == _Filter.all && fridayItems.isNotEmpty
-        ? _FridayGroup(
-            fridayItems.map((i) => i.start).reduce((a, b) => a < b ? a : b),
-            fridayItems.map((i) => i.end).reduce((a, b) => a > b ? a : b),
-          )
-        : null;
+    final allLines = _filter == _Filter.all && settings.showLines
+        ? plan.lines.where((l) => l.kind != LineKind.sleep).toList()
+        : <ReminderLine>[];
+    // أعمال الجمعة صارت داخل إطار «صلاة الجمعة» (والكهف داخل الصباح).
+    const _FridayGroup? fridayGroup = null;
 
     // بدائل «ترك عادة»: أسطر اختيارية منقّطة، ما تدخل في الإنجاز.
     final alts = _filter == _Filter.all && settings.showLines
         ? [for (final l in dayQuitLines(ref, date, plan)) QuitAltEntry(l)]
         : const <QuitAltEntry>[];
 
-    if (items.isEmpty && lines.isEmpty && fridayGroup == null && alts.isEmpty) {
+    // السناك المسجّل، وسطور بداية الصيام (عشان الشريط يلقى له مكان).
+    final snackRaw = ref.watch(
+      appDataProvider.select((d) => d.meta['snack.${date.key}']),
+    );
+    final snacks = _filter == _Filter.all && snackRaw != null
+        ? [
+            for (final (k, (m, t)) in snacksOf({
+              'snack.${date.key}': snackRaw,
+            }, date).indexed)
+              SnackEntry(m, t, k),
+          ]
+        : const <SnackEntry>[];
+    final railMarks = _filter == _Filter.all
+        ? plan.rails.toList()
+        : const <SideRail>[];
+
+    if (items.isEmpty &&
+        lines.isEmpty &&
+        fridayGroup == null &&
+        alts.isEmpty &&
+        snacks.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.all(24),
@@ -508,30 +548,52 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       for (final i in items) (i.start, i),
       for (final l in lines) (l.minute, l),
       for (final a in alts) (a.line.minute, a),
+      // السناك داخل وقت الإطار ينعرض بعده (الإطار ما يضم إلا عناصر الجدول).
+      for (final sn in snacks)
+        (
+          items
+                  .where(isContainer)
+                  .where((f) => sn.minute >= f.start && sn.minute < f.end)
+                  .firstOrNull
+                  ?.end ??
+              sn.minute,
+          sn,
+        ),
+      for (final rm in railMarks) (rm.start, rm),
       if (fridayGroup != null) (fridayGroup.start, fridayGroup),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
-    // الإطار الأب: الدوام والتزاماتي والفترات الطويلة تضم ما يقع داخل وقتها.
+    // الإطار الأب: الدوام والتزاماتي والفترات الطويلة، والصباح والجمعة،
+    // تضم كل ما يقع داخل وقتها (حتى اللي فات، ويظهر رمادي).
     final framed = <String, List<Object>>{};
     if (_filter == _Filter.all) {
-      final frames = items.where(isContainer).toList();
+      final frames = [...items.where(isContainer), ...virtual];
       if (frames.isNotEmpty) {
-        final top = <(int, Object)>[];
-        for (final e in entries) {
+        PlanItem? frameAt(int m, Object o) =>
+            o is _FridayGroup ||
+                o is SnackEntry ||
+                o is SideRail ||
+                (o is PlanItem && isContainer(o))
+            ? null
+            : frames.where((f) => m >= f.start && m < f.end).firstOrNull;
+        final all = <(int, Object)>[
+          for (final i in frameItems) (i.start, i),
+          for (final l in allLines) (l.minute, l),
+          for (final a in alts) (a.line.minute, a),
+        ]..sort((a, b) => a.$1.compareTo(b.$1));
+        for (final e in all) {
+          final f = frameAt(e.$1, e.$2);
+          if (f == null) continue;
+          (framed[f.key] ??= []).add(e.$2);
           final o = e.$2;
-          final f = o is _FridayGroup || (o is PlanItem && isContainer(o))
-              ? null
-              : frames
-                    .where((f) => e.$1 >= f.start && e.$1 < f.end)
-                    .firstOrNull;
-          if (f == null) {
-            top.add(e);
-          } else {
-            (framed[f.key] ??= []).add(o);
-            if (o is PlanItem) _frameOf[o.key] = f.key;
-          }
+          if (o is PlanItem) _frameOf[o.key] = f.key;
         }
-        entries = top;
+        entries = [
+          for (final e in entries)
+            if (frameAt(e.$1, e.$2) == null) e,
+          for (final v in virtual)
+            if (framed.containsKey(v.key)) (v.start, v),
+        ]..sort((a, b) => a.$1.compareTo(b.$1));
       }
     }
 
@@ -560,6 +622,24 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ),
         );
       }
+      if (e is SnackEntry) {
+        return Row(
+          children: [
+            timeCol(null),
+            Expanded(
+              child: SnackTile(entry: e, date: date),
+            ),
+          ],
+        );
+      }
+      if (e is SideRail) {
+        return Row(
+          children: [
+            timeCol(e.start, top: 8),
+            Expanded(child: RailMarkTile(rail: e)),
+          ],
+        );
+      }
       if (e is QuitAltEntry) {
         return Row(
           children: [
@@ -570,7 +650,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ],
         );
       }
-      if (e is PlanItem && framed.containsKey(e.key)) {
+      if (e is PlanItem &&
+          (framed.containsKey(e.key) ||
+              (e.asFrame && _filter == _Filter.all))) {
         final inside = isToday && now >= e.start && now < e.end;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -582,7 +664,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 child: ParentFrame(
                   item: e,
                   date: date,
-                  children: framed[e.key]!,
+                  children: framed[e.key] ?? const [],
                   open: _frameOpen[e.key] ?? inside,
                   onToggle: () => setState(
                     () => _frameOpen[e.key] = !(_frameOpen[e.key] ?? inside),
@@ -619,15 +701,83 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       );
     }
 
-    List<Widget> build(List<(int, Object)> list) => [
-      for (final (_, e) in list)
-        e is PlanItem
+    // الأشرطة الجانبية: مسار على الطرف الثاني، بعيد عن الساعات.
+    final rails = _filter == _Filter.all ? plan.rails : const <SideRail>[];
+    (int, int) spanOf((int, Object) x) {
+      final o = x.$2;
+      if (o is PlanItem) {
+        return (o.start, o.end > o.start ? o.end : o.start + 1);
+      }
+      if (o is SideRail) return (o.start, o.start + 1);
+      return (x.$1, x.$1 + 1);
+    }
+
+    List<Widget> build(List<(int, Object)> list) {
+      final out = <Widget>[];
+      for (var k = 0; k < list.length; k++) {
+        final e = list[k].$2;
+        final w = e is PlanItem
             ? KeyedSubtree(
                 key: _rowKeys.putIfAbsent(e.key, GlobalKey.new),
                 child: row(e),
               )
-            : row(e),
-    ];
+            : row(e);
+        if (rails.isEmpty) {
+          out.add(w);
+          continue;
+        }
+        RailSeg? seg(RailKind kind) {
+          final (s0, e0) = spanOf(list[k]);
+          final rl = railOver(rails, kind, s0, e0);
+          if (rl == null) return null;
+          bool covers(int j) {
+            if (j < 0 || j >= list.length) return false;
+            final (ss, ee) = spanOf(list[j]);
+            return railOver(rails, kind, ss, ee) == rl;
+          }
+
+          // الإطار الطويل: نرسم الجزء اللي يغطيه الشريط من ارتفاعه بس.
+          final long = e0 - s0 > 60;
+          final from = long && rl.start > s0
+              ? (rl.start - s0) / (e0 - s0)
+              : 0.0;
+          final to = long && rl.end < e0 ? (rl.end - s0) / (e0 - s0) : 1.0;
+          final first = from > 0 || !covers(k - 1);
+          // الاسم في أول جزء، أو اللي بعده لو الأول سطر قصير.
+          final prevIsFirstLine =
+              covers(k - 1) && !covers(k - 2) && list[k - 1].$2 is! PlanItem;
+          return RailSeg(
+            rl,
+            label: first || prevIsFirstLine,
+            first: first,
+            last: to < 1 || !covers(k + 1),
+            from: from,
+            to: to,
+          );
+        }
+
+        out.add(
+          Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: railLaneWidth),
+                child: w,
+              ),
+              PositionedDirectional(
+                end: 0,
+                top: 0,
+                bottom: 0,
+                child: RailLane(
+                  fast: seg(RailKind.fast),
+                  listen: seg(RailKind.listen),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return out;
+    }
 
     if (!isToday || _filter == _Filter.done) return build(entries);
 
@@ -637,6 +787,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (o is PlanItem) return o.end <= now;
       if (o is _FridayGroup) return o.end <= now;
       if (o is QuitAltEntry) return o.line.minute < now;
+      if (o is SnackEntry) return o.minute < now - 60;
+      if (o is SideRail) return o.end <= now;
       return (o as ReminderLine).minute < now;
     }
 
@@ -670,6 +822,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final upcoming = plan.items
         .where((i) => i.start > now && !i.isDoneLike)
         .firstOrNull;
+    // الصباح: «صحيت؟» جنب «الحين» لأن الشاشة تفتح عنده.
+    out.add(
+      const Padding(
+        padding: EdgeInsetsDirectional.only(start: 40),
+        child: WakeCard(),
+      ),
+    );
     out.add(
       _NowCard(
         now: now,
@@ -866,7 +1025,15 @@ class _HabitChips extends ConsumerWidget {
           )
         : const <QuitPlan>[];
     final shownQuit = quits.where((q) => !q.isPrivate).firstOrNull;
-    if (water.isEmpty && breathe == null && stands.isEmpty && quits.isEmpty) {
+    final meals = plan.items.where((i) => i.kind == ItemKind.meal).toList();
+    final snackOn = ref.watch(
+      appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
+    );
+    if (water.isEmpty &&
+        breathe == null &&
+        stands.isEmpty &&
+        quits.isEmpty &&
+        meals.isEmpty) {
       return const SizedBox.shrink();
     }
     final standDone = ref.watch(
@@ -976,6 +1143,27 @@ class _HabitChips extends ConsumerWidget {
                 ),
               ),
             ],
+            if (meals.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              chip(
+                icon: Icons.restaurant,
+                label:
+                    'وجبات ${fmtCount(meals.where((i) => i.isDoneLike).length, meals.length)}',
+                done: meals.every((i) => i.isDoneLike),
+                onTap: () {
+                  final next = meals.where((i) => !i.isDoneLike).firstOrNull;
+                  if (next != null) showItemSheet(context, ref, next, date);
+                },
+              ),
+              if (snackOn) const SizedBox(width: 8),
+              if (snackOn)
+                chip(
+                  icon: Icons.add,
+                  label: 'سناك',
+                  fg: c.accent,
+                  onTap: () => showSnackSheet(context, ref, date),
+                ),
+            ],
             // ترك عادة: «يوم 50» و«جاتني رغبة». العادة الخاصة ما يظهر يومها.
             if (shownQuit != null) ...[
               const SizedBox(width: 8),
@@ -1018,27 +1206,36 @@ class _MiniRing extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ProgressRing(
-              progress: progress.ratio,
-              size: 46,
-              stroke: 4,
-              color: full ? c.good : c.accent,
-              // العدد بدل نسبة صفرية لا تقول شي: «3/8» من مهام اليوم.
-              child: progress.total == 0
-                  ? Icon(Icons.check, size: 18, color: c.muted)
-                  : (full
-                        ? Icon(Icons.check, size: 20, color: c.good)
-                        : Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              nums('${progress.done}/${progress.total}'),
-                              style: T.micro.copyWith(
-                                fontSize: 11.5,
-                                color: c.ink,
-                                fontWeight: FontWeight.w700,
+            Burst(
+              child: ProgressRing(
+                progress: progress.ratio,
+                size: 46,
+                stroke: 4,
+                // تتلوّن من الأزرق للأخضر كل ما قربت من الكمال.
+                color: full
+                    ? c.good
+                    : Color.lerp(
+                        c.accent,
+                        c.good,
+                        (progress.ratio * progress.ratio * .7).clamp(0.0, 1.0),
+                      ),
+                // العدد بدل نسبة صفرية لا تقول شي: «3/8» من مهام اليوم.
+                child: progress.total == 0
+                    ? Icon(Icons.check, size: 18, color: c.muted)
+                    : (full
+                          ? Icon(Icons.check, size: 20, color: c.good)
+                          : Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                nums('${progress.done}/${progress.total}'),
+                                style: T.micro.copyWith(
+                                  fontSize: 11.5,
+                                  color: c.ink,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                          )),
+                            )),
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -1319,8 +1516,11 @@ class _Banners extends ConsumerWidget {
       banners.add(
         _Banner(
           icon: Icons.hourglass_empty,
-          title: unplaced.map((u) => u.title).toSet().join('، '),
-          body: unplaced.first.reason.label,
+          title:
+              'ما لقينا وقت اليوم لـ«${unplaced.map((u) => u.title).toSet().join('» و«')}»',
+          body: unplaced.first.reason == UnplacedReason.cap
+              ? 'وصلت الحد اللي حددته للأنشطة الاختيارية. تقدر ترفعه من الإعدادات.'
+              : 'يومك مليان في الوقت المناسب لها. تقدر تغيّر وقتها من «روتيني».',
         ),
       );
     }
@@ -1670,53 +1870,17 @@ class _ContactsInvite extends ConsumerWidget {
   }
 }
 
-/// بطاقة النوم: «راجع يومك».
-class _SleepCard extends ConsumerWidget {
-  const _SleepCard({required this.plan});
-  final DayPlan plan;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final sleep = plan.lines.where((l) => l.kind == LineKind.sleep).firstOrNull;
-    if (sleep == null) return const SizedBox.shrink();
-    final pending = plan.items
-        .where((i) => i.counted && i.status == ItemStatus.pending)
-        .toList();
-    return MCard(
-      color: c.sunk,
-      border: Colors.transparent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.bedtime_outlined, size: 20, color: c.ink2),
-              const SizedBox(width: 10),
-              Text('وقت النوم · ${fmtTime(sleep.minute)}', style: T.cardTitle),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            pending.isEmpty
-                ? 'سجلت كل شي اليوم. تصبح على خير.'
-                : 'قبل تنام: ${nums(pending.length)} ما سجلتها اليوم. اللي يبقى بدون جواب ينحسب «فاتت» بكرة.',
-            style: T.meta.copyWith(color: c.ink2, fontSize: 13),
-          ),
-          if (pending.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            SmallButton(
-              label: 'راجع يومك',
-              primary: true,
-              onTap: () => showReviewSheet(context, ref, plan.date),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+/// هل انتهى وقت العنصر؟ الأيام الماضية كلها انتهت، والقادمة لا شي،
+/// واليوم: اللي نهايته قبل الحين (والعابر لمنتصف الليل ما انتهى).
+bool Function(PlanItem) endedFilter(WidgetRef ref, Day date) {
+  final today = ref.watch(todayProvider);
+  if (date.isBefore(today)) return (_) => true;
+  if (date.isAfter(today)) return (_) => false;
+  final now = ref.watch(nowMinuteProvider);
+  return (i) => i.end > i.start && i.end <= now;
 }
 
-/// مراجعة سريعة لما لم يُسجّل.
+/// مراجعة سريعة لما انتهى وقته ولم يُسجّل (الفائت فقط، لا المستقبل).
 Future<void> showReviewSheet(BuildContext context, WidgetRef ref, Day date) =>
     showModalBottomSheet<void>(
       useRootNavigator: true,
@@ -1726,10 +1890,12 @@ Future<void> showReviewSheet(BuildContext context, WidgetRef ref, Day date) =>
         builder: (ctx, ref, _) {
           final c = ctx.c;
           final plan = ref.watch(dayPlanProvider(date));
+          final ended = endedFilter(ref, date);
           final pending = plan.items
               .where(
                 (i) =>
                     i.counted &&
+                    ended(i) &&
                     (i.status == ItemStatus.pending ||
                         i.status == ItemStatus.missed),
               )

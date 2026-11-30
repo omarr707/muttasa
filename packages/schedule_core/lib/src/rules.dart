@@ -44,6 +44,7 @@ enum RuleKind {
   savings,
   health,
   mother,
+  fasting,
 }
 
 /// قاعدة مؤرّخة. «من اليوم فصاعدًا» يغلق الصف القديم ويفتح صفًا جديدًا
@@ -159,6 +160,8 @@ sealed class RuleConfig {
         return HealthConfig.fromJson(j);
       case RuleKind.mother:
         return MotherConfig.fromJson(j);
+      case RuleKind.fasting:
+        return FastingConfig.fromJson(j);
     }
   }
 }
@@ -238,6 +241,23 @@ class AdhkarConfig extends RuleConfig {
 }
 
 /// عنصر مرن: عادة، ورد قرآن، وجبة.
+/// خطوة داخل إطار (إحماء 10 د، تمرين 30 د…).
+class FrameStep {
+  const FrameStep(this.title, this.minutes);
+  final String title;
+  final int minutes;
+
+  Map<String, Object?> toJson() => {'t': title, 'm': minutes};
+  static FrameStep fromJson(Map<String, Object?> j) =>
+      FrameStep(j['t']! as String, (j['m'] as int?) ?? 10);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FrameStep && other.title == title && other.minutes == minutes;
+  @override
+  int get hashCode => Object.hash(title, minutes);
+}
+
 class FlexConfig extends RuleConfig {
   const FlexConfig({
     required this.kind,
@@ -257,7 +277,27 @@ class FlexConfig extends RuleConfig {
     this.book,
     this.startPage,
     this.khatmaBy,
+    this.asFrame = false,
+    this.quiet = false,
+    this.steps = const [],
+    this.companion = false,
+    this.host,
   });
+
+  /// للمصاحب: النشاط اللي يمشي معه: work (الدوام)، commute (الطريق)،
+  /// walk (المشي)، أو null = أي وقت.
+  final String? host;
+
+  /// «مصاحب»: يمشي مع نشاط ثاني (استماع أثناء الدوام أو المشي)، ما يحجز وقت
+  /// ويظهر كشريط جانبي جنب الجدول.
+  final bool companion;
+
+  /// يظهر في يومي كإطار، وخطواته داخله.
+  final bool asFrame;
+
+  /// «وقت هادي»: بدون تواصل ولا تذكيرات خفيفة داخله.
+  final bool quiet;
+  final List<FrameStep> steps;
 
   @override
   final RuleKind kind;
@@ -315,6 +355,12 @@ class FlexConfig extends RuleConfig {
     int? startPage,
     Day? khatmaBy,
     bool clearKhatma = false,
+    bool? asFrame,
+    bool? quiet,
+    List<FrameStep>? steps,
+    bool? companion,
+    String? host,
+    bool clearHost = false,
   }) => FlexConfig(
     kind: kind,
     title: title ?? this.title,
@@ -333,6 +379,11 @@ class FlexConfig extends RuleConfig {
     book: book ?? this.book,
     startPage: startPage ?? this.startPage,
     khatmaBy: clearKhatma ? null : (khatmaBy ?? this.khatmaBy),
+    asFrame: asFrame ?? this.asFrame,
+    quiet: quiet ?? this.quiet,
+    steps: steps ?? this.steps,
+    companion: companion ?? this.companion,
+    host: clearHost ? null : (host ?? this.host),
   );
 
   @override
@@ -354,6 +405,11 @@ class FlexConfig extends RuleConfig {
     'book': book,
     'startPage': startPage,
     if (khatmaBy != null) 'khatmaBy': khatmaBy!.key,
+    if (asFrame) 'asFrame': true,
+    if (quiet) 'quiet': true,
+    if (steps.isNotEmpty) 'steps': [for (final s in steps) s.toJson()],
+    if (companion) 'companion': true,
+    if (host != null) 'host': host,
   };
 
   factory FlexConfig.fromJson(Map<String, Object?> j) => FlexConfig(
@@ -380,6 +436,14 @@ class FlexConfig extends RuleConfig {
     khatmaBy: j['khatmaBy'] == null
         ? null
         : Day.parse(j['khatmaBy']! as String),
+    asFrame: (j['asFrame'] as bool?) ?? false,
+    quiet: (j['quiet'] as bool?) ?? false,
+    steps: [
+      for (final x in (j['steps'] as List?) ?? const [])
+        FrameStep.fromJson((x as Map).cast<String, Object?>()),
+    ],
+    companion: (j['companion'] as bool?) ?? false,
+    host: j['host'] as String?,
   );
 }
 
@@ -425,9 +489,46 @@ class WorkConfig extends RuleConfig {
     this.title = 'الدوام',
     this.pattern = WorkPattern.morning,
     required this.days,
+    this.flexible = false,
+    this.flexMinutes = 480,
+    this.arriveFrom = 7 * 60,
+    this.arriveTo = 10 * 60,
+    this.breakMinutes = 30,
   });
   final String title;
   final WorkPattern pattern;
+
+  /// دوام مرن: ساعات محددة باليوم ونطاق وصول. أيام الدوام = الأيام اللي لها
+  /// فترات في [days]، وأوقاتها تنحسب من «وصلت».
+  final bool flexible;
+
+  /// ساعات الدوام المرن باليوم بالدقائق (بدون الاستراحة).
+  final int flexMinutes;
+  final int arriveFrom;
+  final int arriveTo;
+
+  /// الاستراحة في الدوام المرن، ما تنحسب من الساعات. 0 = بدون.
+  final int breakMinutes;
+
+  WorkConfig copyWith({
+    String? title,
+    WorkPattern? pattern,
+    Map<int, List<WorkPeriod>>? days,
+    bool? flexible,
+    int? flexMinutes,
+    int? arriveFrom,
+    int? arriveTo,
+    int? breakMinutes,
+  }) => WorkConfig(
+    title: title ?? this.title,
+    pattern: pattern ?? this.pattern,
+    days: days ?? this.days,
+    flexible: flexible ?? this.flexible,
+    flexMinutes: flexMinutes ?? this.flexMinutes,
+    arriveFrom: arriveFrom ?? this.arriveFrom,
+    arriveTo: arriveTo ?? this.arriveTo,
+    breakMinutes: breakMinutes ?? this.breakMinutes,
+  );
 
   /// لكل يوم من الأسبوع (1..7) قائمة فترات.
   final Map<int, List<WorkPeriod>> days;
@@ -444,6 +545,13 @@ class WorkConfig extends RuleConfig {
       for (final e in days.entries)
         '${e.key}': e.value.map((p) => p.toJson()).toList(),
     },
+    if (flexible) ...{
+      'flexible': true,
+      'flexMinutes': flexMinutes,
+      'arriveFrom': arriveFrom,
+      'arriveTo': arriveTo,
+      'breakMinutes': breakMinutes,
+    },
   };
 
   factory WorkConfig.fromJson(Map<String, Object?> j) => WorkConfig(
@@ -455,6 +563,108 @@ class WorkConfig extends RuleConfig {
             .map((p) => WorkPeriod.fromJson((p as Map).cast<String, Object?>()))
             .toList(),
     },
+    flexible: (j['flexible'] as bool?) ?? false,
+    flexMinutes: (j['flexMinutes'] as int?) ?? 480,
+    arriveFrom: (j['arriveFrom'] as int?) ?? 7 * 60,
+    arriveTo: (j['arriveTo'] as int?) ?? 10 * 60,
+    breakMinutes: (j['breakMinutes'] as int?) ?? 30,
+  );
+}
+
+/// أنظمة الصيام المتقطع: ساعات الصيام : ساعات الأكل.
+enum FastPattern {
+  p14('14:10', 14),
+  p16('16:8', 16),
+  p18('18:6', 18),
+  p20('20:4', 20),
+  custom('غير', 0);
+
+  const FastPattern(this.label, this.fastHours);
+  final String label;
+  final int fastHours;
+  int get eatMinutes => (24 - fastHours) * 60;
+}
+
+/// الصيام المتقطع: نافذة أكل يوميًا، والوجبات تنحط داخلها.
+/// ما يحجز وقت؛ يظهر شريط جانبي.
+class FastingConfig extends RuleConfig {
+  const FastingConfig({
+    this.pattern = FastPattern.p16,
+    this.firstMeal = 12 * 60,
+    this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
+    this.notify = true,
+    this.waterInFast = true,
+    this.customLast,
+  });
+  final FastPattern pattern;
+
+  /// نظام «غير»: آخر وجبة تخلص متى.
+  final int? customLast;
+
+  /// بداية نافذة الأكل (أول وجبة).
+  final int firstMeal;
+
+  /// أيام الصيام (1..7).
+  final Set<int> weekdays;
+
+  /// تنبيه «بدأت نافذة الأكل» و«باقي نص ساعة».
+  final bool notify;
+
+  /// الماء مسموح وقت الصيام (التذكيرات تكمل عادي).
+  final bool waterInFast;
+
+  int get lastMeal => pattern == FastPattern.custom
+      ? ((customLast ?? firstMeal + 8 * 60) <= firstMeal
+            ? firstMeal + 8 * 60
+            : customLast!)
+      : firstMeal + pattern.eatMinutes;
+  int get fastHours => pattern == FastPattern.custom
+      ? 24 - ((lastMeal - firstMeal) / 60).round()
+      : pattern.fastHours;
+  String get label => pattern == FastPattern.custom
+      ? '$fastHours:${24 - fastHours}'
+      : pattern.label;
+  Span get eatWindow => Span(firstMeal, lastMeal);
+
+  FastingConfig copyWith({
+    FastPattern? pattern,
+    int? firstMeal,
+    Set<int>? weekdays,
+    bool? notify,
+    int? customLast,
+  }) => FastingConfig(
+    pattern: pattern ?? this.pattern,
+    firstMeal: firstMeal ?? this.firstMeal,
+    weekdays: weekdays ?? this.weekdays,
+    notify: notify ?? this.notify,
+    waterInFast: waterInFast,
+    customLast: customLast ?? this.customLast,
+  );
+
+  @override
+  RuleKind get kind => RuleKind.fasting;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    'pattern': pattern.name,
+    'firstMeal': firstMeal,
+    'weekdays': (weekdays.toList()..sort()),
+    'notify': notify,
+    'waterInFast': waterInFast,
+    if (customLast != null) 'customLast': customLast,
+  };
+
+  factory FastingConfig.fromJson(Map<String, Object?> j) => FastingConfig(
+    pattern: FastPattern.values.byName((j['pattern'] as String?) ?? 'p16'),
+    firstMeal: (j['firstMeal'] as int?) ?? 12 * 60,
+    weekdays: {
+      for (final x in (j['weekdays'] as List?) ?? const [1, 2, 3, 4, 5, 6, 7])
+        x as int,
+    },
+    notify: (j['notify'] as bool?) ?? true,
+    waterInFast: (j['waterInFast'] as bool?) ?? true,
+    customLast: j['customLast'] as int?,
   );
 }
 
@@ -604,7 +814,7 @@ class RemindersConfig extends RuleConfig {
     this.standEvery = 120,
     this.standDays = allWeekdays,
     this.breathe = true,
-    this.breatheSlots = const {BreatheSlot.afternoon},
+    this.breatheSlots = const {BreatheSlot.midday, BreatheSlot.afternoon},
     this.breatheMinutes = 1,
     this.breatheDays = allWeekdays,
   });
@@ -671,6 +881,7 @@ class RemindersConfig extends RuleConfig {
     'standDays': (standDays.toList()..sort()),
     'breathe': breathe,
     'breatheSlots': [for (final b in breatheSlots) b.name],
+    'breatheV': 9,
     'breatheMinutes': breatheMinutes,
     'breatheDays': (breatheDays.toList()..sort()),
   };
@@ -686,11 +897,13 @@ class RemindersConfig extends RuleConfig {
       standEvery: (j['standEvery'] as int?) ?? 120,
       standDays: days('standDays'),
       breathe: (j['breathe'] as bool?) ?? true,
+      // قبل الجولة 9 ما كان فيه «نص اليوم»: ينضاف مرة وحدة للمحفوظ القديم.
       breatheSlots: j['breatheSlots'] == null
-          ? const {BreatheSlot.afternoon}
+          ? const {BreatheSlot.midday, BreatheSlot.afternoon}
           : {
               for (final n in j['breatheSlots'] as List)
-                BreatheSlot.values.byName(n as String),
+                ?BreatheSlot.values.asNameMap()[n],
+              if (j['breatheV'] == null) BreatheSlot.midday,
             },
       breatheMinutes: (j['breatheMinutes'] as int?) ?? 1,
       breatheDays: days('breatheDays'),
@@ -704,6 +917,7 @@ const allWeekdays = {1, 2, 3, 4, 5, 6, 7};
 /// أوقات جلسات التنفّس.
 enum BreatheSlot {
   morning('الصباح', 'breathe#am'),
+  midday('نص اليوم', 'breathe#mid'),
   afternoon('العصر', 'breathe'),
   night('قبل النوم', 'breathe#pm');
 

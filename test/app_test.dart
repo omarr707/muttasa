@@ -235,6 +235,9 @@ void main() {
     await tester.tap(find.text('أهدافي'));
     await tester.pumpAndSettle();
     expect(find.text('ترك عادة'), findsOneWidget);
+    // العادات صارت تبويب داخل «أهدافي».
+    await tester.tap(find.text('العادات').first);
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('المشي'),
       300,
@@ -245,7 +248,10 @@ void main() {
           )
           .first,
     );
-    expect(find.text('العادات'), findsOneWidget);
     expect(find.text('المشي'), findsOneWidget);
+    // «مهامي» تبويب مستقل، ومعها «مهام متفرقة».
+    await tester.tap(find.text('مهامي').last);
+    await tester.pumpAndSettle();
+    expect(find.text('مهام متفرقة'), findsOneWidget);
   });
 }

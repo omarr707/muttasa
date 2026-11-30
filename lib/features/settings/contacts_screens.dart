@@ -4,6 +4,7 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -157,10 +158,12 @@ class _SchedulingGroup extends ConsumerWidget {
           },
         ),
         SettingsRow(
-          icon: Icons.work_off_outlined,
-          title: 'لا تقترح وقت الدوام',
-          toggle: cfg.avoidWork,
-          onToggle: (v) => ctrl.updateContacts(cfg.copyWith(avoidWork: v)),
+          icon: Icons.work_outline,
+          title: 'الرسائل وقت الدوام',
+          subtitle:
+              'رسالة قصيرة في الاستراحة أو بين المهام. المكالمات بعد الدوام.',
+          toggle: cfg.messagesAtWork,
+          onToggle: (v) => ctrl.updateContacts(cfg.copyWith(messagesAtWork: v)),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
@@ -258,13 +261,10 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             ),
             const SizedBox(height: 12),
             if (data.people.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'أضف الناس اللي تبغى تتواصل معهم، ونقترح عليك وقتًا مناسبًا كل أسبوع.',
-                  textAlign: TextAlign.center,
-                  style: T.body.copyWith(color: c.muted),
-                ),
+              const EmptyArt(
+                kind: EmptyArtKind.people,
+                title: 'أضف شخص يهمك',
+                body: 'ونذكرك تتواصل معه على راحتك، في وقت يناسبك كل أسبوع.',
               )
             else
               SettingsGroup(
@@ -771,7 +771,7 @@ class OccasionsPage extends ConsumerWidget {
         if (p.features.contains('kindMsg'))
           (
             Icons.edit_note,
-            'رسالة لطيفة لـ${p.name}',
+            'رسالة لطيفة إلى ${p.name}',
             'مرة بالأسبوع · مسودة جاهزة يوم الاثنين',
           ),
       ],

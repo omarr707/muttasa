@@ -121,7 +121,9 @@ class _MessageSheetState extends ConsumerState<_MessageSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SheetHeader(
-              widget.occasion == null ? 'رسالة لـ${p.name}' : 'هنّئ ${p.name}',
+              widget.occasion == null
+                  ? 'رسالة إلى ${p.name}'
+                  : 'هنّئ ${p.name}',
             ),
             Text(
               'اختر رسالة وعدّلها بأسلوبك. التطبيق ما يرسل شي بنفسه.',
