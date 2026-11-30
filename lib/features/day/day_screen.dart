@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/hijri.dart';
 import '../../core/theme.dart';
+import '../../core/burst.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
@@ -1030,27 +1031,29 @@ class _MiniRing extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ProgressRing(
-              progress: progress.ratio,
-              size: 46,
-              stroke: 4,
-              color: full ? c.good : c.accent,
-              // العدد بدل نسبة صفرية لا تقول شي: «3/8» من مهام اليوم.
-              child: progress.total == 0
-                  ? Icon(Icons.check, size: 18, color: c.muted)
-                  : (full
-                        ? Icon(Icons.check, size: 20, color: c.good)
-                        : Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              nums('${progress.done}/${progress.total}'),
-                              style: T.micro.copyWith(
-                                fontSize: 11.5,
-                                color: c.ink,
-                                fontWeight: FontWeight.w700,
+            Burst(
+              child: ProgressRing(
+                progress: progress.ratio,
+                size: 46,
+                stroke: 4,
+                color: full ? c.good : c.accent,
+                // العدد بدل نسبة صفرية لا تقول شي: «3/8» من مهام اليوم.
+                child: progress.total == 0
+                    ? Icon(Icons.check, size: 18, color: c.muted)
+                    : (full
+                          ? Icon(Icons.check, size: 20, color: c.good)
+                          : Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                nums('${progress.done}/${progress.total}'),
+                                style: T.micro.copyWith(
+                                  fontSize: 11.5,
+                                  color: c.ink,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                          )),
+                            )),
+              ),
             ),
             const SizedBox(height: 2),
             Text(

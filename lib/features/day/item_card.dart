@@ -464,7 +464,18 @@ class CheckCircle extends StatelessWidget {
               ),
             ),
             child: checked
-                ? Icon(Icons.check, size: size * .55, color: c.card)
+                // الصح يطلع بنطّة صغيرة (تقف مع «تقليل الحركة»).
+                ? TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration:
+                        MediaQuery.maybeDisableAnimationsOf(context) ?? false
+                        ? Duration.zero
+                        : const Duration(milliseconds: 320),
+                    curve: Curves.elasticOut,
+                    builder: (_, v, child) =>
+                        Transform.scale(scale: v, child: child),
+                    child: Icon(Icons.check, size: size * .55, color: c.card),
+                  )
                 : (icon == null
                       ? null
                       : Icon(icon, size: size * .55, color: c.accent)),

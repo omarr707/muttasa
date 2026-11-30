@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../services/fx.dart' show FxSound;
 import '../../state/providers.dart';
 import 'fun.dart' show FunWeekCard;
 import 'night.dart' show JournalPage;
@@ -263,6 +264,18 @@ class _BadgesSection extends ConsumerWidget {
       today: today,
     );
     if (r.earned.isEmpty && r.next.isEmpty) return const SizedBox.shrink();
+    // وسام جديد من آخر مرة: صوت قصير مرة وحدة.
+    final seen = int.tryParse(data.meta['fx.medals'] ?? '') ?? -1;
+    final got = r.earned.fold(0, (a, m) => a + m.count);
+    if (got != seen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctrl = ref.read(appDataProvider.notifier);
+        if (seen >= 0 && got > seen) {
+          ctrl.fx(FxSound.medal, strong: true);
+        }
+        ctrl.setMeta('fx.medals', '$got');
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

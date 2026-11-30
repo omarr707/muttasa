@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../data/calendar_link.dart';
 import '../data/defaults.dart';
 import '../data/repository.dart';
+import '../services/fx.dart';
 import '../services/calendar.dart';
 
 final repositoryProvider = Provider<Repository>(
@@ -47,6 +48,15 @@ final nowMinuteProvider = Provider<int>((ref) {
   final n = ref.watch(clockProvider);
   return n.hour * 60 + n.minute;
 });
+
+/// إشارة احتفال اكتمال اليوم (نجوم صغيرة فوق دائرة الإنجاز).
+class Celebrate extends Notifier<int> {
+  @override
+  int build() => 0;
+  void fire() => state++;
+}
+
+final celebrateProvider = NotifierProvider<Celebrate, int>(Celebrate.new);
 
 final appDataProvider = NotifierProvider<AppController, AppData>(
   AppController.new,
@@ -174,6 +184,48 @@ class AppController extends Notifier<AppData> {
   int get _nowMin => ref.read(nowMinuteProvider);
 
   // --------------------------------------------------------------------------
+  // المؤثرات: صوت قصير واهتزاز خفيف. تسكت وقت الصلاة ووقت النوم.
+  // --------------------------------------------------------------------------
+
+  bool _quietNow() {
+    try {
+      final plan = _engine.day(_today);
+      final now = _nowMin;
+      if (now >= plan.bedtime || now < plan.wake) return true;
+      return plan.items.any(
+        (i) => i.kind == ItemKind.prayer && i.start <= now && now < i.end,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void fx(FxSound sound, {bool strong = false}) {
+    final s = state.settings;
+    if (s.haptics) strong ? Fx.success() : Fx.tap();
+    if (s.sounds && !_quietNow()) Fx.play(sound);
+  }
+
+  /// احتفال اكتمال اليوم: مرة وحدة في اليوم بس.
+  Future<void> _maybeCelebrate(Day d) async {
+    if (d != _today) return;
+    final key = 'fx.ring.${d.key}';
+    if (state.meta[key] != null) return;
+    final p = dayProgress(_engine.day(d));
+    if (p.total == 0 || p.done < p.total) return;
+    await setMeta(key, '1');
+    ref.read(celebrateProvider.notifier).fire();
+    final s = state.settings;
+    if (s.haptics) Fx.success();
+    if (s.sounds && !_quietNow()) {
+      Future<void>.delayed(
+        const Duration(milliseconds: 450),
+        () => Fx.play(FxSound.ring),
+      );
+    }
+  }
+
+  // --------------------------------------------------------------------------
   // التهيئة والإعدادات
   // --------------------------------------------------------------------------
 
@@ -237,6 +289,7 @@ class AppController extends Notifier<AppData> {
     int? value2,
   }) async {
     final when = at ?? (d == _today ? _nowMin : i.start);
+    if (d == _today) fx(FxSound.done);
     await _putLog(
       _baseLog(d, i).copyWith(
         status: ItemStatus.done,
@@ -269,6 +322,7 @@ class AppController extends Notifier<AppData> {
         );
       }
     }
+    await _maybeCelebrate(d);
   }
 
   Future<void> setStatus(Day d, PlanItem i, ItemStatus s) => _putLog(
@@ -315,6 +369,7 @@ class AppController extends Notifier<AppData> {
       'water.${d.key}',
       next.map((s) => '${s.$1}:${s.$2}').join(','),
     );
+    if (ml > 0 && d == _today) fx(FxSound.drop);
     if (ml > 0 && ml != state.settings.lastWaterMl) {
       await updateSettings(state.settings.copyWith(lastWaterMl: ml));
     }
@@ -540,6 +595,7 @@ class AppController extends Notifier<AppData> {
 
   Future<void> toggleLine(Day d, String key, bool done) async {
     if (!done) return undo(d, key);
+    if (d == _today) fx(FxSound.done);
     await _putLog(
       ItemLog(
         date: d,
