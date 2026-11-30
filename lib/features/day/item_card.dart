@@ -11,6 +11,7 @@ import '../../services/contact_actions.dart';
 import '../../state/providers.dart';
 import '../goals/amount_sheet.dart';
 import 'breathe_sheet.dart';
+import 'fun.dart';
 import 'health_sheet.dart';
 import 'item_sheet.dart';
 import 'message_sheet.dart';
@@ -227,12 +228,15 @@ class ItemCard extends ConsumerWidget {
       );
     }
 
+    final fun = isFun(i) && !done;
     final iconBg = switch (i.icon) {
       'gift' => c.amberSoft,
+      _ when fun => funSoft(context),
       _ => done ? c.card : c.sunk,
     };
     final iconFg = switch (i.icon) {
       'gift' => c.amber,
+      _ when fun => funColor(context),
       _ => done ? c.muted : c.ink2,
     };
 

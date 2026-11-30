@@ -7,6 +7,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/outings_screen.dart' show OutingsPage;
+import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 
 class _AddType {
@@ -59,6 +60,7 @@ const _types = [
 /// «+ إضافة»: وش تبغى تضيف؟ كل نوع يظهر في الجدول بشكل مختلف.
 Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
   var outings = false;
+  var fun = false;
   final kind = await showModalBottomSheet<OneOffKind>(
     useRootNavigator: true,
     context: context,
@@ -122,6 +124,40 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
               const SizedBox(height: 10),
               MCard(
                 onTap: () {
+                  fun = true;
+                  Navigator.pop(ctx);
+                },
+                child: Row(
+                  children: [
+                    Icon(Icons.sports_esports_outlined, color: c.ink),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ترفيه',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            'مسلسل، فيلم، ألعاب، يوتيوب، بوقت تحدده أنت',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: c.ink2),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_left, color: c.lineStrong),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              MCard(
+                onTap: () {
                   outings = true;
                   Navigator.pop(ctx);
                 },
@@ -149,7 +185,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                         ],
                       ),
                     ),
-                    Icon(Icons.chevron_right, color: c.lineStrong),
+                    Icon(Icons.chevron_left, color: c.lineStrong),
                   ],
                 ),
               ),
@@ -159,6 +195,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       );
     },
   );
+  if (fun && context.mounted) return showFunSheet(context, ref);
   if (outings && context.mounted) {
     await Navigator.of(
       context,

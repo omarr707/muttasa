@@ -10,6 +10,7 @@ import '../../services/backup.dart';
 import '../../services/location.dart';
 import '../../services/notifications.dart';
 import '../../state/providers.dart';
+import '../day/night.dart' show JournalPage;
 import '../routine/labels.dart';
 import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
@@ -144,6 +145,12 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 for (final k in const ['health', 'mother'])
                   _PackRow(packKey: k),
+                SettingsRow(
+                  icon: Icons.edit_note,
+                  title: 'دفتري',
+                  subtitle: 'اللي كتبته في التدوين',
+                  onTap: () => pushPage(context, const JournalPage()),
+                ),
                 SettingsRow(
                   icon: Icons.track_changes,
                   title: 'الأهداف',
@@ -554,6 +561,12 @@ class NotificationsPage extends ConsumerWidget {
               },
             ),
             SettingsRow(
+              title: 'التدوين قبل النوم بـ 20 د',
+              subtitle: 'سؤال واحد، وما يدخل في الإنجاز',
+              toggle: s.journal,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(journal: v)),
+            ),
+            SettingsRow(
               title: '«راجع يومك» قبل النوم',
               toggle: s.eveningReview,
               onToggle: (v) =>
@@ -709,6 +722,42 @@ class AppearancePage extends ConsumerWidget {
               onToggle: (v) => ctrl.updateSettings(s.copyWith(compact: v)),
             ),
           ],
+        ),
+        SettingsGroup(
+          title: 'الأصوات والحركات',
+          children: [
+            SettingsRow(
+              icon: Icons.volume_up_outlined,
+              title: 'الأصوات',
+              subtitle: 'تمّ، اكتمال اليوم، الماء، الأوسمة',
+              toggle: s.sounds,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(sounds: v)),
+            ),
+            SettingsRow(
+              icon: Icons.vibration,
+              title: 'الاهتزاز',
+              subtitle: 'خفيف مع «تمّ» والوسام',
+              toggle: s.haptics,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(haptics: v)),
+            ),
+            SettingsRow(
+              icon: Icons.animation,
+              title: 'الحركات',
+              subtitle: 'تقفل لحالها إذا مفعّل «تقليل الحركة» في الجوال',
+              toggle: s.motion,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(motion: v)),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            'تسكت لحالها إذا الجوال على الصامت، ووقت الصلاة، ووقت النوم.',
+            style: T.micro.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
         ),
       ],
     );

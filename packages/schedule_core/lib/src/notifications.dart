@@ -137,6 +137,26 @@ NotificationPlan planNotifications(
       ),
     );
   }
+  // الترفيه: تنبيه هادي لما يخلص الوقت اللي حددته.
+  if (s.notifyEnabled.contains(NotifyKind.routine)) {
+    for (final i in plan.items.where(
+      (i) => i.category == 'fun' && i.status == ItemStatus.pending,
+    )) {
+      if (isToday && i.end <= now) continue;
+      candidates.add(
+        PlannedNotification(
+          id: notificationId(d, '${i.key}#end'),
+          date: d,
+          minute: i.end,
+          kind: NotifyKind.routine,
+          itemKey: i.key,
+          title: 'خلص وقت ${i.title}',
+          body: '${fmtDuration(i.duration)} كاملة. استمتعت؟',
+          actionable: true,
+        ),
+      );
+    }
+  }
   if (s.notifyEnabled.contains(NotifyKind.water)) {
     for (final l in plan.lines.where(
       (l) => l.kind == LineKind.water && !l.done,

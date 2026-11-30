@@ -5,6 +5,8 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'fun.dart' show FunWeekCard;
+import 'night.dart' show JournalPage;
 import 'report_view.dart';
 
 const categoryLabels = {
@@ -45,7 +47,32 @@ class _StatsViewState extends State<StatsView> {
         ),
       ),
       switch (_range) {
-        _Range.week => _WeekStats(date: widget.date),
+        _Range.week => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _WeekStats(date: widget.date),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: FunWeekCard(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: MCard(
+                onTap: () => Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute<void>(builder: (_) => const JournalPage()),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.edit_note),
+                    SizedBox(width: 10),
+                    Expanded(child: Text('دفتري', style: T.cardTitle)),
+                    Icon(Icons.chevron_left),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
         _Range.month => CommitmentReport(
           key: const ValueKey('m'),
           yearly: false,

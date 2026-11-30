@@ -383,6 +383,27 @@ class _JournalPageState extends ConsumerState<JournalPage> {
                                 e.mood!,
                                 style: T.micro.copyWith(color: c.muted),
                               ),
+                            // نجمة «أبرز أسبوعك» من أيام الأسبوع نفسه.
+                            InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => ref
+                                  .read(appDataProvider.notifier)
+                                  .setMeta(
+                                    bestOfWeekKey(e.date.weekStart),
+                                    e.date.key,
+                                  ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  meta[bestOfWeekKey(e.date.weekStart)] ==
+                                          e.date.key
+                                      ? Icons.star
+                                      : Icons.star_border,
+                                  size: 18,
+                                  color: c.amber,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 2),
