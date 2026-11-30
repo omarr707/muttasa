@@ -54,7 +54,15 @@ class PlanItem {
     this.personId,
     this.partner = false,
     this.source,
+    this.asFrame = false,
+    this.quiet = false,
   });
+
+  /// نشاط اختار المستخدم يخليه إطار (خطواته في [subs]).
+  final bool asFrame;
+
+  /// «وقت هادي»: ما ينحط داخله تواصل ولا تذكيرات خفيفة.
+  final bool quiet;
 
   /// المفتاح الثابت (date, itemKey) مثل habit:read#2 أو prayer:fajr.
   final String key;
@@ -164,6 +172,8 @@ class PlanItem {
     personId: personId,
     partner: partner,
     source: source,
+    asFrame: asFrame,
+    quiet: quiet,
   );
 
   @override
@@ -177,11 +187,15 @@ class SubItem {
     required this.title,
     required this.detail,
     this.done = false,
+    this.minutes,
   });
   final String key;
   final String title;
   final String detail;
   final bool done;
+
+  /// خطوة داخل إطار: مدتها. الخطوات تتوزع بالترتيب من بداية الإطار.
+  final int? minutes;
 }
 
 enum LineKind { water, stand, breathe, custom, sleep }

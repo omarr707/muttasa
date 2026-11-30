@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
+import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -15,6 +16,7 @@ import 'item_sheet.dart';
 bool isContainer(PlanItem i) {
   if (isVirtualFrame(i)) return true;
   if (i.partner) return false;
+  if (i.asFrame) return true;
   return switch (i.kind) {
     ItemKind.work || ItemKind.klass => i.duration >= 45,
     ItemKind.period => i.duration >= 60,
@@ -93,7 +95,7 @@ List<PlanItem> virtualFrames(DayPlan plan) {
 }
 
 bool _hasAction(PlanItem i) =>
-    i.subs.isNotEmpty ||
+    (i.subs.isNotEmpty && !i.asFrame) ||
     !i.isDoneLike &&
         (i.kind == ItemKind.contact ||
             i.kind == ItemKind.savings ||
@@ -148,6 +150,10 @@ class ParentFrame extends ConsumerWidget {
     final prayers = items.where((x) => x.kind == ItemKind.prayer).length;
     final contacts = items.where((x) => x.kind == ItemKind.contact).length;
     final others = items.length - prayers - contacts;
+    // خطوات الإطار اللي حددها المستخدم (إحماء، تمرين…).
+    final steps = i.asFrame
+        ? i.subs.where((s) => s.minutes != null).toList()
+        : const <SubItem>[];
     final lines =
         children.whereType<ReminderLine>().length +
         children.whereType<QuitAltEntry>().length;
@@ -164,6 +170,9 @@ class ParentFrame extends ConsumerWidget {
       if (lines == 2) 'تذكيران',
       if (lines > 2) '${nums(lines)} تذكيرات',
       if (b != null) 'استراحة',
+      if (steps.isNotEmpty)
+        '${nums(steps.where((s) => s.done).length)} من ${nums(steps.length)} خطوات',
+      if (i.quiet) 'وقت هادي',
     ];
     final doneCount = items.where((x) => x.isDoneLike).length;
 
@@ -199,6 +208,24 @@ class ParentFrame extends ConsumerWidget {
           ),
         ));
       }
+    }
+    var at = i.start;
+    for (final s in steps) {
+      final m = at;
+      at += s.minutes!;
+      if (m >= i.end) break;
+      if (hideDone && s.done) continue;
+      rows.add((
+        m,
+        _StepRow(
+          step: s,
+          minute: m,
+          end: at.clamp(m, i.end),
+          date: date,
+          frame: i,
+          allDone: steps.every((x) => x.done || x.key == s.key),
+        ),
+      ));
     }
     if (b != null && b.end > i.start && b.start < i.end) {
       rows.add((
@@ -271,11 +298,14 @@ class ParentFrame extends ConsumerWidget {
                 padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 4, 6),
                 child: Row(
                   children: [
-                    IconSquare(
-                      iconFor(i.kind == ItemKind.work ? 'work' : i.icon),
-                      bg: inside ? c.accentSoft : null,
-                      fg: inside ? c.accent : null,
-                    ),
+                    if (frameArtFor(i) case final art?)
+                      FrameArt(art, active: inside)
+                    else
+                      IconSquare(
+                        iconFor(i.kind == ItemKind.work ? 'work' : i.icon),
+                        bg: inside ? c.accentSoft : null,
+                        fg: inside ? c.accent : null,
+                      ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -521,6 +551,105 @@ class _Grid extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
+    );
+  }
+}
+
+/// خطوة داخل إطار: وقتها، دائرة تمّ، واسمها ومدتها. لما تخلص كل الخطوات
+/// ينحسب الإطار نفسه «تمّ».
+class _StepRow extends ConsumerWidget {
+  const _StepRow({
+    required this.step,
+    required this.minute,
+    required this.end,
+    required this.date,
+    required this.frame,
+    required this.allDone,
+  });
+  final SubItem step;
+  final int minute;
+  final int end;
+  final Day date;
+  final PlanItem frame;
+
+  /// كل الخطوات الثانية تمّت (فهذي آخر وحدة).
+  final bool allDone;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final today = ref.watch(todayProvider);
+    final now = ref.watch(nowMinuteProvider);
+    final isToday = date == today;
+    final done = step.done;
+    final isNow = isToday && minute <= now && now < end && !done;
+    final past = !done && (date.isBefore(today) || (isToday && end <= now));
+    final canCheck = !date.isAfter(today);
+    final ctrl = ref.read(appDataProvider.notifier);
+    final node = GestureDetector(
+      onTap: !canCheck
+          ? null
+          : () async {
+              await ctrl.toggleLine(date, step.key, !done);
+              if (!done && allDone && frame.status == ItemStatus.pending) {
+                await ctrl.markDone(date, frame);
+              }
+            },
+      child: Semantics(
+        button: canCheck,
+        label: done ? 'ألغِ ${step.title}' : 'تمّت ${step.title}',
+        excludeSemantics: true,
+        child: Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done ? c.good : c.card,
+            border: Border.all(
+              color: done ? c.good : (isNow ? c.accent : c.lineStrong),
+              width: 1.5,
+            ),
+          ),
+          child: done ? Icon(Icons.check, size: 14, color: c.card) : null,
+        ),
+      ),
+    );
+    final row = _Grid(
+      time: minute,
+      timeColor: isNow ? c.accent : null,
+      node: node,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            step.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: T.label.copyWith(
+              fontSize: 13.5,
+              color: done || past ? c.muted : c.ink,
+              decoration: done ? TextDecoration.lineThrough : null,
+              decorationColor: c.muted,
+            ),
+          ),
+          Text(
+            fmtDurShort(step.minutes ?? 0),
+            style: T.micro.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!isNow) return Opacity(opacity: past ? .6 : 1, child: row);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.accentSoft,
+        borderRadius: BorderRadius.circular(R.sm),
+      ),
+      child: row,
     );
   }
 }

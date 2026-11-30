@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -174,17 +175,32 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
               ),
             ),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(
-                  '${fmtLiters(drank)} لتر',
-                  style: T.stat.copyWith(color: c.water),
+                // الكوب يمتلي مع كل كوب، بموجة خفيفة.
+                WaterCup(
+                  fill: goal == 0 ? 0 : drank / goal,
+                  width: 40,
+                  animate: data.settings.motion,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  'من ${fmtLiters(goal)} لتر اليوم',
-                  style: T.meta.copyWith(color: c.muted),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '${fmtLiters(drank)} لتر',
+                        style: T.stat.copyWith(color: c.water),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'من ${fmtLiters(goal)} لتر اليوم',
+                          style: T.meta.copyWith(color: c.muted),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

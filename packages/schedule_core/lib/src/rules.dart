@@ -238,6 +238,23 @@ class AdhkarConfig extends RuleConfig {
 }
 
 /// عنصر مرن: عادة، ورد قرآن، وجبة.
+/// خطوة داخل إطار (إحماء 10 د، تمرين 30 د…).
+class FrameStep {
+  const FrameStep(this.title, this.minutes);
+  final String title;
+  final int minutes;
+
+  Map<String, Object?> toJson() => {'t': title, 'm': minutes};
+  static FrameStep fromJson(Map<String, Object?> j) =>
+      FrameStep(j['t']! as String, (j['m'] as int?) ?? 10);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FrameStep && other.title == title && other.minutes == minutes;
+  @override
+  int get hashCode => Object.hash(title, minutes);
+}
+
 class FlexConfig extends RuleConfig {
   const FlexConfig({
     required this.kind,
@@ -257,7 +274,17 @@ class FlexConfig extends RuleConfig {
     this.book,
     this.startPage,
     this.khatmaBy,
+    this.asFrame = false,
+    this.quiet = false,
+    this.steps = const [],
   });
+
+  /// يظهر في يومي كإطار، وخطواته داخله.
+  final bool asFrame;
+
+  /// «وقت هادي»: بدون تواصل ولا تذكيرات خفيفة داخله.
+  final bool quiet;
+  final List<FrameStep> steps;
 
   @override
   final RuleKind kind;
@@ -315,6 +342,9 @@ class FlexConfig extends RuleConfig {
     int? startPage,
     Day? khatmaBy,
     bool clearKhatma = false,
+    bool? asFrame,
+    bool? quiet,
+    List<FrameStep>? steps,
   }) => FlexConfig(
     kind: kind,
     title: title ?? this.title,
@@ -333,6 +363,9 @@ class FlexConfig extends RuleConfig {
     book: book ?? this.book,
     startPage: startPage ?? this.startPage,
     khatmaBy: clearKhatma ? null : (khatmaBy ?? this.khatmaBy),
+    asFrame: asFrame ?? this.asFrame,
+    quiet: quiet ?? this.quiet,
+    steps: steps ?? this.steps,
   );
 
   @override
@@ -354,6 +387,9 @@ class FlexConfig extends RuleConfig {
     'book': book,
     'startPage': startPage,
     if (khatmaBy != null) 'khatmaBy': khatmaBy!.key,
+    if (asFrame) 'asFrame': true,
+    if (quiet) 'quiet': true,
+    if (steps.isNotEmpty) 'steps': [for (final s in steps) s.toJson()],
   };
 
   factory FlexConfig.fromJson(Map<String, Object?> j) => FlexConfig(
@@ -380,6 +416,12 @@ class FlexConfig extends RuleConfig {
     khatmaBy: j['khatmaBy'] == null
         ? null
         : Day.parse(j['khatmaBy']! as String),
+    asFrame: (j['asFrame'] as bool?) ?? false,
+    quiet: (j['quiet'] as bool?) ?? false,
+    steps: [
+      for (final x in (j['steps'] as List?) ?? const [])
+        FrameStep.fromJson((x as Map).cast<String, Object?>()),
+    ],
   );
 }
 

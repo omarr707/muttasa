@@ -548,12 +548,62 @@ class _FlexEditorState extends State<_FlexEditor> {
   late int _startPage = widget.initial.startPage ?? 1;
   late String _icon = widget.initial.icon;
   late Day? _khatmaBy = widget.initial.khatmaBy;
+  late bool _asFrame = widget.initial.asFrame;
+  late bool _quiet = widget.initial.quiet;
+  late final List<FrameStep> _steps = [...widget.initial.steps];
 
   @override
   void dispose() {
     _title.dispose();
     _book.dispose();
     super.dispose();
+  }
+
+  Future<void> _addStep() async {
+    final name = TextEditingController();
+    var mins = 10;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: const Text('خطوة جديدة'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: name,
+                autofocus: true,
+                decoration: const InputDecoration(hintText: 'مثل: تمدد'),
+              ),
+              const SizedBox(height: 12),
+              Segmented<int>(
+                values: const [5, 10, 15, 20, 30],
+                labels: const ['5 د', '10 د', '15 د', '20 د', '30 د'],
+                selected: mins,
+                small: true,
+                onChanged: (v) => set(() => mins = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('أضف'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final t = name.text.trim();
+    name.dispose();
+    if (ok == true && t.isNotEmpty) {
+      setState(() => _steps.add(FrameStep(t, mins)));
+    }
   }
 
   Window _w(int i) =>
@@ -595,6 +645,9 @@ class _FlexEditorState extends State<_FlexEditor> {
               : (_book.text.trim().isEmpty ? null : _book.text.trim()),
           startPage: _pages == null ? null : _startPage,
           khatmaBy: isQuran && _pages != null ? _khatmaBy : null,
+          asFrame: _asFrame && _duration >= 45,
+          quiet: _quiet,
+          steps: _asFrame ? _steps : const [],
         ),
       ),
       children: [
@@ -647,7 +700,7 @@ class _FlexEditorState extends State<_FlexEditor> {
         ],
         const FieldLabel('مدة الجلسة'),
         ChoiceChips<int>(
-          values: const [5, 10, 15, 20, 25, 30, 45, 60, 90],
+          values: const [5, 10, 15, 20, 25, 30, 45, 60, 90, 120],
           label: fmtDuration,
           selected: (v) => v == _duration,
           onSelected: (v) => setState(() => _duration = v),
@@ -708,6 +761,80 @@ class _FlexEditorState extends State<_FlexEditor> {
             selected: (t) => t == _track,
             onSelected: (t) => setState(() => _track = t),
           ),
+          if (!isQuran && _duration >= 45) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.crop_free),
+              title: const Text('اجعله إطار'),
+              subtitle: const Text('تشوف خطواته داخله في يومي'),
+              value: _asFrame,
+              onChanged: (v) => setState(() {
+                _asFrame = v;
+                if (v && _steps.isEmpty) {
+                  final (steps, quiet) = framePreset(_icon, _title.text);
+                  _steps.addAll(steps);
+                  if (quiet) _quiet = true;
+                }
+              }),
+            ),
+            if (_asFrame) ...[
+              for (var k = 0; k < _steps.length; k++)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 4, 2),
+                  decoration: BoxDecoration(
+                    color: c.card,
+                    borderRadius: BorderRadius.circular(R.md),
+                    border: Border.all(color: c.line),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(_steps[k].title)),
+                      Text(
+                        fmtDurShort(_steps[k].minutes),
+                        style: TextStyle(color: c.muted, fontSize: 12),
+                      ),
+                      if (k > 0)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'قبل',
+                          onPressed: () => setState(() {
+                            final s = _steps.removeAt(k);
+                            _steps.insert(k - 1, s);
+                          }),
+                          icon: const Icon(Icons.arrow_upward, size: 18),
+                        ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'احذف',
+                        onPressed: () => setState(() => _steps.removeAt(k)),
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: _addStep,
+                  icon: const Icon(Icons.add),
+                  label: const Text('أضف خطوة'),
+                ),
+              ),
+              Text(
+                'مجموع الخطوات ${fmtDurShort(_steps.fold(0, (a, s) => a + s.minutes))} من ${fmtDurShort(_duration)}. الباقي وقت حر داخل الإطار.',
+                style: TextStyle(color: c.muted, fontSize: 12),
+              ),
+            ],
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.notifications_paused_outlined),
+              title: const Text('وقت هادي'),
+              subtitle: const Text('بدون تواصل ولا تذكيرات خفيفة داخله'),
+              value: _quiet,
+              onChanged: (v) => setState(() => _quiet = v),
+            ),
+          ],
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('وقت اختياري'),
@@ -1540,4 +1667,40 @@ class _MotherEditorState extends State<_MotherEditor> {
       ],
     );
   }
+}
+
+/// خطوات جاهزة حسب نوع النشاط، و«هادي» لوقت الأهل.
+(List<FrameStep>, bool) framePreset(String icon, String title) {
+  bool has(List<String> w) => w.any(title.contains);
+  if ({'sport', 'walk', 'gym'}.contains(icon) ||
+      has(['نادي', 'رياض', 'تمرين', 'جيم'])) {
+    return (
+      const [
+        FrameStep('إحماء', 10),
+        FrameStep('تمرين', 30),
+        FrameStep('كارديو', 20),
+        FrameStep('تمدد', 10),
+      ],
+      false,
+    );
+  }
+  if ({'study', 'school', 'book'}.contains(icon) || has(['مذاكر', 'دراس'])) {
+    return (
+      const [
+        FrameStep('جلسة مذاكرة', 25),
+        FrameStep('استراحة', 5),
+        FrameStep('جلسة مذاكرة', 25),
+        FrameStep('مراجعة', 5),
+      ],
+      false,
+    );
+  }
+  if ({'family', 'friends', 'home', 'kids', 'visit'}.contains(icon) ||
+      has(['أهل', 'عائل', 'أطفال', 'عيال'])) {
+    return (
+      const [FrameStep('عشاء', 30), FrameStep('سوالف أو طلعة قصيرة', 30)],
+      true,
+    );
+  }
+  return (const [], false);
 }

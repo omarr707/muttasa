@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -346,13 +347,11 @@ class _JournalPageState extends ConsumerState<JournalPage> {
                     ),
                   ),
                 if (list.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'ما كتبت شي هنا بعد. التدوين يجيك قبل النوم بسؤال واحد.',
-                      textAlign: TextAlign.center,
-                      style: T.body.copyWith(color: c.muted),
-                    ),
+                  const EmptyArt(
+                    kind: EmptyArtKind.journal,
+                    title: 'دفترك فاضي',
+                    body:
+                        'سطر واحد الليلة يكفي. التدوين يجيك قبل النوم بسؤال واحد.',
                   ),
                 for (final e in list)
                   Container(

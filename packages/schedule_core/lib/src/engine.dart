@@ -971,6 +971,20 @@ class ScheduleEngine {
           oneOffId: f.oneOffId,
           window: f.window,
           personId: f.personId,
+          asFrame: f.asFrame,
+          // وقت الأهل والطلعات هادي تلقائيًا.
+          quiet:
+              f.quiet || f.category == 'outings' || f.key.startsWith('usTime:'),
+          subs: [
+            for (var k = 0; k < f.steps.length; k++)
+              SubItem(
+                key: '${f.key}#s$k',
+                title: f.steps[k].title,
+                detail: '${f.steps[k].minutes} د',
+                minutes: f.steps[k].minutes,
+                done: _log(d, '${f.key}#s$k')?.status == ItemStatus.done,
+              ),
+          ],
         ),
       );
     }
@@ -1038,6 +1052,35 @@ class ScheduleEngine {
           title: 'وقت النوم',
         ),
       );
+    }
+    // «وقت هادي»: الماء والحركة والتنفس تنتقل لبعده، أو تنشال لو ما بقى وقت.
+    final quiet = items.where((i) => i.quiet).toList();
+    if (quiet.isNotEmpty) {
+      const light = {LineKind.water, LineKind.stand, LineKind.breathe};
+      final moved = <ReminderLine>[];
+      for (final l in lines) {
+        final q = light.contains(l.kind)
+            ? quiet
+                  .where((i) => l.minute >= i.start && l.minute < i.end)
+                  .firstOrNull
+            : null;
+        if (q == null) {
+          moved.add(l);
+        } else if (q.end + 5 < bed - 20) {
+          moved.add(
+            ReminderLine(
+              key: l.key,
+              kind: l.kind,
+              minute: q.end + 5,
+              title: l.title,
+              done: l.done,
+            ),
+          );
+        }
+      }
+      lines
+        ..clear()
+        ..addAll(moved);
     }
     lines.sort((a, b) => a.minute.compareTo(b.minute));
 
@@ -1200,29 +1243,34 @@ class ScheduleEngine {
     return [
       for (var i = 0; i < perDay; i++)
         _Flex(
-          key: perDay == 1 ? r.key : '${r.key}#${i + 1}',
-          ruleKey: r.key,
-          kind: switch (c.kind) {
-            RuleKind.quran => ItemKind.quran,
-            RuleKind.meal => ItemKind.meal,
-            _ => ItemKind.habit,
-          },
-          title: c.title,
-          subtitle: subtitle,
-          icon: c.icon,
-          duration: duration,
-          window: c.windowFor(i),
-          preferred: i == 0 ? c.preferred : null,
-          track: c.track,
-          optional: c.optional,
-          counted: c.counted,
-          category: c.category,
-          pagesFrom: _pagesFrom(d, r, c, i, pagesPerSession),
-          pagesTo: pagesPerSession == null
-              ? null
-              : _pagesFrom(d, r, c, i, pagesPerSession)! + pagesPerSession - 1,
-          book: c.book,
-        ),
+            key: perDay == 1 ? r.key : '${r.key}#${i + 1}',
+            ruleKey: r.key,
+            kind: switch (c.kind) {
+              RuleKind.quran => ItemKind.quran,
+              RuleKind.meal => ItemKind.meal,
+              _ => ItemKind.habit,
+            },
+            title: c.title,
+            subtitle: subtitle,
+            icon: c.icon,
+            duration: duration,
+            window: c.windowFor(i),
+            preferred: i == 0 ? c.preferred : null,
+            track: c.track,
+            optional: c.optional,
+            counted: c.counted,
+            category: c.category,
+            pagesFrom: _pagesFrom(d, r, c, i, pagesPerSession),
+            pagesTo: pagesPerSession == null
+                ? null
+                : _pagesFrom(d, r, c, i, pagesPerSession)! +
+                      pagesPerSession -
+                      1,
+            book: c.book,
+          )
+          ..asFrame = c.asFrame && duration >= 45
+          ..quiet = c.quiet
+          ..steps = c.asFrame ? c.steps : const [],
     ];
   }
 
@@ -1326,6 +1374,8 @@ class ScheduleEngine {
       personId: i.personId,
       partner: i.partner,
       source: i.source,
+      asFrame: i.asFrame,
+      quiet: i.quiet,
     );
   }
 
@@ -2255,6 +2305,11 @@ class _Flex {
 
   /// يقدر ينحط فوق فترة الدوام (رسالة قصيرة).
   bool overWork = false;
+
+  /// إطار بخطوات، و«وقت هادي».
+  bool asFrame = false;
+  bool quiet = false;
+  List<FrameStep> steps = const [];
 
   /// المكان البديل لو ما لقى داخل الدوام.
   Span? fallback;

@@ -584,7 +584,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ],
         );
       }
-      if (e is PlanItem && framed.containsKey(e.key)) {
+      if (e is PlanItem &&
+          (framed.containsKey(e.key) ||
+              (e.asFrame && _filter == _Filter.all))) {
         final inside = isToday && now >= e.start && now < e.end;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -596,7 +598,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 child: ParentFrame(
                   item: e,
                   date: date,
-                  children: framed[e.key]!,
+                  children: framed[e.key] ?? const [],
                   open: _frameOpen[e.key] ?? inside,
                   onToggle: () => setState(
                     () => _frameOpen[e.key] = !(_frameOpen[e.key] ?? inside),
@@ -1044,7 +1046,14 @@ class _MiniRing extends StatelessWidget {
                 progress: progress.ratio,
                 size: 46,
                 stroke: 4,
-                color: full ? c.good : c.accent,
+                // تتلوّن من الأزرق للأخضر كل ما قربت من الكمال.
+                color: full
+                    ? c.good
+                    : Color.lerp(
+                        c.accent,
+                        c.good,
+                        (progress.ratio * progress.ratio * .7).clamp(0.0, 1.0),
+                      ),
                 // العدد بدل نسبة صفرية لا تقول شي: «3/8» من مهام اليوم.
                 child: progress.total == 0
                     ? Icon(Icons.check, size: 18, color: c.muted)

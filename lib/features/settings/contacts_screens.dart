@@ -4,6 +4,7 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -260,13 +261,10 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             ),
             const SizedBox(height: 12),
             if (data.people.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'أضف الناس اللي تبغى تتواصل معهم، ونقترح عليك وقتًا مناسبًا كل أسبوع.',
-                  textAlign: TextAlign.center,
-                  style: T.body.copyWith(color: c.muted),
-                ),
+              const EmptyArt(
+                kind: EmptyArtKind.people,
+                title: 'أضف شخص يهمك',
+                body: 'ونذكرك تتواصل معه على راحتك، في وقت يناسبك كل أسبوع.',
               )
             else
               SettingsGroup(

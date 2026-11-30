@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/line_art.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -54,11 +55,11 @@ class GoalsScreen extends ConsumerWidget {
             const QuitSection(),
             const SectionTitle('الأهداف'),
             if (targets.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(
-                  nums('ما عندك هدف بموعد. مثلًا: «أقرأ 12 كتاب هالسنة».'),
-                  style: TextStyle(color: c.muted),
+              EmptyArt(
+                kind: EmptyArtKind.goals,
+                title: 'ما عندك أهداف للحين',
+                body: nums(
+                  'هدف صغير يكفي تبدأ فيه. مثلًا: «أقرأ 12 كتاب هالسنة».',
                 ),
               ),
             for (final g in targets)
