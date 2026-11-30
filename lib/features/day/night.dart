@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../../state/providers.dart';
 import '../goals/quit_screens.dart' show unlockPrivate;
 import 'day_screen.dart' show showReviewSheet, endedFilter;
 import 'parent_frame.dart' show Pulse;
+import 'sleep_log.dart';
 
 // ---------------------------------------------------------------------------
 // التدوين
@@ -83,19 +85,16 @@ List<JournalEntry> allJournal(Map<String, String> meta) {
 /// «أبرز أسبوعك»: يوم يختاره المستخدم من الأسبوع.
 String bestOfWeekKey(Day weekStart) => 'journal.best.${weekStart.key}';
 
-Future<void> showJournalSheet(
-  BuildContext context,
-  WidgetRef ref,
-  Day date,
-) => showModalBottomSheet<void>(
-  useRootNavigator: true,
-  context: context,
-  isScrollControlled: true,
-  builder: (ctx) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-    child: _JournalSheet(date: date),
-  ),
-);
+Future<void> showJournalSheet(BuildContext context, WidgetRef ref, Day date) =>
+    showModalBottomSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: _JournalSheet(date: date),
+      ),
+    );
 
 class _JournalSheet extends ConsumerStatefulWidget {
   const _JournalSheet({required this.date});
@@ -160,10 +159,7 @@ class _JournalSheetState extends ConsumerState<_JournalSheet> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              _q,
-              style: T.screenTitle.copyWith(fontSize: 17, height: 1.6),
-            ),
+            Text(_q, style: T.screenTitle.copyWith(fontSize: 17, height: 1.6)),
             const SizedBox(height: 10),
             TextField(
               controller: _text,
@@ -467,13 +463,39 @@ class SleepFrame extends ConsumerWidget {
     }
     final nextWake = ref.watch(dayPlanProvider(date.next)).wake;
     final wakeAbs = minutesPerDay + nextWake;
-    final len = (wakeAbs - bed).clamp(1, 24 * 60);
+    final meta = ref.watch(appDataProvider.select((d) => d.meta));
+    final log = sleepLogOf(meta, date);
+    final base = DateTime(date.year, date.month, date.day);
+    int absOf(DateTime t) => t.difference(base).inMinutes;
+    // لو سجّل «نمت» نحسب من وقته الفعلي.
+    final startAbs = log?.start != null ? absOf(log!.start!) : bed;
+    final len = (wakeAbs - startAbs).clamp(1, 24 * 60);
     // الوقت الحالي نسبةً لليلة هذا اليوم.
     final nowAbs = date == today ? now : (date.next == today ? 1440 + now : -1);
-    final inSleep = nowAbs >= bed && nowAbs < wakeAbs;
-    final near = nowAbs >= 0 && nowAbs < bed && bed - nowAbs <= 10;
-    final after = nowAbs >= wakeAbs || date.isBefore(today.prev);
-    final p = inSleep ? (nowAbs - bed) / len : (after ? 1.0 : 0.0);
+    final sleeping = log?.sleeping ?? false;
+    final woke = log?.complete ?? false;
+    final inSleep = !woke && (sleeping || (nowAbs >= bed && nowAbs < wakeAbs));
+    final near = !sleeping && nowAbs >= 0 && nowAbs < bed && bed - nowAbs <= 10;
+    final after = woke || nowAbs >= wakeAbs || date.isBefore(today.prev);
+    final p = woke
+        ? 1.0
+        : inSleep
+        ? ((nowAbs - startAbs) / len).clamp(0.0, 1.0)
+        : (after ? 1.0 : 0.0);
+    // «نمت» يبان من 3 ساعات قبل وقت النوم لين الصحيان.
+    final canStart = log == null && nowAbs >= bed - 180 && nowAbs < wakeAbs;
+    // «صحيت» إذا هو نايم، أو الصباح وما سجّل شي.
+    final canEnd =
+        sleeping ||
+        (log == null && nowAbs >= wakeAbs - 60 && date.next == today);
+    final score = woke
+        ? sleepScore(meta, date, log!, plannedBed: bed).score
+        : null;
+    final mode = woke
+        ? _SleepMode.woke
+        : inSleep
+        ? _SleepMode.sleeping
+        : _SleepMode.awake;
     final ended = endedFilter(ref, date);
     final pending = plan.items
         .where((i) => i.counted && i.status == ItemStatus.pending && ended(i))
@@ -488,9 +510,7 @@ class SleepFrame extends ConsumerWidget {
         Expanded(
           child: Material(
             color: _Night.card,
-            shape: const StadiumBorder(
-              side: BorderSide(color: _Night.line),
-            ),
+            shape: const StadiumBorder(side: BorderSide(color: _Night.line)),
             child: InkWell(
               customBorder: const StadiumBorder(),
               onTap: onTap,
@@ -572,18 +592,57 @@ class SleepFrame extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      inSleep
+                      sleeping
+                          ? 'نايم · باقي ${fmtDurShort((wakeAbs - nowAbs).clamp(0, 24 * 60))}'
+                          : inSleep
                           ? 'الحين · باقي ${fmtDurShort(wakeAbs - nowAbs)}'
                           : 'بعد ${fmtDurShort(bed - nowAbs)}',
                       style: T.micro.copyWith(color: const Color(0xFF0E1A33)),
                     ),
                   ),
+                if (score != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scoreColor(score).withValues(alpha: .18),
+                      border: Border.all(color: scoreColor(score)),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'جودة ${nums(score)} · ${scoreLabel(score)}',
+                      style: T.micro.copyWith(color: _Night.ink),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 6),
-            AspectRatio(
-              aspectRatio: 260 / 104,
-              child: _Sleeper(animate: motion),
+            // الرسمة تتفاعل: تطفي لما تنام، والشمس تطلع لما تصحى، ولمسها
+            // يقول لك كم باقي.
+            GestureDetector(
+              onTap: () => toast(context, switch (mode) {
+                _SleepMode.sleeping =>
+                  'باقي على صحيانك ${fmtDurShort((wakeAbs - nowAbs).clamp(0, 24 * 60))}',
+                _SleepMode.woke => 'نمت ${fmtDurShort(log!.minutes)} فعليًا',
+                _SleepMode.awake =>
+                  nowAbs >= 0 && nowAbs < bed
+                      ? 'باقي على نومك ${fmtDurShort(bed - nowAbs)}'
+                      : 'تنام ${fmtTime(bed)}',
+              }),
+              child: AspectRatio(
+                aspectRatio: 260 / 104,
+                child: AnimatedSwitcher(
+                  duration: Duration(milliseconds: motion ? 700 : 0),
+                  child: _Sleeper(
+                    key: ValueKey(mode),
+                    animate: motion,
+                    mode: mode,
+                    progress: p,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 4),
             Row(
@@ -591,7 +650,7 @@ class SleepFrame extends ConsumerWidget {
               textBaseline: TextBaseline.alphabetic,
               children: [
                 Text(
-                  fmtDurShort(len),
+                  fmtDurShort(woke ? log!.minutes : len),
                   style: const TextStyle(
                     fontFamily: fontDisplay,
                     fontSize: 24,
@@ -601,7 +660,13 @@ class SleepFrame extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  inSleep ? 'نومك الليلة' : (after ? 'نمت' : 'نوم الليلة'),
+                  woke
+                      ? 'نمت فعليًا'
+                      : sleeping
+                      ? 'لو صحيت ${fmtTime(nextWake)}'
+                      : inSleep
+                      ? 'نومك الليلة'
+                      : (after ? 'نمت (مخطط)' : 'نوم الليلة'),
                   style: T.micro.copyWith(
                     color: _Night.muted,
                     fontWeight: FontWeight.w400,
@@ -646,39 +711,46 @@ class SleepFrame extends ConsumerWidget {
             Row(
               children: [
                 Text(
-                  'تنام ',
+                  log?.start != null ? 'نمت ' : 'تنام ',
                   style: T.micro.copyWith(
                     color: _Night.muted,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
                 Text(
-                  fmtTime(bed),
+                  fmtTime(startAbs % minutesPerDay),
                   style: T.micro.copyWith(color: _Night.ink),
                 ),
                 const Spacer(),
                 Text(
-                  'تصحى ',
+                  woke ? 'صحيت ' : 'تصحى ',
                   style: T.micro.copyWith(
                     color: _Night.muted,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
                 Text(
-                  fmtTime(nextWake),
+                  fmtTime(woke ? absOf(log!.end!) % minutesPerDay : nextWake),
                   style: T.micro.copyWith(color: _Night.ink),
                 ),
               ],
             ),
-            if (len < 7 * 60) ...[
+            if (woke) ...[
+              const SizedBox(height: 10),
+              FeelPicker(
+                night: date,
+                ink: _Night.ink,
+                muted: _Night.muted,
+                bg: _Night.card,
+                line: _Night.line,
+                accent: _Night.accent,
+              ),
+            ],
+            if (!woke && len < 7 * 60) ...[
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Icon(
-                    Icons.info_outline,
-                    size: 15,
-                    color: _Night.warn,
-                  ),
+                  const Icon(Icons.info_outline, size: 15, color: _Night.warn),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -690,6 +762,26 @@ class SleepFrame extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
+            ],
+            if (canStart || canEnd) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 38,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _Night.accent,
+                    foregroundColor: const Color(0xFF0E1A33),
+                  ),
+                  onPressed: canEnd
+                      ? () => endSleep(context, ref, date, plannedBed: bed)
+                      : () => startSleep(ref, date),
+                  icon: Icon(
+                    canEnd ? Icons.wb_sunny_outlined : Icons.bedtime,
+                    size: 18,
+                  ),
+                  label: Text(canEnd ? 'صحيت' : 'نمت'),
+                ),
               ),
             ],
             if (!inSleep && !after) ...[
@@ -724,9 +816,18 @@ class SleepFrame extends ConsumerWidget {
 }
 
 /// رسمة شخص نايم بخط واحد، والـ z تتنفس ببطء.
+enum _SleepMode { awake, sleeping, woke }
+
 class _Sleeper extends StatefulWidget {
-  const _Sleeper({required this.animate});
+  const _Sleeper({
+    super.key,
+    required this.animate,
+    required this.mode,
+    required this.progress,
+  });
   final bool animate;
+  final _SleepMode mode;
+  final double progress;
   @override
   State<_Sleeper> createState() => _SleeperState();
 }
@@ -761,14 +862,21 @@ class _SleeperState extends State<_Sleeper>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _a,
     builder: (_, _) => CustomPaint(
-      painter: _SleeperPainter(widget.animate ? _a.value : .5),
+      size: Size.infinite,
+      painter: _SleeperPainter(
+        widget.animate ? _a.value : .5,
+        widget.mode,
+        widget.progress,
+      ),
     ),
   );
 }
 
 class _SleeperPainter extends CustomPainter {
-  _SleeperPainter(this.t);
+  _SleeperPainter(this.t, this.mode, this.progress);
   final double t;
+  final _SleepMode mode;
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -791,17 +899,49 @@ class _SleeperPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6;
 
-    // هلال.
-    final moon = Path()
-      ..addOval(Rect.fromCircle(center: const Offset(56, 26), radius: 13));
-    final cut = Path()
-      ..addOval(Rect.fromCircle(center: const Offset(63, 20), radius: 11));
-    canvas.drawPath(Path.combine(PathOperation.difference, moon, cut), acc);
-    // نجوم.
-    final dots = Paint()..color = _Night.muted;
-    canvas.drawCircle(const Offset(98, 14), 1.2, dots);
-    canvas.drawCircle(const Offset(30, 40), 1, dots);
-    canvas.drawCircle(const Offset(122, 30), 1, dots);
+    final sleeping = mode == _SleepMode.sleeping;
+    final woke = mode == _SleepMode.woke;
+    if (woke) {
+      // شمس تطلع: دائرة وأشعة.
+      final sun = Paint()
+        ..color = _Night.warn
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round;
+      const c0 = Offset(56, 30);
+      canvas.drawCircle(c0, 10, sun);
+      for (var k = 0; k < 8; k++) {
+        final a = k * 3.14159 / 4;
+        final d = Offset(_cos(a), _sin(a));
+        canvas.drawLine(c0 + d * 14, c0 + d * (17 + 2 * _wave(t + k / 8)), sun);
+      }
+    } else {
+      // هلال يمشي في السما مع الليل.
+      final x = 30 + 100 * (sleeping ? progress : 0.2);
+      final y = 30 - 14 * (1 - (2 * (sleeping ? progress : 0.2) - 1).abs());
+      final moon = Path()
+        ..addOval(Rect.fromCircle(center: Offset(x, y), radius: 13));
+      final cut = Path()
+        ..addOval(Rect.fromCircle(center: Offset(x + 7, y - 6), radius: 11));
+      canvas.drawPath(Path.combine(PathOperation.difference, moon, cut), acc);
+      // نجوم تلمع وقت النوم.
+      void star(Offset o, double r, double ph) {
+        final a = sleeping ? (0.35 + 0.65 * (0.5 + 0.5 * _wave(t + ph))) : .7;
+        canvas.drawCircle(
+          o,
+          r,
+          Paint()..color = _Night.muted.withValues(alpha: a),
+        );
+      }
+
+      star(const Offset(98, 14), 1.2, 0);
+      star(const Offset(30, 46), 1, .3);
+      star(const Offset(122, 30), 1, .6);
+      if (sleeping) {
+        star(const Offset(140, 10), 1, .15);
+        star(const Offset(78, 40), .9, .45);
+      }
+    }
     // z z تتنفس.
     void z(double x, double y, double w, double phase) {
       final a = (0.25 + 0.75 * (0.5 + 0.5 * _wave(t + phase))).clamp(0.0, 1.0);
@@ -821,8 +961,10 @@ class _SleeperPainter extends CustomPainter {
       );
     }
 
-    z(150, 26, 7, 0);
-    z(164, 14, 5, .35);
+    if (sleeping) {
+      z(150, 26, 7, 0);
+      z(164, 14, 5, .35);
+    }
     // السرير: لوح الرأس، المرتبة، القاعدة، الأرجل.
     canvas.drawPath(
       Path()
@@ -848,13 +990,27 @@ class _SleeperPainter extends CustomPainter {
         ..quadraticBezierTo(174, 62, 174, 70),
       ink,
     );
-    canvas.drawCircle(const Offset(186, 54), 10, ink);
-    canvas.drawPath(
-      Path()
-        ..moveTo(180, 54)
-        ..quadraticBezierTo(183, 56.5, 186, 54),
-      ink,
-    );
+    // صاحي: الرأس مرفوع شوي والعين مفتوحة.
+    final hy = woke ? 48.0 : 54.0;
+    canvas.drawCircle(Offset(186, hy), 10, ink);
+    if (sleeping) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(180, hy)
+          ..quadraticBezierTo(183, hy + 2.5, 186, hy),
+        ink,
+      );
+    } else {
+      canvas.drawCircle(Offset(182, hy - 1), 1.3, Paint()..color = _Night.ink);
+      if (woke) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(179, hy + 4)
+            ..quadraticBezierTo(182, hy + 6.5, 185, hy + 4),
+          ink,
+        );
+      }
+    }
     // البطانية تغطي الجسم.
     canvas.drawPath(
       Path()
@@ -878,6 +1034,9 @@ class _SleeperPainter extends CustomPainter {
     );
   }
 
+  static double _sin(double a) => math.sin(a);
+  static double _cos(double a) => math.cos(a);
+
   static double _wave(double x) {
     // موجة ناعمة بدون dart:math لتبسيط الاختبار.
     final f = x - x.floorToDouble();
@@ -886,5 +1045,6 @@ class _SleeperPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SleeperPainter old) => old.t != t;
+  bool shouldRepaint(_SleeperPainter old) =>
+      old.t != t || old.mode != mode || old.progress != progress;
 }

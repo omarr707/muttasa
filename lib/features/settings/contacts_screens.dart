@@ -157,10 +157,12 @@ class _SchedulingGroup extends ConsumerWidget {
           },
         ),
         SettingsRow(
-          icon: Icons.work_off_outlined,
-          title: 'لا تقترح وقت الدوام',
-          toggle: cfg.avoidWork,
-          onToggle: (v) => ctrl.updateContacts(cfg.copyWith(avoidWork: v)),
+          icon: Icons.work_outline,
+          title: 'الرسائل وقت الدوام',
+          subtitle:
+              'رسالة قصيرة في الاستراحة أو بين المهام. المكالمات بعد الدوام.',
+          toggle: cfg.messagesAtWork,
+          onToggle: (v) => ctrl.updateContacts(cfg.copyWith(messagesAtWork: v)),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),

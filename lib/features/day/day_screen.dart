@@ -22,6 +22,7 @@ import 'missed_sheet.dart';
 import 'move_sheet.dart';
 import 'now_tag.dart';
 import 'outing_slot.dart';
+import 'sleep_log.dart' show WakeCard;
 import 'night.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
@@ -683,6 +684,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final upcoming = plan.items
         .where((i) => i.start > now && !i.isDoneLike)
         .firstOrNull;
+    // الصباح: «صحيت؟» جنب «الحين» لأن الشاشة تفتح عنده.
+    out.add(
+      const Padding(
+        padding: EdgeInsetsDirectional.only(start: 40),
+        child: WakeCard(),
+      ),
+    );
     out.add(
       _NowCard(
         now: now,

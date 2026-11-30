@@ -805,7 +805,7 @@ class ScheduleEngine {
     }
     // الطلعة قبل اقتراحات التواصل: أطول وأصعب في إيجاد مكان.
     if (withWeekly) queue.addAll(_outingFlex(d, dayWake, bed));
-    if (withWeekly) queue.addAll(_contactFlex(d, pr, dayWake, bed));
+    if (withWeekly) queue.addAll(_contactFlex(d, pr, dayWake, bed, busy));
     final savings = _ruleOfKind<SavingsConfig>(rules);
     if (savings != null && savings.isPayDay(d)) {
       queue.add(
@@ -891,7 +891,23 @@ class ScheduleEngine {
         continue;
       }
       final w = f.span ?? windowSpan(f.window, pr, dayWake, bed);
-      var t = _search(busy, f.duration, w, f.preferred);
+      // رسالة داخل الدوام: الدوام نفسه ما يمنع، بس الصلاة والمهام تمنع.
+      var t = _search(
+        f.overWork
+            ? [
+                for (final b in busy)
+                  if (b.kind != BusyKind.work) b,
+              ]
+            : busy,
+        f.duration,
+        w,
+        f.preferred,
+      );
+      if (t == null && f.overWork) {
+        // ما لقى مكان داخل الدوام: يرجع لوقته المعتاد.
+        final fb = f.fallback ?? windowSpan(f.window, pr, dayWake, bed);
+        t = _search(busy, f.duration, fb, fb.start);
+      }
       // الاقتراح يسكت إن ما لقى وقت، فالأقل أفضل من الحشو.
       if (t == null && f.key.startsWith('outing:')) {
         // الطلعة ما تختفي: تظهر تحت «تحتاج موعدًا» مع يوم بديل.
@@ -1781,10 +1797,41 @@ class ScheduleEngine {
     return out;
   }
 
-  List<_Flex> _contactFlex(Day d, DayPrayers pr, int wake, int bed) {
+  List<_Flex> _contactFlex(
+    Day d,
+    DayPrayers pr,
+    int wake,
+    int bed,
+    List<Busy> busy,
+  ) {
     final c = input.contacts;
     if (!c.enabled) return const [];
     final out = <_Flex>[];
+    // أطول فترة دوام اليوم: الرسائل تنحط داخلها لو المستخدم سمح.
+    Span? work;
+    if (c.messagesAtWork) {
+      // الفترات (والاستراحة بينها جزء من الدوام)، بدون ذيل وردية أمس.
+      final parts = [
+        for (final b in busy)
+          if (b.kind == BusyKind.work && b.key != 'work#tail') b.span,
+      ];
+      if (parts.isNotEmpty) {
+        work = Span(
+          parts.map((x) => x.start).reduce((a, b) => a < b ? a : b),
+          parts.map((x) => x.end).reduce((a, b) => a > b ? a : b),
+        );
+      }
+    }
+    // نص الدوام وبعده شوي: بعيد عن أوله (التركيز) وعن آخره (الزحمة).
+    _Flex atWork(_Flex f) {
+      if (work == null || work.length < 120) return f;
+      f.fallback = f.span;
+      f.span = Span(work.start + 60, work.end - 30);
+      f.preferred = work.start + (work.length * 0.55).round();
+      f.overWork = true;
+      return f;
+    }
+
     final win = Span(
       c.windowStart.clamp(wake, bed.clamp(0, minutesPerDay)),
       c.windowEnd.clamp(wake, bed.clamp(0, minutesPerDay)),
@@ -1822,23 +1869,22 @@ class ScheduleEngine {
         continue;
       }
       final call = way == ContactWay.call;
-      out.add(
-        _Flex(
-          key: p.itemKey,
-          kind: ItemKind.contact,
-          title: call ? 'اتصل ب${p.name}' : 'أرسل لـ${p.name}',
-          subtitle: call ? sub : contactDraft(p, c.windowStart),
-          icon: call ? 'call' : 'message',
-          duration: call ? 15 : 5,
-          window: Window.night,
-          span: win,
-          preferred: win.start,
-          track: TrackMode.confirm,
-          category: 'contacts',
-          isExtra: true,
-          personId: p.id,
-        ),
+      final flex = _Flex(
+        key: p.itemKey,
+        kind: ItemKind.contact,
+        title: call ? 'اتصل ب${p.name}' : 'أرسل لـ${p.name}',
+        subtitle: call ? sub : contactDraft(p, c.windowStart),
+        icon: call ? 'call' : 'message',
+        duration: call ? 15 : 5,
+        window: Window.night,
+        span: win,
+        preferred: win.start,
+        track: TrackMode.confirm,
+        category: 'contacts',
+        isExtra: true,
+        personId: p.id,
       );
+      out.add(call ? flex : atWork(flex));
     }
     // ميزات العائلة: «وقت لنا» مساء الخميس، و«رسالة لطيفة» مرة بالأسبوع.
     for (final p in input.people.where((p) => p.relation.spouse)) {
@@ -1864,20 +1910,22 @@ class ScheduleEngine {
       }
       if (p.features.contains('kindMsg') && d.weekday == DateTime.monday) {
         out.add(
-          _Flex(
-            key: 'kindMsg:${p.id}',
-            kind: ItemKind.contact,
-            title: 'رسالة لطيفة لـ${p.name}',
-            subtitle: kindMessages(p)[d.difference(p.addedAt).abs() ~/ 7 % 3],
-            icon: 'message',
-            duration: 5,
-            window: Window.any,
-            span: Span(wake, bed.clamp(0, minutesPerDay)),
-            preferred: (13 * 60).clamp(wake, bed.clamp(0, minutesPerDay)),
-            track: TrackMode.confirm,
-            category: 'contacts',
-            isExtra: true,
-            personId: p.id,
+          atWork(
+            _Flex(
+              key: 'kindMsg:${p.id}',
+              kind: ItemKind.contact,
+              title: 'رسالة لطيفة لـ${p.name}',
+              subtitle: kindMessages(p)[d.difference(p.addedAt).abs() ~/ 7 % 3],
+              icon: 'message',
+              duration: 5,
+              window: Window.any,
+              span: Span(wake, bed.clamp(0, minutesPerDay)),
+              preferred: (13 * 60).clamp(wake, bed.clamp(0, minutesPerDay)),
+              track: TrackMode.confirm,
+              category: 'contacts',
+              isExtra: true,
+              personId: p.id,
+            ),
           ),
         );
       }
@@ -2205,6 +2253,12 @@ class _Flex {
     this.personId,
   });
 
+  /// يقدر ينحط فوق فترة الدوام (رسالة قصيرة).
+  bool overWork = false;
+
+  /// المكان البديل لو ما لقى داخل الدوام.
+  Span? fallback;
+
   final String key;
   final String? ruleKey;
   final ItemKind kind;
@@ -2213,7 +2267,7 @@ class _Flex {
   final String icon;
   final int duration;
   Window window;
-  final int? preferred;
+  int? preferred;
   int? lockedStart;
   final TrackMode track;
   final bool optional;

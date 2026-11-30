@@ -248,9 +248,7 @@ class FunWeekCard extends ConsumerWidget {
             children: [
               Icon(Icons.sports_esports_outlined, size: 18, color: fun),
               const SizedBox(width: 8),
-              const Expanded(
-                child: Text('ترفيه هالأسبوع', style: T.cardTitle),
-              ),
+              const Expanded(child: Text('ترفيه هالأسبوع', style: T.cardTitle)),
               Text(
                 fmtDurShort(done),
                 style: T.cardTitle.copyWith(fontFamily: fontDisplay),
@@ -289,10 +287,7 @@ class FunWeekCard extends ConsumerWidget {
                         const SizedBox(height: 3),
                         Text(
                           letters[(start.add(k).weekday + 1) % 7],
-                          style: T.micro.copyWith(
-                            color: c.muted,
-                            fontSize: 10,
-                          ),
+                          style: T.micro.copyWith(color: c.muted, fontSize: 10),
                         ),
                       ],
                     ),

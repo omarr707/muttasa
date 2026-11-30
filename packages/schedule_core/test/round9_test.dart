@@ -51,10 +51,7 @@ void main() {
     final lines = e
         .day(tue)
         .lines
-        .where(
-          (l) =>
-              l.kind == LineKind.stand || l.kind == LineKind.breathe,
-        )
+        .where((l) => l.kind == LineKind.stand || l.kind == LineKind.breathe)
         .toList();
     for (var i = 1; i < lines.length; i++) {
       expect(lines[i].minute - lines[i - 1].minute, greaterThanOrEqualTo(20));
@@ -70,5 +67,51 @@ void main() {
       const RemindersConfig(breatheSlots: {BreatheSlot.night}).toJson(),
     );
     expect(saved.breatheSlots, {BreatheSlot.night});
+  });
+
+  test('الرسائل تنحط داخل الدوام، والمكالمات بعده', () {
+    final people = [
+      for (var i = 0; i < 6; i++)
+        Person(
+          id: 'p$i',
+          name: 'شخص $i',
+          addedAt: const Day(2026, 11, 1),
+          freq: const ContactEvery.daily(),
+          method: i.isEven ? ContactMethod.call : ContactMethod.whatsapp,
+        ),
+    ];
+    for (final atWork in [true, false]) {
+      final e = ScheduleEngine(
+        input(
+          rules: withWork,
+          today: tue,
+          people: people,
+          contacts: ContactsConfig(
+            enabled: true,
+            maxPerDay: 6,
+            messagesAtWork: atWork,
+          ),
+        ),
+      );
+      final p = e.day(tue);
+      final work = p.items.firstWhere((i) => i.kind == ItemKind.work);
+      final contacts = p.items.where((i) => i.kind == ItemKind.contact);
+      final msgs = contacts.where((i) => i.icon == 'message').toList();
+      final calls = contacts.where((i) => i.icon == 'call').toList();
+      expect(msgs, isNotEmpty);
+      for (final c in calls) {
+        expect(c.start >= work.end || c.end <= work.start, isTrue);
+      }
+      final inside = msgs.where(
+        (m) => m.start >= work.start && m.end <= work.end,
+      );
+      expect(inside.isNotEmpty, atWork, reason: 'atWork=$atWork');
+      // ما تتداخل مع صلاة.
+      for (final m in inside) {
+        for (final pr in p.items.where((i) => i.kind == ItemKind.prayer)) {
+          expect(m.start >= pr.end || m.end <= pr.start, isTrue);
+        }
+      }
+    }
   });
 }

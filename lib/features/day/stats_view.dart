@@ -7,6 +7,7 @@ import '../../core/widgets.dart';
 import '../../services/fx.dart' show FxSound;
 import '../../state/providers.dart';
 import 'fun.dart' show FunWeekCard;
+import 'sleep_log.dart' show SleepWeekCard;
 import 'night.dart' show JournalPage;
 import 'report_view.dart';
 
@@ -52,6 +53,10 @@ class _StatsViewState extends State<StatsView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _WeekStats(date: widget.date),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SleepWeekCard(date: widget.date),
+            ),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: FunWeekCard(),

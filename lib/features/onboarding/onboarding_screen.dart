@@ -1443,12 +1443,18 @@ class _FaithTile extends StatelessWidget {
             children: [
               Icon(icon, size: 22, color: on ? c.accent : c.muted),
               const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                style: T.label.copyWith(
-                  fontSize: 13.5,
-                  color: on ? c.ink : c.muted,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: T.label.copyWith(
+                      fontSize: 13.5,
+                      color: on ? c.ink : c.muted,
+                    ),
+                  ),
                 ),
               ),
             ],
