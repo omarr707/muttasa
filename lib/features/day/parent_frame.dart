@@ -13,6 +13,7 @@ import 'item_sheet.dart';
 /// هل العنصر «أب» يحتوي ما يقع داخل وقته؟ الدوام والتزاماتي (الجامعة والنادي)
 /// والفترات الطويلة والطلعات. العنصر القصير يبقى بطاقة عادية.
 bool isContainer(PlanItem i) {
+  if (isVirtualFrame(i)) return true;
   if (i.partner) return false;
   return switch (i.kind) {
     ItemKind.work || ItemKind.klass => i.duration >= 45,
@@ -22,7 +23,77 @@ bool isContainer(PlanItem i) {
   };
 }
 
+/// إطار يجمع عناصر قائمة بذاتها (الصباح، الجمعة): ما له ورقة تفاصيل.
+bool isVirtualFrame(PlanItem i) => i.key.startsWith('frame:');
+
+/// إطارات افتراضية بفكرة الدوام: الصباح يضم الفجر وما بعده (الأذكار، القرآن،
+/// الفطور)، والجمعة تضم الغسل والتبكير وصلاة الجمعة.
+List<PlanItem> virtualFrames(DayPlan plan) {
+  final out = <PlanItem>[];
+  final work = plan.items.where((i) => i.kind == ItemKind.work).firstOrNull;
+  PlanItem frame(String key, String title, String icon, int start, int end) =>
+      PlanItem(
+        key: key,
+        kind: ItemKind.period,
+        title: title,
+        icon: icon,
+        start: start,
+        end: end,
+        fixed: false,
+        counted: false,
+        track: TrackMode.auto,
+      );
+
+  final fajr = plan.byKey('prayer:fajr');
+  if (fajr != null) {
+    final limit = [
+      fajr.start + 240,
+      if (work != null && work.start > fajr.start) work.start,
+    ].reduce((a, b) => a < b ? a : b);
+    var end = fajr.end;
+    var members = 0;
+    final rest =
+        plan.items
+            .where(
+              (i) =>
+                  i.key != fajr.key &&
+                  !isContainer(i) &&
+                  !i.partner &&
+                  i.start >= fajr.start &&
+                  i.start < limit,
+            )
+            .toList()
+          ..sort((a, b) => a.start.compareTo(b.start));
+    for (final i in rest) {
+      if (i.start - end > 45) break;
+      members++;
+      if (i.end > end) end = i.end;
+    }
+    if (members >= 2 && end > fajr.start) {
+      out.add(frame('frame:morning', 'الصباح', 'sun', fajr.start, end));
+    }
+  }
+
+  if (plan.date.weekday == DateTime.friday) {
+    final j = plan.byKey('prayer:jumuah') ?? plan.byKey('prayer:dhuhr');
+    if (j != null) {
+      final deeds = plan.items.where(
+        (i) =>
+            (i.key.endsWith('ghusl') || i.key.endsWith('early')) &&
+            i.key.startsWith('once:friday-') &&
+            i.start < j.start,
+      );
+      final start = deeds.fold(j.start, (m, i) => i.start < m ? i.start : m);
+      if (start < j.start) {
+        out.add(frame('frame:friday', 'صلاة الجمعة', 'prayer', start, j.end));
+      }
+    }
+  }
+  return out;
+}
+
 bool _hasAction(PlanItem i) =>
+    i.subs.isNotEmpty ||
     !i.isDoneLike &&
     (i.kind == ItemKind.contact ||
         i.kind == ItemKind.savings ||
@@ -159,6 +230,11 @@ class ParentFrame extends ConsumerWidget {
       ));
     }
     rows.sort((a, b) => a.$1.compareTo(b.$1));
+    // «أنت هنا»: خط ينبض في مكان الوقت الحالي بين الأبناء.
+    if (inside) {
+      final at = rows.indexWhere((r) => r.$1 > now);
+      rows.insert(at < 0 ? rows.length : at, (now, _NowRow(minute: now)));
+    }
     rows.add((
       i.end,
       _Grid(
@@ -188,7 +264,9 @@ class ParentFrame extends ConsumerWidget {
           children: [
             InkWell(
               onTap: onToggle,
-              onLongPress: () => showItemSheet(context, ref, i, date),
+              onLongPress: isVirtualFrame(i)
+                  ? null
+                  : () => showItemSheet(context, ref, i, date),
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 4, 6),
                 child: Row(
@@ -256,6 +334,7 @@ class ParentFrame extends ConsumerWidget {
                           color: c.muted,
                         ),
                       ),
+                    if (!isVirtualFrame(i))
                     IconButton(
                       tooltip: 'تفاصيل ${i.title}',
                       visualDensity: VisualDensity.compact,
@@ -455,6 +534,9 @@ class _ChildRow extends ConsumerWidget {
     final pending = i.status == ItemStatus.pending;
     final isNow = isToday && i.start <= now && now < i.end && pending;
     final upcoming = isFuture || (isToday && i.start > now && pending);
+    // اللي مضى وقته وما سجلته: رمادي. واللي سويته: عليه خط.
+    final past =
+        !done && (date.isBefore(today) || (isToday && i.end <= now));
     final ctrl = ref.read(appDataProvider.notifier);
     final tag = nowTagFor(ref, date, i.key);
     final canCheck =
@@ -521,7 +603,7 @@ class _ChildRow extends ConsumerWidget {
           i.start - now <= 60)
         'بعد ${fmtDuration(i.start - now)}',
     ].join(' · ');
-    return InkWell(
+    final row = InkWell(
       borderRadius: BorderRadius.circular(R.sm),
       onTap: () => showItemSheet(context, ref, i, date),
       child: _Grid(
@@ -542,7 +624,9 @@ class _ChildRow extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: T.label.copyWith(
                       fontSize: 13.5,
-                      color: done ? c.muted : c.ink,
+                      color: done || past ? c.muted : c.ink,
+                      decoration: done ? TextDecoration.lineThrough : null,
+                      decorationColor: c.muted,
                     ),
                   ),
                   if (sub.isNotEmpty)
@@ -572,34 +656,166 @@ class _ChildRow extends ConsumerWidget {
         ),
       ),
     );
+    if (!isNow) return Opacity(opacity: past ? .6 : 1, child: row);
+    // العنصر اللي أنت فيه الحين: خلفية خفيفة.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.accentSoft,
+        borderRadius: BorderRadius.circular(R.sm),
+      ),
+      child: row,
+    );
   }
 }
 
-class _LineRow extends StatelessWidget {
+class _LineRow extends ConsumerWidget {
   const _LineRow({required this.line, required this.date});
   final ReminderLine line;
   final Day date;
   @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final today = ref.watch(todayProvider);
+    final now = ref.watch(nowMinuteProvider);
+    final isToday = date == today;
+    // وصل وقته (خلال 10 د): ينبض عشان تعرف إنك هنا.
+    final due =
+        isToday && !line.done && now >= line.minute && now < line.minute + 10;
+    final past =
+        !line.done &&
+        !due &&
+        (date.isBefore(today) || (isToday && line.minute < now));
+    final color = line.kind == LineKind.water ? c.water : c.lineStrong;
+    final dot = Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: line.done ? c.good : (due ? c.accent : null),
+        border: line.done || due
+            ? null
+            : Border.all(color: color, width: 1.5),
+      ),
+    );
+    final grid = _Grid(
+      time: line.minute,
+      minHeight: 30,
+      timeColor: due ? c.accent : null,
+      node: due ? Pulse(child: dot) : dot,
+      child: ReminderLineTile(line: line, date: date, showTime: false),
+    );
+    if (due) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.accentSoft,
+          borderRadius: BorderRadius.circular(R.sm),
+        ),
+        child: grid,
+      );
+    }
+    return Opacity(opacity: past ? .55 : 1, child: grid);
+  }
+}
+
+/// خط «الحين» داخل الإطار: نقطة تنبض وخط بلون التمييز.
+class _NowRow extends StatelessWidget {
+  const _NowRow({required this.minute});
+  final int minute;
+  @override
   Widget build(BuildContext context) {
     final c = context.c;
     return _Grid(
-      time: line.minute,
-      minHeight: 30,
-      node: Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: line.done ? c.good : null,
-          border: line.done
-              ? null
-              : Border.all(
-                  color: line.kind == LineKind.water ? c.water : c.lineStrong,
-                  width: 1.5,
-                ),
+      time: minute,
+      minHeight: 26,
+      timeColor: c.accent,
+      node: Pulse(
+        child: Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: c.accent),
         ),
       ),
-      child: ReminderLineTile(line: line, date: date, showTime: false),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            decoration: BoxDecoration(
+              color: c.accent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              'أنت هنا',
+              style: T.micro.copyWith(color: c.onAccent),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(child: Container(height: 1.5, color: c.accent)),
+        ],
+      ),
+    );
+  }
+}
+
+/// نبض هادي حول العنصر (يقف مع «تقليل الحركة»).
+class Pulse extends StatefulWidget {
+  const Pulse({super.key, required this.child});
+  final Widget child;
+  @override
+  State<Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) {
+      _a.stop();
+      _a.value = 0;
+    } else if (!_a.isAnimating) {
+      _a.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (context, child) {
+        final t = _a.value;
+        return Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            if (t > 0)
+              Container(
+                width: 12 + 14 * t,
+                height: 12 + 14 * t,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: c.accent.withValues(alpha: (1 - t) * .7),
+                    width: 2,
+                  ),
+                ),
+              ),
+            child!,
+          ],
+        );
+      },
+      child: widget.child,
     );
   }
 }

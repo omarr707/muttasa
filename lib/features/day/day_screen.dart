@@ -446,8 +446,15 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final items = plan.items
         .where((i) => _filter == _Filter.all || i.isDoneLike)
         .where((i) => !missedKeys.contains(i.key))
-        .where((i) => !nestedKeys.contains(i.key) && !isFridayChild(i.key))
+        .where((i) => !nestedKeys.contains(i.key))
         .toList();
+    // داخل الإطارات نعرض الفترة كاملة: حتى اللي فات (رمادي) وكل التذكيرات.
+    final frameItems = _filter == _Filter.all
+        ? plan.items.where((i) => !nestedKeys.contains(i.key)).toList()
+        : items;
+    final virtual = _filter == _Filter.all
+        ? virtualFrames(plan)
+        : const <PlanItem>[];
     // الماء يعيش في شريحته فوق، وفي الجدول نعرض تذكيره الجاي فقط.
     final nextWater = isToday
         ? plan.lines
@@ -472,14 +479,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               .where((l) => l.kind != LineKind.stand || l == nextStand)
               .toList()
         : <ReminderLine>[];
-    // أعمال الجمعة: بطاقة أب واحدة في مكانها من الجدول.
-    final fridayItems = plan.items.where((i) => isFridayChild(i.key)).toList();
-    final fridayGroup = _filter == _Filter.all && fridayItems.isNotEmpty
-        ? _FridayGroup(
-            fridayItems.map((i) => i.start).reduce((a, b) => a < b ? a : b),
-            fridayItems.map((i) => i.end).reduce((a, b) => a > b ? a : b),
-          )
-        : null;
+    final allLines = _filter == _Filter.all && settings.showLines
+        ? plan.lines.where((l) => l.kind != LineKind.sleep).toList()
+        : <ReminderLine>[];
+    // أعمال الجمعة صارت داخل إطار «صلاة الجمعة» (والكهف داخل الصباح).
+    const _FridayGroup? fridayGroup = null;
 
     // بدائل «ترك عادة»: أسطر اختيارية منقّطة، ما تدخل في الإنجاز.
     final alts = _filter == _Filter.all && settings.showLines
@@ -511,27 +515,34 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (fridayGroup != null) (fridayGroup.start, fridayGroup),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
-    // الإطار الأب: الدوام والتزاماتي والفترات الطويلة تضم ما يقع داخل وقتها.
+    // الإطار الأب: الدوام والتزاماتي والفترات الطويلة، والصباح والجمعة،
+    // تضم كل ما يقع داخل وقتها (حتى اللي فات، ويظهر رمادي).
     final framed = <String, List<Object>>{};
     if (_filter == _Filter.all) {
-      final frames = items.where(isContainer).toList();
+      final frames = [...items.where(isContainer), ...virtual];
       if (frames.isNotEmpty) {
-        final top = <(int, Object)>[];
-        for (final e in entries) {
+        PlanItem? frameAt(int m, Object o) =>
+            o is _FridayGroup || (o is PlanItem && isContainer(o))
+            ? null
+            : frames.where((f) => m >= f.start && m < f.end).firstOrNull;
+        final all = <(int, Object)>[
+          for (final i in frameItems) (i.start, i),
+          for (final l in allLines) (l.minute, l),
+          for (final a in alts) (a.line.minute, a),
+        ]..sort((a, b) => a.$1.compareTo(b.$1));
+        for (final e in all) {
+          final f = frameAt(e.$1, e.$2);
+          if (f == null) continue;
+          (framed[f.key] ??= []).add(e.$2);
           final o = e.$2;
-          final f = o is _FridayGroup || (o is PlanItem && isContainer(o))
-              ? null
-              : frames
-                    .where((f) => e.$1 >= f.start && e.$1 < f.end)
-                    .firstOrNull;
-          if (f == null) {
-            top.add(e);
-          } else {
-            (framed[f.key] ??= []).add(o);
-            if (o is PlanItem) _frameOf[o.key] = f.key;
-          }
+          if (o is PlanItem) _frameOf[o.key] = f.key;
         }
-        entries = top;
+        entries = [
+          for (final e in entries)
+            if (frameAt(e.$1, e.$2) == null) e,
+          for (final v in virtual)
+            if (framed.containsKey(v.key)) (v.start, v),
+        ]..sort((a, b) => a.$1.compareTo(b.$1));
       }
     }
 
