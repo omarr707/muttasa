@@ -604,7 +604,7 @@ class RemindersConfig extends RuleConfig {
     this.standEvery = 120,
     this.standDays = allWeekdays,
     this.breathe = true,
-    this.breatheSlots = const {BreatheSlot.afternoon},
+    this.breatheSlots = const {BreatheSlot.midday, BreatheSlot.afternoon},
     this.breatheMinutes = 1,
     this.breatheDays = allWeekdays,
   });
@@ -671,6 +671,7 @@ class RemindersConfig extends RuleConfig {
     'standDays': (standDays.toList()..sort()),
     'breathe': breathe,
     'breatheSlots': [for (final b in breatheSlots) b.name],
+    'breatheV': 9,
     'breatheMinutes': breatheMinutes,
     'breatheDays': (breatheDays.toList()..sort()),
   };
@@ -686,11 +687,13 @@ class RemindersConfig extends RuleConfig {
       standEvery: (j['standEvery'] as int?) ?? 120,
       standDays: days('standDays'),
       breathe: (j['breathe'] as bool?) ?? true,
+      // قبل الجولة 9 ما كان فيه «نص اليوم»: ينضاف مرة وحدة للمحفوظ القديم.
       breatheSlots: j['breatheSlots'] == null
-          ? const {BreatheSlot.afternoon}
+          ? const {BreatheSlot.midday, BreatheSlot.afternoon}
           : {
               for (final n in j['breatheSlots'] as List)
-                BreatheSlot.values.byName(n as String),
+                ?BreatheSlot.values.asNameMap()[n],
+              if (j['breatheV'] == null) BreatheSlot.midday,
             },
       breatheMinutes: (j['breatheMinutes'] as int?) ?? 1,
       breatheDays: days('breatheDays'),
@@ -704,6 +707,7 @@ const allWeekdays = {1, 2, 3, 4, 5, 6, 7};
 /// أوقات جلسات التنفّس.
 enum BreatheSlot {
   morning('الصباح', 'breathe#am'),
+  midday('نص اليوم', 'breathe#mid'),
   afternoon('العصر', 'breathe'),
   night('قبل النوم', 'breathe#pm');
 

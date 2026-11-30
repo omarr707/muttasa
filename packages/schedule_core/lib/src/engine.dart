@@ -1943,7 +1943,8 @@ class ScheduleEngine {
       // في الصيام: الماء بعد الإفطار فقط.
       final from = fasting ? pr.maghrib : wake;
       // مرتبطة بالوجبات والاستراحة، ثم توزيع على الفراغات الكبيرة. لا «كوب كل ساعة».
-      final anchors = <int>{fasting ? pr.maghrib + 20 : wake + 30};
+      // أول كوب على الريق مع الصحيان.
+      final anchors = <int>{fasting ? pr.maghrib + 20 : ((wake + 4) ~/ 5) * 5};
       for (final i in items) {
         if (i.kind == ItemKind.meal) anchors.add(i.end + 10);
         if (i.workBreak != null && !fasting) {
@@ -1996,7 +1997,9 @@ class ScheduleEngine {
             key: 'water#${i + 1}',
             kind: LineKind.water,
             minute: times[i],
-            title: 'اشرب ماء',
+            title: i == 0 && !fasting && times[i] <= wake + 10
+                ? 'كوب ماء على الريق'
+                : 'اشرب ماء',
             done: cupsDone >= need,
           ),
         );
@@ -2020,18 +2023,29 @@ class ScheduleEngine {
       return t;
     }
 
+    // نقطة فاضية بعد الاستراحة لو وقعت داخلها (تنتقل بدل ما تنشال).
+    int outOfBreak(int t) {
+      for (final i in items) {
+        final br = i.workBreak;
+        if (br != null && br.contains(t)) return br.end + 5;
+      }
+      return t;
+    }
+
+    int place(int t) => (freeNear(outOfBreak(freeNear(t))) ~/ 5) * 5;
+
+    // الدوام اليوم (إن وجد): لنص الدوام.
+    final work = items.where((i) => i.kind == ItemKind.work).firstOrNull;
+
     if (c.stand && c.standDays.contains(d.weekday) && !fasting) {
-      // الحركة على مدار اليقظة، في الدوام والإجازة، لا داخل الدوام فقط.
+      // الحركة على مدار اليقظة كل [standEvery] تقريبًا. لو جت في صلاة أو
+      // موعد أو استراحة تنتقل لبعدها، ما تنشال.
       final every = c.standEvery.clamp(45, 240);
       var n = 0;
       int? last;
       for (var t = wake + 90; t < end - 60 && n < 10; t += every) {
-        var m = freeNear(t);
-        final inBreak = items.any(
-          (i) => i.workBreak != null && i.workBreak!.contains(m),
-        );
-        if (inBreak || m >= end - 45) continue;
-        m = (m ~/ 5) * 5;
+        final m = place(t);
+        if (m >= end - 45) continue;
         if (last != null && m - last < 40) continue;
         last = m;
         n++;
@@ -2047,27 +2061,95 @@ class ScheduleEngine {
         );
       }
     }
+    final breatheTitle = c.breatheMinutes == 1
+        ? 'تنفّس بعمق دقيقة'
+        : 'تنفّس بعمق ${c.breatheMinutes} دقائق';
     if (c.breathe && c.breatheDays.contains(d.weekday)) {
       for (final slot in BreatheSlot.values) {
         if (!c.breatheSlots.contains(slot)) continue;
         final raw = switch (slot) {
           BreatheSlot.morning => wake + 45,
+          // نص الدوام، أو نص اليوم لو ما فيه دوام.
+          BreatheSlot.midday =>
+            work != null && work.end > work.start
+                ? (work.start + work.end) ~/ 2
+                : (wake + end) ~/ 2,
           BreatheSlot.afternoon => pr.asr + 45,
           BreatheSlot.night => end - 40,
         };
-        final at = (freeNear(raw) ~/ 5) * 5;
+        final at = place(raw);
         if (at <= wake || at >= end) continue;
         out.add(
           ReminderLine(
             key: slot.key,
             kind: LineKind.breathe,
             minute: at,
-            title: c.breatheMinutes == 1
-                ? 'تنفّس بعمق دقيقة'
-                : 'تنفّس بعمق ${c.breatheMinutes} دقائق',
+            title: breatheTitle,
             done: _log(d, slot.key)?.status == ItemStatus.done,
           ),
         );
+      }
+    }
+
+    // قاعدة التوزيع: ما تمر ساعتين من اليقظة بدون أي شي (عنصر أو تذكير).
+    // الفراغ يتعبّى بحركة أو تنفّس بالتناوب، حسب المفعّل.
+    final canStand = c.stand && c.standDays.contains(d.weekday) && !fasting;
+    final canBreathe = c.breathe && c.breatheDays.contains(d.weekday);
+    if ((canStand || canBreathe) && !fasting) {
+      var f = 0;
+      for (var guard = 0; guard < 8; guard++) {
+        final pts = <int>{
+          wake,
+          end - 30,
+          for (final l in out) l.minute,
+          for (final i in items)
+            if (i.kind != ItemKind.work && i.start >= wake && i.start < end)
+              i.start,
+          for (final i in items)
+            if (i.kind != ItemKind.work && i.end > wake && i.end < end) i.end,
+        }.toList()..sort();
+        var gap = 0, at = -1;
+        for (var i = 1; i < pts.length; i++) {
+          final g = pts[i] - pts[i - 1];
+          if (g > gap) {
+            gap = g;
+            at = pts[i - 1] + g ~/ 2;
+          }
+        }
+        if (gap <= 120 || at < 0) break;
+        final m = place(at);
+        if (m <= wake || m >= end - 30) break;
+        f++;
+        final useStand = canStand && (!canBreathe || f.isOdd);
+        final key = useStand ? 'stand#f$f' : 'breathe#f$f';
+        out.add(
+          ReminderLine(
+            key: key,
+            kind: useStand ? LineKind.stand : LineKind.breathe,
+            minute: m,
+            title: useStand ? 'تمرين حركة قصير' : breatheTitle,
+            done: _log(d, key)?.status == ItemStatus.done,
+          ),
+        );
+      }
+    }
+
+    // تذكيران خفيفان ما يجون ورا بعض بأقل من 20 د (الماء له الأولوية).
+    out.sort((a, b) => a.minute.compareTo(b.minute));
+    for (var i = 1; i < out.length; i++) {
+      final prev = out[i - 1].minute;
+      if (out[i].minute - prev < 20 && out[i].kind != LineKind.water) {
+        final m = prev + 20;
+        if (m < end) {
+          final l = out[i];
+          out[i] = ReminderLine(
+            key: l.key,
+            kind: l.kind,
+            minute: m,
+            title: l.title,
+            done: l.done,
+          );
+        }
       }
     }
     out.sort((a, b) => a.minute.compareTo(b.minute));
