@@ -10,6 +10,26 @@
 	<string>نقرأ مواعيد التقويمات التي تختارها ليرتّب جدولك حولها. لا نكتب في تقويمك أبدًا.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>تختار شخصًا واحدًا فننسخ اسمه ورقمه فقط.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>نستخدم موقعك مرة واحدة لاختيار مدينتك وحساب مواقيت الصلاة، ولا نتتبّعك.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>لا نقرأ تذكيراتك ولا نكتب فيها، نقرأ مواعيد التقويم فقط.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>لا نقرأ تذكيراتك ولا نكتب فيها، نقرأ مواعيد التقويم فقط.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>نستخدم بصمة الوجه لقفل صفحة «ترك عادة» إذا فعّلت القفل.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>نفتح الملفات فقط عندما تختار استرجاع نسخة احتياطية.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>لا نصل إلى مكتبة الموسيقى، نفتح الملفات فقط عند استرجاع نسخة احتياطية.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+		<string>sms</string>
+		<string>whatsapp</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -64,8 +84,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
