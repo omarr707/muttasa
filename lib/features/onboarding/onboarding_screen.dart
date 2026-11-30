@@ -57,12 +57,20 @@ const _roleOptions = <(String, String, IconData)>[
 
 const _ages = ['أقل من 18', '18–24', '25–34', '35–44', '45–59', '60+'];
 
+const _faithItems = [
+  ('prayer', 'الصلاة', Icons.mosque_outlined),
+  ('quran', 'القرآن', Icons.auto_stories_outlined),
+  ('adhkar', 'الأذكار', Icons.wb_twilight),
+  ('ramadan', 'رمضان', Icons.nightlight_outlined),
+  ('friday', 'الجمعة', Icons.event_available_outlined),
+];
+
 const _interests = [
   _Interest(
     'prayer',
     'الصلاة في وقتها',
     Icons.mosque_outlined,
-    ['prayers', 'adhkar'],
+    ['prayers'],
     'المواقيت والأذكار',
     islam: true,
   ),
@@ -192,10 +200,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   bool get _wantsPeople => _picked.contains('people');
 
-  bool get _islam {
-    // مفعّل افتراضيًا في الدول المضمّنة، ويُطفأ من الإعدادات ‹ الأقسام.
-    return true;
-  }
+  // «وش يظهر لك من المحتوى الديني؟»: إسلامي (والأقسام كلها مفعّلة) أو بدون.
+  bool _islamOn = true;
+  final Set<String> _faith = {..._faithItems.map((f) => f.$1)};
+
+  bool get _islam => _islamOn;
+
+  void _toggleFaith(String id) => setState(() {
+    final on = !_faith.contains(id);
+    on ? _faith.add(id) : _faith.remove(id);
+    // الصلاة والقرآن لهم بطاقة في «وش تبغى يكون في يومك؟» كمان.
+    if (id == 'prayer' || id == 'quran') {
+      on ? _picked.add(id) : _picked.remove(id);
+    }
+  });
 
   Set<int> get _weekend => _country?.weekend ?? const {5, 6};
   Set<int> get _days => _workDays ?? workdays(_weekend);
@@ -499,17 +517,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 20),
         Text('عمرك (اختياري)', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
-        // سطر واحد بدل صفّين من الرقائق. الأرقام بين علامتي اتجاه حتى
+        // صفّين من ثلاثة حتى ما تتزاحم. الأرقام بين علامتي اتجاه حتى
         // تنقرأ «18–24» لا «24–18».
-        Segmented<String>(
-          values: _ages,
-          labels: [
-            for (final a in _ages)
-              a == _ages.first ? 'تحت 18' : '\u2066${nums(a)}\u2069',
-          ],
-          selected: _age ?? '',
-          onChanged: (v) => setState(() => _age = _age == v ? null : v),
-        ),
+        for (final row in [_ages.sublist(0, 3), _ages.sublist(3)]) ...[
+          Segmented<String>(
+            values: row,
+            labels: [
+              for (final a in row)
+                a == _ages.first ? 'تحت 18' : '\u2066${nums(a)}\u2069',
+            ],
+            selected: _age ?? '',
+            onChanged: (v) => setState(() => _age = _age == v ? null : v),
+          ),
+          if (row.first == _ages.first) const SizedBox(height: 8),
+        ],
         const SizedBox(height: 16),
         Text('الجنس (اختياري)', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
@@ -522,6 +543,66 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             if (_gender == 'male') _roles.removeAll({'pregnant', 'infant'});
           }),
         ),
+        const SizedBox(height: 16),
+        Text(
+          'وش يظهر لك من المحتوى الديني؟',
+          style: T.label.copyWith(color: c.muted),
+        ),
+        const SizedBox(height: 8),
+        Segmented<bool>(
+          values: const [true, false],
+          labels: const ['إسلامي', 'بدون'],
+          selected: _islamOn,
+          onChanged: (v) => setState(() {
+            _islamOn = v;
+            if (!v) _picked.removeAll({'prayer', 'quran'});
+            if (v) {
+              for (final id in ['prayer', 'quran']) {
+                if (_faith.contains(id)) _picked.add(id);
+              }
+            }
+          }),
+        ),
+        if (_islamOn) ...[
+          const SizedBox(height: 10),
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 2.3,
+            children: [
+              for (final f in _faithItems)
+                _RoleTile(
+                  label: f.$2,
+                  icon: f.$3,
+                  on: _faith.contains(f.$1),
+                  onTap: () => _toggleFaith(f.$1),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'تقدر تغيّرها بعدين من الإعدادات.',
+              style: T.micro.copyWith(
+                color: c.muted,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'ما نعرض مواقيت الصلاة ولا المواسم الدينية.',
+              style: T.micro.copyWith(
+                color: c.muted,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
       ],
       next: 'التالي',
       onNext: () {
@@ -812,6 +893,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _toggleInterest(_Interest i) async {
+    if (i.islam) return _toggleFaith(i.id);
     if (_picked.contains(i.id)) {
       setState(() => _picked.remove(i.id));
       return;
@@ -967,6 +1049,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     'meal:dinner',
     for (final i in _interests)
       if (_picked.contains(i.id) && (!i.islam || _islam)) ...i.rules,
+    if (_islam && _faith.contains('adhkar')) 'adhkar',
   };
 
   Widget _summaryStep() {
@@ -1069,6 +1152,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
+  bool _faithOn(String id) => _islam && _faith.contains(id);
+
   Future<void> _finish() async {
     setState(() => _generating = true);
     final now = DateTime.now();
@@ -1137,8 +1222,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           settings: ref
               .read(appDataProvider)
               .settings
-              .copyWith(eveningReview: true),
+              .copyWith(eveningReview: true, fridaySheet: _faithOn('friday')),
         );
+    if (_islam && !_faith.contains('ramadan')) {
+      // «بدون رمضان»: جدولك يبقى كما هو في رمضان هالسنة واللي بعدها.
+      final y = HijriDay.of(today).year;
+      await ref.read(appDataProvider.notifier).answerRamadan(y, false);
+      await ref.read(appDataProvider.notifier).answerRamadan(y + 1, false);
+    }
     final ctrl = ref.read(appDataProvider.notifier);
     for (final p in _people) {
       await ctrl.savePerson(p);
