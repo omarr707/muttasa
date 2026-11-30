@@ -281,7 +281,12 @@ class FlexConfig extends RuleConfig {
     this.quiet = false,
     this.steps = const [],
     this.companion = false,
+    this.host,
   });
+
+  /// للمصاحب: النشاط اللي يمشي معه: work (الدوام)، commute (الطريق)،
+  /// walk (المشي)، أو null = أي وقت.
+  final String? host;
 
   /// «مصاحب»: يمشي مع نشاط ثاني (استماع أثناء الدوام أو المشي)، ما يحجز وقت
   /// ويظهر كشريط جانبي جنب الجدول.
@@ -354,6 +359,8 @@ class FlexConfig extends RuleConfig {
     bool? quiet,
     List<FrameStep>? steps,
     bool? companion,
+    String? host,
+    bool clearHost = false,
   }) => FlexConfig(
     kind: kind,
     title: title ?? this.title,
@@ -376,6 +383,7 @@ class FlexConfig extends RuleConfig {
     quiet: quiet ?? this.quiet,
     steps: steps ?? this.steps,
     companion: companion ?? this.companion,
+    host: clearHost ? null : (host ?? this.host),
   );
 
   @override
@@ -401,6 +409,7 @@ class FlexConfig extends RuleConfig {
     if (quiet) 'quiet': true,
     if (steps.isNotEmpty) 'steps': [for (final s in steps) s.toJson()],
     if (companion) 'companion': true,
+    if (host != null) 'host': host,
   };
 
   factory FlexConfig.fromJson(Map<String, Object?> j) => FlexConfig(
@@ -434,6 +443,7 @@ class FlexConfig extends RuleConfig {
         FrameStep.fromJson((x as Map).cast<String, Object?>()),
     ],
     companion: (j['companion'] as bool?) ?? false,
+    host: j['host'] as String?,
   );
 }
 
@@ -566,7 +576,8 @@ enum FastPattern {
   p14('14:10', 14),
   p16('16:8', 16),
   p18('18:6', 18),
-  p20('20:4', 20);
+  p20('20:4', 20),
+  custom('غير', 0);
 
   const FastPattern(this.label, this.fastHours);
   final String label;
@@ -583,8 +594,12 @@ class FastingConfig extends RuleConfig {
     this.weekdays = const {1, 2, 3, 4, 5, 6, 7},
     this.notify = true,
     this.waterInFast = true,
+    this.customLast,
   });
   final FastPattern pattern;
+
+  /// نظام «غير»: آخر وجبة تخلص متى.
+  final int? customLast;
 
   /// بداية نافذة الأكل (أول وجبة).
   final int firstMeal;
@@ -598,7 +613,17 @@ class FastingConfig extends RuleConfig {
   /// الماء مسموح وقت الصيام (التذكيرات تكمل عادي).
   final bool waterInFast;
 
-  int get lastMeal => firstMeal + pattern.eatMinutes;
+  int get lastMeal => pattern == FastPattern.custom
+      ? ((customLast ?? firstMeal + 8 * 60) <= firstMeal
+            ? firstMeal + 8 * 60
+            : customLast!)
+      : firstMeal + pattern.eatMinutes;
+  int get fastHours => pattern == FastPattern.custom
+      ? 24 - ((lastMeal - firstMeal) / 60).round()
+      : pattern.fastHours;
+  String get label => pattern == FastPattern.custom
+      ? '$fastHours:${24 - fastHours}'
+      : pattern.label;
   Span get eatWindow => Span(firstMeal, lastMeal);
 
   FastingConfig copyWith({
@@ -606,12 +631,14 @@ class FastingConfig extends RuleConfig {
     int? firstMeal,
     Set<int>? weekdays,
     bool? notify,
+    int? customLast,
   }) => FastingConfig(
     pattern: pattern ?? this.pattern,
     firstMeal: firstMeal ?? this.firstMeal,
     weekdays: weekdays ?? this.weekdays,
     notify: notify ?? this.notify,
     waterInFast: waterInFast,
+    customLast: customLast ?? this.customLast,
   );
 
   @override
@@ -625,6 +652,7 @@ class FastingConfig extends RuleConfig {
     'weekdays': (weekdays.toList()..sort()),
     'notify': notify,
     'waterInFast': waterInFast,
+    if (customLast != null) 'customLast': customLast,
   };
 
   factory FastingConfig.fromJson(Map<String, Object?> j) => FastingConfig(
@@ -636,6 +664,7 @@ class FastingConfig extends RuleConfig {
     },
     notify: (j['notify'] as bool?) ?? true,
     waterInFast: (j['waterInFast'] as bool?) ?? true,
+    customLast: j['customLast'] as int?,
   );
 }
 

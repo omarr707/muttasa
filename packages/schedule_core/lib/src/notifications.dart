@@ -195,7 +195,9 @@ NotificationPlan planNotifications(
           title: l.title,
           body: switch (l.kind) {
             _ when l.key == 'journal' => 'وش أبرز شي صار لك اليوم؟',
-            _ when l.key == 'fast:open' => 'تقدر تاكل الحين. بالعافية',
+            _ when l.key == 'fast:open' => 'نافذة الأكل بدأت. بالعافية',
+            _ when l.key == 'fast:start' =>
+              'من الحين لين أول وجبة بكرة. الماء عادي',
             _ when l.key == 'fast:close' => 'آخر وجبة قبل ما يبدأ الصيام',
             _ when l.key == 'work:leave' => 'باقي ربع ساعة على نهاية دوامك',
             LineKind.stand => 'دقيقتين حركة خفيفة؟ افتح التمرين',

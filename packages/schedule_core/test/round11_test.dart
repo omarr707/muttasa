@@ -61,39 +61,42 @@ void main() {
     expect(w.subtitle, contains('طلعت'));
   });
 
-  test('الصيام المتقطع: الوجبات داخل نافذة الأكل، وأشرطة وتنبيه قبل النهاية', () {
-    const fast = FastingConfig(firstMeal: 12 * 60);
-    expect(FastingConfig.fromJson(fast.toJson()).pattern, FastPattern.p16);
-    final e = ScheduleEngine(
-      input(
-        rules: [
-          ...basicRules,
-          rule(
-            'meal:dinner',
-            const FlexConfig(
-              kind: RuleKind.meal,
-              title: 'العشاء',
-              duration: 30,
-              windows: [Window.night],
-              preferred: 21 * 60,
-              category: 'meals',
+  test(
+    'الصيام المتقطع: الوجبات داخل نافذة الأكل، وأشرطة وتنبيه قبل النهاية',
+    () {
+      const fast = FastingConfig(firstMeal: 12 * 60);
+      expect(FastingConfig.fromJson(fast.toJson()).pattern, FastPattern.p16);
+      final e = ScheduleEngine(
+        input(
+          rules: [
+            ...basicRules,
+            rule(
+              'meal:dinner',
+              const FlexConfig(
+                kind: RuleKind.meal,
+                title: 'العشاء',
+                duration: 30,
+                windows: [Window.night],
+                preferred: 21 * 60,
+                category: 'meals',
+              ),
             ),
-          ),
-          rule('fasting', fast),
-        ],
-        today: tue,
-      ),
-    );
-    final p = e.day(tue);
-    for (final m in p.items.where((i) => i.kind == ItemKind.meal)) {
-      expect(m.start >= 12 * 60 && m.end <= 20 * 60, isTrue, reason: '$m');
-    }
-    expect(p.rails.where((r) => r.kind == RailKind.fast).length, 2);
-    expect(
-      p.lines.firstWhere((l) => l.key == 'fast:close').minute,
-      20 * 60 - 30,
-    );
-  });
+            rule('fasting', fast),
+          ],
+          today: tue,
+        ),
+      );
+      final p = e.day(tue);
+      for (final m in p.items.where((i) => i.kind == ItemKind.meal)) {
+        expect(m.start >= 12 * 60 && m.end <= 20 * 60, isTrue, reason: '$m');
+      }
+      expect(p.rails.where((r) => r.kind == RailKind.fast).length, 2);
+      expect(
+        p.lines.firstWhere((l) => l.key == 'fast:close').minute,
+        20 * 60 - 30,
+      );
+    },
+  );
 
   test('المصاحب ما يحجز وقت ويطلع شريط', () {
     const pod = FlexConfig(
@@ -141,5 +144,60 @@ void main() {
     );
     final l = e.day(tue).items.firstWhere((i) => i.key == 'meal:lunch');
     expect(l.start, 720);
+  });
+
+  test('الصيام يشيل الفطور، ونظام «غير»، والاستماع مع المشي', () {
+    const fast = FastingConfig(
+      pattern: FastPattern.custom,
+      firstMeal: 13 * 60,
+      customLast: 19 * 60,
+    );
+    expect(fast.fastHours, 18);
+    expect(FastingConfig.fromJson(fast.toJson()).lastMeal, 19 * 60);
+    final e = ScheduleEngine(
+      input(
+        rules: [
+          ...basicRules,
+          rule(
+            'meal:dinner',
+            const FlexConfig(
+              kind: RuleKind.meal,
+              title: 'العشاء',
+              duration: 30,
+              windows: [Window.night],
+              category: 'meals',
+            ),
+          ),
+          rule('fasting', fast),
+          rule(
+            'walk2',
+            const FlexConfig(
+              kind: RuleKind.habit,
+              title: 'مشي',
+              icon: 'walk',
+              duration: 30,
+              windows: [Window.afternoon],
+            ),
+          ),
+          rule(
+            'book',
+            const FlexConfig(
+              kind: RuleKind.habit,
+              title: 'كتاب صوتي',
+              duration: 20,
+              companion: true,
+              host: 'walk',
+            ),
+          ),
+        ],
+        today: tue,
+      ),
+    );
+    final p = e.day(tue);
+    expect(p.items.any((i) => i.key == 'meal:breakfast'), isFalse);
+    expect(p.lines.any((l) => l.key == 'fast:start'), isTrue);
+    final walks = p.items.where((i) => i.icon == 'walk' && !i.companion);
+    final book = p.items.firstWhere((i) => i.key == 'book');
+    expect(walks.map((w) => w.start), contains(book.start));
   });
 }

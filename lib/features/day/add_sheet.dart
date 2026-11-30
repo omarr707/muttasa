@@ -9,11 +9,11 @@ import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/outings_screen.dart' show OutingsPage;
 import '../lists/task_lists.dart' show createTaskList;
 import '../routine/preview.dart' show saveWithPreview;
-import '../routine/rule_editors.dart' show editRuleConfig;
+import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 
-enum _Extra { list, fun, outings, habit, fasting, listen }
+enum _Extra { list, fun, outings, habit, fasting }
 
 class _Tile {
   const _Tile(
@@ -45,15 +45,9 @@ const _repeat = [
   _Tile('ترفيه', Icons.sports_esports_outlined, extra: _Extra.fun),
   _Tile('طلعة أو نشاط', Icons.local_mall_outlined, extra: _Extra.outings),
   _Tile(
-    'صيام متقطع',
-    Icons.hourglass_bottom,
+    'صيام أو استماع',
+    Icons.view_column_outlined,
     extra: _Extra.fasting,
-    isNew: true,
-  ),
-  _Tile(
-    'استماع مصاحب',
-    Icons.headphones_outlined,
-    extra: _Extra.listen,
     isNew: true,
   ),
 ];
@@ -166,19 +160,23 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
         );
       }
       return;
-    case _Extra.listen:
-      final cfg = await editRuleConfig(
-        context,
-        const FlexConfig(
-          kind: RuleKind.habit,
-          title: 'بودكاست',
-          icon: 'headphones',
-          duration: 45,
-          companion: true,
-          optional: false,
+    case _Extra.fasting:
+      final existing = ref
+          .read(engineProvider)
+          .rulesOn(ref.read(todayProvider))
+          .where((r) => r.kind == RuleKind.fasting)
+          .firstOrNull;
+      final cfg = await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<RuleConfig>(
+          fullscreenDialog: true,
+          builder: (_) =>
+              FastListenPage(fasting: existing?.config as FastingConfig?),
         ),
       );
-      if (cfg != null && context.mounted) {
+      if (cfg == null || !context.mounted) return;
+      if (cfg is FastingConfig) {
+        await saveWithPreview(context, ref, existing, cfg, key: 'fasting');
+      } else {
         await saveWithPreview(
           context,
           ref,
@@ -186,20 +184,6 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
           cfg,
           key: 'habit:${newId().substring(0, 8)}',
         );
-      }
-      return;
-    case _Extra.fasting:
-      final existing = ref
-          .read(engineProvider)
-          .rulesOn(ref.read(todayProvider))
-          .where((r) => r.kind == RuleKind.fasting)
-          .firstOrNull;
-      final cfg = await editRuleConfig(
-        context,
-        existing?.config ?? const FastingConfig(),
-      );
-      if (cfg != null && context.mounted) {
-        await saveWithPreview(context, ref, existing, cfg, key: 'fasting');
       }
       return;
     default:

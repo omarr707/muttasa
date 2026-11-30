@@ -274,225 +274,241 @@ class ParentFrame extends ConsumerWidget {
       ),
     ));
 
+    // الدوام المرن قبل «وصلت»: الإطار بخط متقطع (وقت تقديري).
+    final dashed = i.estimated;
     return Semantics(
       label: '${i.title}، ${fmtRange(i.start, i.end % minutesPerDay)}',
-      child: Material(
-        color: c.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: inside ? c.accent : c.line,
-            width: inside ? 2 : 1,
+      child: CustomPaint(
+        foregroundPainter: dashed
+            ? _DashedBorder(color: inside ? c.accent : c.lineStrong)
+            : null,
+        child: Material(
+          color: c.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: dashed
+                ? BorderSide.none
+                : BorderSide(
+                    color: inside ? c.accent : c.line,
+                    width: inside ? 2 : 1,
+                  ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              onTap: onToggle,
-              onLongPress: isVirtualFrame(i)
-                  ? null
-                  : () => showItemSheet(context, ref, i, date),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 4, 6),
-                child: Row(
-                  children: [
-                    if (frameArtFor(i) case final art?)
-                      FrameArt(art, active: inside)
-                    else
-                      IconSquare(
-                        iconFor(i.kind == ItemKind.work ? 'work' : i.icon),
-                        bg: inside ? c.accentSoft : null,
-                        fg: inside ? c.accent : null,
-                      ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  i.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: T.cardTitle.copyWith(
-                                    color: ended ? c.muted : c.ink,
-                                  ),
-                                ),
-                              ),
-                              if (inside) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.accentSoft,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                onTap: onToggle,
+                onLongPress: isVirtualFrame(i)
+                    ? null
+                    : () => showItemSheet(context, ref, i, date),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 4, 6),
+                  child: Row(
+                    children: [
+                      if (frameArtFor(i) case final art?)
+                        FrameArt(art, active: inside)
+                      else
+                        IconSquare(
+                          iconFor(i.kind == ItemKind.work ? 'work' : i.icon),
+                          bg: inside ? c.accentSoft : null,
+                          fg: inside ? c.accent : null,
+                        ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
                                   child: Text(
-                                    'الحين',
-                                    style: T.micro.copyWith(color: c.accent),
+                                    i.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: T.cardTitle.copyWith(
+                                      color: ended ? c.muted : c.ink,
+                                    ),
                                   ),
                                 ),
+                                if (inside) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: c.accentSoft,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      'الحين',
+                                      style: T.micro.copyWith(color: c.accent),
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                          Text(
-                            [
-                              fmtRange(i.start, i.end % minutesPerDay),
-                              // المدة تبان في شريط «مضى/باقي» تحت.
-                              if (!inside) fmtDurShort(i.duration),
-                              if (i.subtitle == 'ذيل وردية أمس') i.subtitle!,
-                              if (i.estimated) 'تقديري',
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: T.meta.copyWith(color: c.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (i.fixed)
-                      Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.lock_outline,
-                          size: 16,
-                          color: c.muted,
+                            ),
+                            Text(
+                              [
+                                fmtRange(i.start, i.end % minutesPerDay),
+                                // المدة تبان في شريط «مضى/باقي» تحت.
+                                if (!inside) fmtDurShort(i.duration),
+                                if (i.subtitle == 'ذيل وردية أمس') i.subtitle!,
+                                if (i.estimated) 'تقديري',
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: T.meta.copyWith(color: c.muted),
+                            ),
+                          ],
                         ),
                       ),
-                    if (!isVirtualFrame(i))
-                      IconButton(
-                        tooltip: 'تفاصيل ${i.title}',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => showItemSheet(context, ref, i, date),
-                        icon: Icon(Icons.more_horiz, size: 18, color: c.muted),
+                      if (i.fixed)
+                        Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.lock_outline,
+                            size: 16,
+                            color: c.muted,
+                          ),
+                        ),
+                      if (!isVirtualFrame(i))
+                        IconButton(
+                          tooltip: 'تفاصيل ${i.title}',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => showItemSheet(context, ref, i, date),
+                          icon: Icon(
+                            Icons.more_horiz,
+                            size: 18,
+                            color: c.muted,
+                          ),
+                        ),
+                      AnimatedRotation(
+                        turns: open ? .5 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(Icons.expand_more, color: c.muted),
                       ),
-                    AnimatedRotation(
-                      turns: open ? .5 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(Icons.expand_more, color: c.muted),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                ),
-              ),
-            ),
-            if (inside) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: ((now - i.start) / total).clamp(0.0, 1.0),
-                    minHeight: 4,
-                    backgroundColor: c.sunk,
-                    color: c.accent,
+                      const SizedBox(width: 4),
+                    ],
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: Row(
-                  children: [
-                    Text(
-                      'مضى ${fmtDuration(now - i.start)}',
-                      style: T.micro.copyWith(
-                        color: c.muted,
-                        fontWeight: FontWeight.w400,
-                      ),
+              if (inside) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: ((now - i.start) / total).clamp(0.0, 1.0),
+                      minHeight: 4,
+                      backgroundColor: c.sunk,
+                      color: c.accent,
                     ),
-                    const Spacer(),
-                    Text(
-                      'باقي ${fmtDuration(i.end - now)}',
-                      style: T.micro.copyWith(color: c.ink2),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-            if (!open && summary.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                child: Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    for (final s in summary)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 1,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  child: Row(
+                    children: [
+                      Text(
+                        'مضى ${fmtDuration(now - i.start)}',
+                        style: T.micro.copyWith(
+                          color: c.muted,
+                          fontWeight: FontWeight.w400,
                         ),
-                        decoration: BoxDecoration(
-                          color: c.sunk,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(s, style: T.micro.copyWith(color: c.ink2)),
                       ),
-                  ],
+                      const Spacer(),
+                      Text(
+                        'باقي ${fmtDuration(i.end - now)}',
+                        style: T.micro.copyWith(color: c.ink2),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: !open
-                  ? const SizedBox(width: double.infinity)
-                  : Container(
-                      decoration: BoxDecoration(
-                        color: c.page,
-                        border: Border(top: BorderSide(color: c.line)),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-                      child: Stack(
-                        children: [
-                          // الخط العمودي اللي يربط الأبناء.
-                          PositionedDirectional(
-                            start: 40 + 8 + 10,
-                            top: 14,
-                            bottom: 14,
-                            child: Container(width: 2, color: c.line),
+              ],
+              if (!open && summary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  child: Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final s in summary)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 1,
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (doneCount > 0)
-                                Align(
-                                  alignment: AlignmentDirectional.centerEnd,
-                                  child: TextButton.icon(
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      foregroundColor: c.accent,
-                                      textStyle: T.micro,
-                                    ),
-                                    onPressed: onToggleDone,
-                                    icon: Icon(
-                                      hideDone
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined,
-                                      size: 14,
-                                    ),
-                                    label: Text(
-                                      hideDone
-                                          ? 'عرض المنتهي (${nums(doneCount)})'
-                                          : 'إخفاء المنتهي',
+                          decoration: BoxDecoration(
+                            color: c.sunk,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            s,
+                            style: T.micro.copyWith(color: c.ink2),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: !open
+                    ? const SizedBox(width: double.infinity)
+                    : Container(
+                        decoration: BoxDecoration(
+                          color: c.page,
+                          border: Border(top: BorderSide(color: c.line)),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                        child: Stack(
+                          children: [
+                            // الخط العمودي اللي يربط الأبناء.
+                            PositionedDirectional(
+                              start: 40 + 8 + 10,
+                              top: 14,
+                              bottom: 14,
+                              child: Container(width: 2, color: c.line),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (doneCount > 0)
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        foregroundColor: c.accent,
+                                        textStyle: T.micro,
+                                      ),
+                                      onPressed: onToggleDone,
+                                      icon: Icon(
+                                        hideDone
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                        size: 14,
+                                      ),
+                                      label: Text(
+                                        hideDone
+                                            ? 'عرض المنتهي (${nums(doneCount)})'
+                                            : 'إخفاء المنتهي',
+                                      ),
                                     ),
                                   ),
-                                ),
-                              for (final r in rows) r.$2,
-                            ],
-                          ),
-                        ],
+                                for (final r in rows) r.$2,
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -950,4 +966,34 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
       child: widget.child,
     );
   }
+}
+
+class _DashedBorder extends CustomPainter {
+  _DashedBorder({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(.7),
+          const Radius.circular(16),
+        ),
+      );
+    for (final m in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, d + 6), paint);
+        d += 11;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) => old.color != color;
 }

@@ -757,7 +757,10 @@ class ScheduleEngine {
           ..._flexFromRule(d, r, r.config as FlexConfig, withWeekly),
       ];
       if (fast != null) {
-        // الوجبات داخل نافذة الأكل: الأولى على بدايتها، والأخيرة قبل نهايتها.
+        // الفطور يتشال في أيام الصيام، والباقي داخل نافذة الأكل.
+        if (mealFlex.length > 1) {
+          mealFlex.removeWhere((f) => f.key == 'meal:breakfast');
+        }
         final ew = fast.eatWindow;
         mealFlex.sort(
           (a, b) => (a.preferred ?? a.window.index * 300).compareTo(
@@ -972,7 +975,12 @@ class ScheduleEngine {
       );
       if (f.optional) optionalUsed += f.duration;
     }
-    for (final f in queue.where((f) => !f.dropped && f.lockedStart == null)) {
+    // المصاحب آخر شي، عشان يلقى النشاط اللي يمشي معه (المشي مثلًا).
+    final open = queue.where((f) => !f.dropped && f.lockedStart == null);
+    for (final f in [
+      ...open.where((f) => !f.companion),
+      ...open.where((f) => f.companion),
+    ]) {
       if (f.optional &&
           optionalUsed + f.duration > input.settings.optionalCapMinutes) {
         unplaced.add(
@@ -993,18 +1001,40 @@ class ScheduleEngine {
           for (final b in busy)
             if (b.kind == BusyKind.sleep) b,
         ];
-        final host = busy
-            .where((b) => b.kind == BusyKind.work)
-            .map((b) => b.span)
-            .where((sp) => sp.end - sp.start >= f.duration)
+        final workSpans =
+            busy
+                .where((b) => b.kind == BusyKind.work)
+                .map((b) => b.span)
+                .toList()
+              ..sort((a, b) => a.start.compareTo(b.start));
+        final walk = placed.entries
+            .where((e) => e.key.icon == 'walk' && !e.key.companion)
+            .map((e) => Span(e.value, e.value + e.key.duration))
             .firstOrNull;
+        final firstWork = workSpans.firstOrNull;
+        final hostStart = switch (f.host) {
+          'work' => firstWork?.start,
+          // الطريق: قبل الدوام مباشرة (أو بعده لو ما فيه وقت قبل).
+          'commute' =>
+            firstWork == null
+                ? null
+                : (firstWork.start - f.duration >= dayWake
+                      ? firstWork.start - f.duration
+                      : workSpans.last.end),
+          'walk' => walk?.start,
+          _ => firstWork?.start,
+        };
+        if (f.host != null && hostStart != null) {
+          placed[f] = hostStart;
+          continue;
+        }
         final t0 =
-            _search(awake, f.duration, w, f.preferred ?? host?.start) ??
+            _search(awake, f.duration, w, f.preferred ?? hostStart) ??
             _search(
               awake,
               f.duration,
               windowSpan(Window.any, pr, dayWake, bed),
-              host?.start,
+              hostStart,
             );
         if (t0 != null) placed[f] = t0;
         continue;
@@ -1214,7 +1244,7 @@ class ScheduleEngine {
             end: ew.start,
             title: 'صيام',
             detail:
-                'صيام ${fast.pattern.label} · تقدر تاكل من ${fmtTime(ew.start)}. الماء عادي.',
+                'صيام ${fast.label} · تقدر تاكل من ${fmtTime(ew.start)}. الماء عادي.',
           ),
         );
       }
@@ -1244,8 +1274,9 @@ class ScheduleEngine {
           );
         }
 
-        add('fast:open', ew.start, 'بدأت نافذة الأكل');
+        add('fast:open', ew.start, 'تقدر تفطر');
         add('fast:close', ew.end - 30, 'باقي نص ساعة على نافذة الأكل');
+        add('fast:start', ew.end, 'بدأ صيامك');
       }
     }
     for (final i in withStatus.where((i) => i.companion)) {
@@ -1465,7 +1496,8 @@ class ScheduleEngine {
           ..asFrame = c.asFrame && duration >= 45
           ..quiet = c.quiet
           ..steps = c.asFrame ? c.steps : const []
-          ..companion = c.companion,
+          ..companion = c.companion
+          ..host = c.host,
     ];
   }
 
@@ -2505,6 +2537,7 @@ class _Flex {
 
   /// مصاحب: ما يحجز وقت، وينحط فوق الدوام أو غيره.
   bool companion = false;
+  String? host;
 
   /// إطار بخطوات، و«وقت هادي».
   bool asFrame = false;

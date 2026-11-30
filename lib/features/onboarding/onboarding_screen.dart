@@ -852,6 +852,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ('meal:breakfast', 'الفطور'),
               ('meal:lunch', 'الغداء'),
               ('meal:dinner', 'العشاء'),
+              ('snack', 'سناك'),
             ])
               FilterChip(
                 label: Text(t),
@@ -870,7 +871,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
-            'الغداء ينحط بعد الدوام أو في الاستراحة. والصيام المتقطع تضيفه من «+».',
+            'أي وجبات تاكل؟ الغداء في الاستراحة أو بعد الدوام، والسناك زر سريع مثل الماء. والصيام المتقطع تضيفه من «+».',
             style: T.meta.copyWith(color: c.muted),
           ),
         ),
@@ -1106,7 +1107,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Set<String> get _ruleKeys => {
-    ..._meals,
+    ..._meals.where((k) => k.startsWith('meal:')),
     for (final i in _interests)
       if (_picked.contains(i.id) && (!i.islam || _islam)) ...i.rules,
     if (_islam && _faith.contains('adhkar')) 'adhkar',
@@ -1304,6 +1305,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       await ctrl.savePerson(p);
     }
     if (_quitAsk) await ctrl.setMeta('quit.invite', 'show');
+    await ctrl.setMeta('snack.enabled', _meals.contains('snack') ? '1' : '0');
     if (mounted) context.go('/day');
   }
 }

@@ -17,6 +17,11 @@ Future<RuleConfig?> editRuleConfig(
     WorkConfig() => _WorkEditor(initial: initial, weekend: weekend),
     KidConfig() => _KidEditor(initial: initial, weekend: weekend),
     ClassConfig() => _ClassEditor(initial: initial),
+    FlexConfig(:final companion) when companion => FastListenPage(
+      listen: initial,
+      listenFirst: true,
+      lockMode: true,
+    ),
     FlexConfig() => _FlexEditor(initial: initial),
     PrayersConfig() => _PrayersEditor(initial: initial),
     AdhkarConfig() => _AdhkarEditor(initial: initial),
@@ -1791,77 +1796,194 @@ class _MotherEditorState extends State<_MotherEditor> {
 // الصيام المتقطع
 // ---------------------------------------------------------------------------
 
-class FastingEditor extends StatefulWidget {
+class FastingEditor extends StatelessWidget {
   const FastingEditor({super.key, required this.initial});
   final FastingConfig initial;
   @override
-  State<FastingEditor> createState() => _FastingEditorState();
+  Widget build(BuildContext context) =>
+      FastListenPage(fasting: initial, lockMode: true);
 }
 
-class _FastingEditorState extends State<FastingEditor> {
-  late FastingConfig _f = widget.initial;
+/// «صيام أو استماع»: ورقة وحدة بتبويبين. ترجع FastingConfig أو FlexConfig.
+class FastListenPage extends StatefulWidget {
+  const FastListenPage({
+    super.key,
+    this.fasting,
+    this.listen,
+    this.listenFirst = false,
+    this.lockMode = false,
+  });
+  final FastingConfig? fasting;
+  final FlexConfig? listen;
+  final bool listenFirst;
+
+  /// تعديل واحد منهم فقط (من «روتيني»).
+  final bool lockMode;
+  @override
+  State<FastListenPage> createState() => _FastListenPageState();
+}
+
+class _FastListenPageState extends State<FastListenPage> {
+  late bool _listen = widget.listenFirst;
+  late FastingConfig _f = widget.fasting ?? const FastingConfig();
   late bool _everyDay = _f.weekdays.length == 7;
+  late final _name = TextEditingController(text: widget.listen?.title ?? '');
+  late String? _host = widget.listen?.host ?? 'work';
+  late int _minutes = widget.listen?.duration ?? 45;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_listen) {
+      Navigator.pop(context, _f);
+      return;
+    }
+    final base =
+        widget.listen ??
+        const FlexConfig(
+          kind: RuleKind.habit,
+          title: '',
+          icon: 'headphones',
+          duration: 45,
+          companion: true,
+        );
+    Navigator.pop(
+      context,
+      base.copyWith(
+        title: _name.text.trim(),
+        duration: _minutes,
+        companion: true,
+        host: _host,
+        clearHost: _host == null,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     return _EditorScaffold(
-      title: 'الصيام المتقطع',
-      canSave: _f.weekdays.isNotEmpty,
-      onSave: () => Navigator.pop(context, _f),
+      title: widget.lockMode
+          ? (_listen ? 'الاستماع' : 'الصيام المتقطع')
+          : 'صيام أو استماع',
+      canSave: _listen ? _name.text.trim().isNotEmpty : _f.weekdays.isNotEmpty,
+      onSave: _save,
       children: [
-        const _Disclaimer(
-          'تنظيم أوقات فقط، بدون نصائح طبية. لو عندك حالة صحية استشر طبيبك.',
-        ),
-        const FieldLabel('النظام'),
-        Segmented<FastPattern>(
-          values: FastPattern.values,
-          labels: [for (final p in FastPattern.values) nums(p.label)],
-          selected: _f.pattern,
-          onChanged: (p) => setState(() => _f = _f.copyWith(pattern: p)),
-        ),
-        const FieldLabel('نافذة الأكل'),
-        TimeField(
-          label: 'أول وجبة',
-          value: _f.firstMeal,
-          onChanged: (m) => setState(() => _f = _f.copyWith(firstMeal: m)),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'آخر وجبة تخلص ${fmtTime(_f.lastMeal % minutesPerDay)}، والوجبات تنحط داخل النافذة تلقائيًا.',
-            style: TextStyle(color: c.ink2, fontSize: 12.5),
-          ),
-        ),
-        const FieldLabel('الأيام'),
-        Segmented<bool>(
-          values: const [true, false],
-          labels: const ['كل يوم', 'أيام محددة'],
-          selected: _everyDay,
-          onChanged: (v) => setState(() {
-            _everyDay = v;
-            if (v) _f = _f.copyWith(weekdays: {1, 2, 3, 4, 5, 6, 7});
-          }),
-        ),
-        if (!_everyDay) ...[
+        if (!widget.lockMode) ...[
           const SizedBox(height: 8),
-          WeekdayPicker(
-            selected: _f.weekdays,
-            onChanged: (s) => setState(() => _f = _f.copyWith(weekdays: s)),
+          Segmented<bool>(
+            values: const [false, true],
+            labels: const ['صيام متقطع', 'استماع'],
+            selected: _listen,
+            onChanged: (v) => setState(() => _listen = v),
           ),
         ],
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('تنبيه «بدأت نافذة الأكل»'),
-          subtitle: const Text('وتنبيه قبل نهايتها بنص ساعة'),
-          value: _f.notify,
-          onChanged: (v) => setState(() => _f = _f.copyWith(notify: v)),
-        ),
-        Text(
-          'الماء مسموح وقت الصيام، وتذكيراته تكمل عادي.',
-          style: TextStyle(color: c.muted, fontSize: 12),
-        ),
+        if (_listen) ..._listenFields(c) else ..._fastFields(c),
       ],
     );
   }
+
+  List<Widget> _fastFields(MColors c) => [
+    const _Disclaimer(
+      'تنظيم أوقات فقط، بدون نصائح طبية. لو عندك حالة صحية استشر طبيبك.',
+    ),
+    const FieldLabel('النظام'),
+    Segmented<FastPattern>(
+      values: FastPattern.values,
+      labels: [for (final p in FastPattern.values) nums(p.label)],
+      selected: _f.pattern,
+      onChanged: (p) => setState(() => _f = _f.copyWith(pattern: p)),
+    ),
+    const FieldLabel('نافذة الأكل'),
+    TimeField(
+      label: 'أول وجبة',
+      value: _f.firstMeal,
+      onChanged: (m) => setState(() => _f = _f.copyWith(firstMeal: m)),
+    ),
+    if (_f.pattern == FastPattern.custom)
+      TimeField(
+        label: 'آخر وجبة تخلص',
+        value: _f.lastMeal % minutesPerDay,
+        onChanged: (m) => setState(() => _f = _f.copyWith(customLast: m)),
+      ),
+    Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        nums(
+          'آخر وجبة تخلص ${fmtTime(_f.lastMeal % minutesPerDay)} (صيام ${_f.label}). '
+          'الوجبات تنحط داخل النافذة، والفطور يتشال في أيام الصيام.',
+        ),
+        style: TextStyle(color: c.ink2, fontSize: 12.5),
+      ),
+    ),
+    const FieldLabel('الأيام'),
+    Segmented<bool>(
+      values: const [true, false],
+      labels: const ['كل يوم', 'أيام محددة'],
+      selected: _everyDay,
+      onChanged: (v) => setState(() {
+        _everyDay = v;
+        if (v) _f = _f.copyWith(weekdays: {1, 2, 3, 4, 5, 6, 7});
+      }),
+    ),
+    if (!_everyDay) ...[
+      const SizedBox(height: 8),
+      WeekdayPicker(
+        selected: _f.weekdays,
+        onChanged: (s) => setState(() => _f = _f.copyWith(weekdays: s)),
+      ),
+    ],
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('تنبيه «بدأ صيامك» و«تقدر تفطر»'),
+      subtitle: const Text('وتنبيه قبل نهاية نافذة الأكل بنص ساعة'),
+      value: _f.notify,
+      onChanged: (v) => setState(() => _f = _f.copyWith(notify: v)),
+    ),
+    Text(
+      'الماء مسموح وقت الصيام، وتذكيراته تكمل عادي. ما يشتغل في رمضان (له جدوله).',
+      style: TextStyle(color: c.muted, fontSize: 12),
+    ),
+  ];
+
+  List<Widget> _listenFields(MColors c) => [
+    const FieldLabel('وش تسمع؟'),
+    TextField(
+      controller: _name,
+      onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(
+        hintText: 'بودكاست، كتاب صوتي، أو اسمه',
+      ),
+    ),
+    const FieldLabel('مع أي نشاط؟'),
+    ChoiceChips<String?>(
+      values: const ['work', 'commute', 'walk', null],
+      label: (h) => switch (h) {
+        'work' => 'الدوام',
+        'commute' => 'الطريق',
+        'walk' => 'المشي',
+        _ => 'أي وقت',
+      },
+      selected: (h) => h == _host,
+      onSelected: (h) => setState(() => _host = h),
+    ),
+    const FieldLabel('المدة'),
+    ChoiceChips<int>(
+      values: const [20, 45, 60],
+      label: fmtDuration,
+      selected: (m) => m == _minutes,
+      onSelected: (m) => setState(() => _minutes = m),
+    ),
+    Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(
+        'ما يحجز وقت. يطلع شريط جنب النشاط، وتسجله «تمّ» مرة وحدة.',
+        style: TextStyle(color: c.muted, fontSize: 12),
+      ),
+    ),
+  ];
 }

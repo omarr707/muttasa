@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart' show taskListsProvider;
+import 'fun.dart' show FunWeekCard;
 import 'health_sheet.dart' show healthKindOf, readingText;
 
 const _prayerKeys = [
@@ -207,12 +208,16 @@ class HealthWeekSection extends ConsumerWidget {
     // القراءات: آخر قراءة لكل متابعة، بدون تقييم.
     final logs = ref.watch(appDataProvider.select((d) => d.logs));
     final readings = <String, (String, int)>{};
+    final series = <String, List<double>>{};
     for (final p in past) {
       for (final i in p.items) {
         final k = healthKindOf(i);
         if (k == null || !k.hasReading) continue;
-        final t = readingText(k, logs[recordKey(p.date, i.key)]);
+        final log = logs[recordKey(p.date, i.key)];
+        final t = readingText(k, log);
         if (t == null) continue;
+        final v = log?.value;
+        if (v != null) (series[i.title] ??= []).add(v.toDouble());
         final prev = readings[i.title];
         readings[i.title] = (t, (prev?.$2 ?? 0) + 1);
       }
@@ -225,7 +230,7 @@ class HealthWeekSection extends ConsumerWidget {
             children: [
               _head(context, Icons.monitor_heart_outlined, 'القراءات', null),
               const SizedBox(height: 6),
-              for (final e in readings.entries)
+              for (final e in readings.entries) ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
@@ -235,6 +240,18 @@ class HealthWeekSection extends ConsumerWidget {
                     style: T.meta.copyWith(color: c.ink2),
                   ),
                 ),
+                if ((series[e.key]?.length ?? 0) > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: SizedBox(
+                      height: 36,
+                      width: double.infinity,
+                      child: CustomPaint(
+                        painter: _Spark(series[e.key]!, c.accent),
+                      ),
+                    ),
+                  ),
+              ],
               const SizedBox(height: 4),
               Text(
                 'تسجيل فقط. أي تقييم عند طبيبك.',
@@ -315,6 +332,8 @@ class TimeWeekSection extends ConsumerWidget {
     // الدوام: الساعات الفعلية لين الحين، ومتوسط الوصول للمرن.
     final perDay = <(Day, int)>[];
     final arrivals = <int>[];
+    final overrides = ref.watch(appDataProvider.select((d) => d.overrides));
+    var early = 0;
     for (final p in week) {
       var mins = 0;
       for (final i in p.items.where((i) => i.kind == ItemKind.work)) {
@@ -329,6 +348,20 @@ class TimeWeekSection extends ConsumerWidget {
       perDay.add((p.date, mins));
       final a = engine.arrivedAt(p.date);
       if (a != null) arrivals.add(a);
+      final left = overrides[recordKey(p.date, workLeaveKey)]?.start;
+      if (left != null && !p.date.isAfter(today)) {
+        final w = engine
+            .rulesOn(p.date)
+            .map((r) => r.config)
+            .whereType<WorkConfig>()
+            .firstOrNull;
+        if (w != null && w.flexible) {
+          final start = a ?? engine.usualArrival(p.date, w);
+          if (left < start + w.flexMinutes + w.breakMinutes) early++;
+        } else {
+          early++;
+        }
+      }
     }
     final workTotal = perDay.fold(0, (a, d) => a + d.$2);
     final hasWork = week.any(
@@ -384,12 +417,18 @@ class TimeWeekSection extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (arrivals.isNotEmpty)
+              if (arrivals.isNotEmpty || early > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     nums(
-                      'متوسط الوصول ${fmtTime((arrivals.reduce((a, b) => a + b) / arrivals.length / 5).round() * 5)}',
+                      [
+                        if (arrivals.isNotEmpty)
+                          'متوسط الوصول ${fmtTime((arrivals.reduce((a, b) => a + b) / arrivals.length / 5).round() * 5)}',
+                        if (early == 1) 'طلعت بدري مرة',
+                        if (early == 2) 'طلعت بدري مرتين',
+                        if (early > 2) 'طلعت بدري $early مرات',
+                      ].join(' · '),
                     ),
                     style: T.meta.copyWith(color: c.muted),
                   ),
@@ -400,7 +439,11 @@ class TimeWeekSection extends ConsumerWidget {
       );
     }
 
+    // الترفيه.
+    cards.add(const FunWeekCard());
+
     // التواصل.
+    final people = <String>{};
     var contacts = 0;
     var calls = 0;
     var visits = 0;
@@ -409,6 +452,7 @@ class TimeWeekSection extends ConsumerWidget {
         (i) => i.category == 'contacts' && i.isDoneLike,
       )) {
         contacts++;
+        people.add(i.personId ?? i.title);
         if (i.icon == 'call') calls++;
         if (i.icon == 'visit') visits++;
       }
@@ -429,6 +473,7 @@ class TimeWeekSection extends ConsumerWidget {
               Text(
                 nums(
                   [
+                    people.length == 1 ? 'شخص واحد' : '${people.length} أشخاص',
                     if (calls > 0) '$calls اتصالات',
                     if (visits > 0) '$visits زيارات',
                     if (contacts - calls - visits > 0)
@@ -450,11 +495,17 @@ class TimeWeekSection extends ConsumerWidget {
     );
     final paid = lists.fold(0, (a, l) => a + l.paid);
     final total = lists.fold(0, (a, l) => a + l.total);
-    final saved = week
-        .where((p) => !p.date.isAfter(today))
-        .expand((p) => p.items)
-        .where((i) => i.kind == ItemKind.savings && i.isDoneLike)
-        .length;
+    final savLogs = ref.watch(appDataProvider.select((d) => d.logs));
+    final savedItems = [
+      for (final p in week.where((p) => !p.date.isAfter(today)))
+        for (final i in p.items)
+          if (i.kind == ItemKind.savings && i.isDoneLike) (p.date, i),
+    ];
+    final saved = savedItems.length;
+    final savedAmount = savedItems.fold(
+      0,
+      (a, e) => a + (savLogs[recordKey(e.$1, e.$2.key)]?.value ?? 0),
+    );
     if (total > 0 || saved > 0) {
       cards.add(
         MCard(
@@ -466,7 +517,10 @@ class TimeWeekSection extends ConsumerWidget {
               Text(
                 nums(
                   [
-                    if (saved > 0) 'سجّلت الادخار',
+                    if (savedAmount > 0)
+                      'ادخرت ${fmtThousands(savedAmount)} $currency'
+                    else if (saved > 0)
+                      'سجّلت الادخار',
                     if (total > 0)
                       'دفعت ${fmtThousands(paid)} من ${fmtThousands(total)} $currency في قوائمك',
                   ].join(' · '),
@@ -501,4 +555,43 @@ class _Section extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// خط بسيط للقراءات (بدون محاور ولا تقييم).
+class _Spark extends CustomPainter {
+  _Spark(this.values, this.color);
+  final List<double> values;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final lo = values.reduce(math.min);
+    final hi = values.reduce(math.max);
+    final span = hi - lo == 0 ? 1.0 : hi - lo;
+    final n = values.length;
+    Offset pt(int k) => Offset(
+      // من اليمين لليسار مع اتجاه الواجهة.
+      size.width - 4 - (size.width - 8) * k / (n - 1),
+      size.height - 4 - (size.height - 8) * (values[k] - lo) / span,
+    );
+    final path = Path()..moveTo(pt(0).dx, pt(0).dy);
+    for (var k = 1; k < n; k++) {
+      path.lineTo(pt(k).dx, pt(k).dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..strokeWidth = 2
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round,
+    );
+    final dot = Paint()..color = color;
+    for (var k = 0; k < n; k++) {
+      canvas.drawCircle(pt(k), k == n - 1 ? 3.5 : 2, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Spark old) => old.values != values || old.color != color;
 }

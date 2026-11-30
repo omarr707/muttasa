@@ -1019,6 +1019,9 @@ class _HabitChips extends ConsumerWidget {
         : const <QuitPlan>[];
     final shownQuit = quits.where((q) => !q.isPrivate).firstOrNull;
     final meals = plan.items.where((i) => i.kind == ItemKind.meal).toList();
+    final snackOn = ref.watch(
+      appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
+    );
     if (water.isEmpty &&
         breathe == null &&
         stands.isEmpty &&
@@ -1145,13 +1148,14 @@ class _HabitChips extends ConsumerWidget {
                   if (next != null) showItemSheet(context, ref, next, date);
                 },
               ),
-              const SizedBox(width: 8),
-              chip(
-                icon: Icons.add,
-                label: 'سناك',
-                fg: c.accent,
-                onTap: () => showSnackSheet(context, ref, date),
-              ),
+              if (snackOn) const SizedBox(width: 8),
+              if (snackOn)
+                chip(
+                  icon: Icons.add,
+                  label: 'سناك',
+                  fg: c.accent,
+                  onTap: () => showSnackSheet(context, ref, date),
+                ),
             ],
             // ترك عادة: «يوم 50» و«جاتني رغبة». العادة الخاصة ما يظهر يومها.
             if (shownQuit != null) ...[
