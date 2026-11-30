@@ -571,10 +571,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
-            childAspectRatio: 2.3,
+            childAspectRatio: 1.7,
             children: [
               for (final f in _faithItems)
-                _RoleTile(
+                _FaithTile(
                   label: f.$2,
                   icon: f.$3,
                   on: _faith.contains(f.$1),
@@ -1401,6 +1401,57 @@ class _InterestTile extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// أيقونة فوق واسم تحت: يكفي الاسم كاملًا حتى في ثلاث أعمدة على جوال صغير.
+class _FaithTile extends StatelessWidget {
+  const _FaithTile({
+    required this.label,
+    required this.icon,
+    required this.on,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      button: true,
+      selected: on,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: on ? c.accentSoft : c.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(R.md),
+          side: BorderSide(color: on ? c.accent : c.line, width: on ? 1.5 : 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 22, color: on ? c.accent : c.muted),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                style: T.label.copyWith(
+                  fontSize: 13.5,
+                  color: on ? c.ink : c.muted,
+                ),
+              ),
+            ],
           ),
         ),
       ),

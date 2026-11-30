@@ -315,7 +315,8 @@ class ParentFrame extends ConsumerWidget {
                           Text(
                             [
                               fmtRange(i.start, i.end % minutesPerDay),
-                              fmtDurShort(i.duration),
+                              // المدة تبان في شريط «مضى/باقي» تحت.
+                              if (!inside) fmtDurShort(i.duration),
                               if (i.subtitle == 'ذيل وردية أمس') i.subtitle!,
                             ].join(' · '),
                             maxLines: 1,
@@ -644,14 +645,15 @@ class _ChildRow extends ConsumerWidget {
                         fontWeight: FontWeight.w400,
                       ),
                     ),
+                  // «بعد…» تحت الوقت بدل جنبه حتى ما ينقص النص.
+                  if (tag != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3, bottom: 2),
+                      child: NowTagPill(target: tag),
+                    ),
                 ],
               ),
             ),
-            if (tag != null) ...[
-              const SizedBox(width: 6),
-              NowTagPill(target: tag),
-              const SizedBox(width: 4),
-            ],
             if (i.fixed && !done && tag == null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
