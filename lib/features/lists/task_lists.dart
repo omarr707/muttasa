@@ -363,7 +363,7 @@ class _ListTile extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_left, color: c.muted),
+            Icon(Icons.chevron_right, color: c.muted),
           ],
         ),
       ),

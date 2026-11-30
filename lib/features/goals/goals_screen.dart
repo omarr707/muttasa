@@ -268,7 +268,7 @@ class _HabitCard extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '${nums(w.unplaced)} ما لقت وقت',
+                  '${nums(w.unplaced)} ما لقينا لها وقت',
                   style: TextStyle(
                     color: c.warn,
                     fontWeight: FontWeight.w600,
@@ -299,7 +299,7 @@ class _HabitCard extends ConsumerWidget {
                 toast(
                   context,
                   placed == null
-                      ? 'ما لقت وقت فاضي اليوم'
+                      ? 'ما لقينا لها وقت فاضي اليوم'
                       : 'انضافت ${fmtTime(placed.start)} في «يومي»',
                 );
               },

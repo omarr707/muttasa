@@ -173,7 +173,7 @@ String statusLabel(PlanItem i, {required bool isToday, required int now}) {
     case ItemStatus.postponed:
       return 'مؤجلة';
     case ItemStatus.preJoin:
-      return 'قبل انضمامك';
+      return 'قبل بدايتك بالتطبيق';
     case ItemStatus.pending:
       if (isToday && i.end <= now && i.track != TrackMode.auto) {
         return 'فات وقتها';

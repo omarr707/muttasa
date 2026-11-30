@@ -17,7 +17,7 @@ class PlanChange {
     ChangeType.moved => '$title: من ${fmtTime(from!)} إلى ${fmtTime(to!)}',
     ChangeType.added => '$title: جديد ${fmtTime(to!)}',
     ChangeType.removed => '$title: يُحذف',
-    ChangeType.unplaced => '$title: ${reason ?? 'ما لقت وقت'}',
+    ChangeType.unplaced => '$title: ${reason ?? 'ما لقينا لها وقت'}',
   };
 }
 

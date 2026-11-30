@@ -580,7 +580,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
         ? 'جلسة إضافية: ${hc!.title}'
         : isContact
         ? switch (_method) {
-            'message' => 'أرسل لـ${p!.name}',
+            'message' => 'أرسل إلى ${p!.name}',
             'visit' => 'زيارة ${p!.name}',
             _ => 'اتصل بـ${p!.name}',
           }
@@ -664,7 +664,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
             : 'انضافت ${fmtTime(placed.start)}',
       );
     } else {
-      toast(context, 'ما لقت وقت فاضي في هذا اليوم');
+      toast(context, 'ما فيه وقت فاضي لها في هذا اليوم');
     }
   }
 }

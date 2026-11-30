@@ -270,7 +270,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             onPressed: () => _go(
                               _step == 6 && !_wantsPeople ? 4 : _step - 1,
                             ),
-                            icon: const Icon(Icons.arrow_forward, size: 20),
+                            icon: const Icon(Icons.arrow_back, size: 20),
                           ),
                           for (var i = 1; i <= 6; i++)
                             Expanded(

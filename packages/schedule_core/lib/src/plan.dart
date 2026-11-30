@@ -234,7 +234,7 @@ class Conflict {
 }
 
 enum UnplacedReason {
-  noTime('ما لقت وقت'),
+  noTime('ما لقينا لها وقت'),
   cap('وصلت حد وقتك الاختياري');
 
   const UnplacedReason(this.label);

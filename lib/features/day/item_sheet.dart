@@ -6,6 +6,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'message_sheet.dart' show showMessageSheet;
 
 class _Action {
   const _Action(this.icon, this.label, this.run, {this.danger = false});
@@ -29,6 +30,23 @@ Future<void> showItemSheet(
   final actions = <_Action>[];
   final i = item;
 
+  // رسالة لشخص: نفتح الرسائل المقترحة، تختار وحدة وترسلها بنفسك.
+  final canMessage =
+      i.kind == ItemKind.contact &&
+      i.personId != null &&
+      (i.icon == 'message' || i.icon == 'gift') &&
+      !i.isDoneLike &&
+      !isFuture;
+  if (canMessage) {
+    actions.add(
+      _Action(
+        Icons.chat_outlined,
+        i.icon == 'gift' ? 'اختر التهنئة وأرسلها' : 'اختر الرسالة وأرسلها',
+        () => showMessageSheet(context, ref, i, date),
+      ),
+    );
+  }
+
   if (i.kind == ItemKind.work) {
     final off = ref.read(dayPlanProvider(date)).workOff;
     actions.add(
@@ -38,7 +56,10 @@ Future<void> showItemSheet(
         () => ctrl.setWorkOff(date, !off),
       ),
     );
-  } else if (i.status == ItemStatus.pending || i.status == ItemStatus.missed) {
+  } else if (i.status == ItemStatus.pending ||
+      i.status == ItemStatus.missed ||
+      // قبل انضمامك: ما تنحسب، بس تقدر تسويها عادي.
+      i.status == ItemStatus.preJoin) {
     final share = ref.read(appDataProvider).partner;
     if (i.kind == ItemKind.kid && share.active) {
       actions.add(

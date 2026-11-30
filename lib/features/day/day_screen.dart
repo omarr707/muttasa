@@ -491,6 +491,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               .where((l) => l.kind != LineKind.sleep)
               .where((l) => l.kind != LineKind.water || l == nextWater)
               .where((l) => l.kind != LineKind.stand || l == nextStand)
+              // «بدأ صيامك» مكتوب في سطر الشريط نفسه.
+              .where((l) => l.key != 'fast:start')
               .toList()
         : <ReminderLine>[];
     final allLines = _filter == _Filter.all && settings.showLines
@@ -517,7 +519,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ]
         : const <SnackEntry>[];
     final railMarks = _filter == _Filter.all
-        ? plan.rails.where((r) => r.kind == RailKind.fast).toList()
+        ? plan.rails.toList()
         : const <SideRail>[];
 
     if (items.isEmpty &&
@@ -740,9 +742,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               ? (rl.start - s0) / (e0 - s0)
               : 0.0;
           final to = long && rl.end < e0 ? (rl.end - s0) / (e0 - s0) : 1.0;
+          final first = from > 0 || !covers(k - 1);
+          // الاسم في أول جزء، أو اللي بعده لو الأول سطر قصير.
+          final prevIsFirstLine =
+              covers(k - 1) && !covers(k - 2) && list[k - 1].$2 is! PlanItem;
           return RailSeg(
             rl,
-            first: from > 0 || !covers(k - 1),
+            label: first || prevIsFirstLine,
+            first: first,
             last: to < 1 || !covers(k + 1),
             from: from,
             to: to,
@@ -1509,8 +1516,11 @@ class _Banners extends ConsumerWidget {
       banners.add(
         _Banner(
           icon: Icons.hourglass_empty,
-          title: unplaced.map((u) => u.title).toSet().join('، '),
-          body: unplaced.first.reason.label,
+          title:
+              'ما لقينا وقت اليوم لـ«${unplaced.map((u) => u.title).toSet().join('» و«')}»',
+          body: unplaced.first.reason == UnplacedReason.cap
+              ? 'وصلت الحد اللي حددته للأنشطة الاختيارية. تقدر ترفعه من الإعدادات.'
+              : 'يومك مليان في الوقت المناسب لها. تقدر تغيّر وقتها من «روتيني».',
         ),
       );
     }

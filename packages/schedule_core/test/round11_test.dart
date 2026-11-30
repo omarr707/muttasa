@@ -200,4 +200,43 @@ void main() {
     final book = p.items.firstWhere((i) => i.key == 'book');
     expect(walks.map((w) => w.start), contains(book.start));
   });
+
+  test('وجبات الصيام بنافذة ضيقة وقت الدوام: ما تطلع «ما لقينا لها وقت»', () {
+    const fast = FastingConfig(pattern: FastPattern.p20, firstMeal: 12 * 60);
+    final e = ScheduleEngine(
+      input(
+        rules: [
+          ...basicRules,
+          rule('work', morningWork()),
+          rule(
+            'meal:lunch',
+            const FlexConfig(
+              kind: RuleKind.meal,
+              title: 'الغداء',
+              duration: 30,
+              category: 'meals',
+            ),
+          ),
+          rule(
+            'meal:dinner',
+            const FlexConfig(
+              kind: RuleKind.meal,
+              title: 'العشاء',
+              duration: 30,
+              windows: [Window.night],
+              category: 'meals',
+            ),
+          ),
+          rule('fasting', fast),
+        ],
+        today: tue,
+      ),
+    );
+    final p = e.day(tue);
+    expect(p.unplaced.where((u) => u.key.startsWith('meal:')), isEmpty);
+    for (final m in p.items.where((i) => i.kind == ItemKind.meal)) {
+      expect(m.start >= 12 * 60 && m.end <= 16 * 60, isTrue, reason: '$m');
+      if (m.key == 'meal:dinner') expect(m.title, 'وجبة العشاء');
+    }
+  });
 }

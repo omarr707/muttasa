@@ -155,7 +155,10 @@ class ItemCard extends ConsumerWidget {
           }
         },
       );
-    } else if (contact && !done && !isFuture && !off) {
+    } else if (contact &&
+        !done &&
+        !isFuture &&
+        (!off || i.status == ItemStatus.preJoin)) {
       final person = ref
           .watch(appDataProvider.select((d) => d.people))
           .where((p) => p.id == i.personId)
@@ -191,7 +194,7 @@ class ItemCard extends ConsumerWidget {
         i.personId != null &&
         !done &&
         !isFuture &&
-        !off) {
+        (!off || i.status == ItemStatus.preJoin)) {
       action = SmallButton(
         label: 'هنّئ',
         primary: true,
@@ -351,7 +354,13 @@ class ItemCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (draftLine) _DraftLine(text: i.subtitle!),
+                if (draftLine)
+                  _DraftLine(
+                    text: i.subtitle!,
+                    onTap: i.personId == null
+                        ? null
+                        : () => showMessageSheet(context, ref, i, date),
+                  ),
                 if (i.key.startsWith('contact:') &&
                     i.personId != null &&
                     !done &&
@@ -497,32 +506,54 @@ class CheckCircle extends StatelessWidget {
 
 /// سطر المسودة داخل بطاقة الرسالة.
 class _DraftLine extends StatelessWidget {
-  const _DraftLine({required this.text});
+  const _DraftLine({required this.text, this.onTap});
   final String text;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      child: Material(
         color: c.sunk,
         borderRadius: BorderRadius.circular(R.sm),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '«$text»',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: T.meta.copyWith(color: c.ink2, fontSize: 13),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(R.sm),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '«$text»',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.meta.copyWith(color: c.ink2, fontSize: 13),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'ما نرسل شي عنك. اختر الرسالة وأرسلها بنفسك.',
+                        style: T.micro.copyWith(color: c.muted),
+                      ),
+                    ),
+                    if (onTap != null)
+                      Text(
+                        'اختر وأرسل',
+                        style: T.micro.copyWith(
+                          color: c.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          Text(
-            'مسودة لا تُرسل إلا منك',
-            style: T.micro.copyWith(color: c.muted),
-          ),
-        ],
+        ),
       ),
     );
   }

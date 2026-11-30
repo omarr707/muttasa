@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -14,10 +16,14 @@ class RailSeg {
     this.last = false,
     this.from = 0,
     this.to = 1,
+    this.label = false,
   });
   final SideRail rail;
   final bool first;
   final bool last;
+
+  /// نكتب اسم الشريط في هذا الجزء (أول جزء له ارتفاع كافي).
+  final bool label;
 
   /// الجزء المغطّى من ارتفاع الصف (للإطارات الطويلة مثل الدوام).
   final double from;
@@ -56,13 +62,16 @@ class RailLane extends StatelessWidget {
     return LayoutBuilder(
       builder: (_, box) {
         final h = box.maxHeight;
+        // الشريط القصير جنب إطار طويل (استماع أول الدوام) ما يختفي.
+        final want = math.max(h * (s.to - s.from), math.min(30.0, h));
+        final top = (h * s.from).clamp(0.0, math.max(0.0, h - want)).toDouble();
         return Stack(
           children: [
             Positioned(
               left: 0,
               right: 0,
-              top: h * s.from,
-              height: (h * (s.to - s.from)).clamp(0, h),
+              top: top,
+              height: want.clamp(0.0, h).toDouble(),
               child: _bar(context, s, bg, fg, r),
             ),
           ],
@@ -94,9 +103,9 @@ class RailLane extends StatelessWidget {
             bottom: s.last ? r : Radius.zero,
           ),
         ),
-        child: s.first
+        child: s.label
             ? LayoutBuilder(
-                builder: (_, box) => box.maxHeight < 34
+                builder: (_, box) => box.maxHeight < 44
                     ? const SizedBox.shrink()
                     : Align(
                         alignment: Alignment.topCenter,
@@ -105,12 +114,14 @@ class RailLane extends StatelessWidget {
                           child: RotatedBox(
                             quarterTurns: 1,
                             child: Text(
-                              s.rail.kind == RailKind.fast ? 'صيام' : 'استماع',
+                              railName(s.rail),
                               maxLines: 1,
+                              softWrap: false,
                               overflow: TextOverflow.clip,
                               style: T.micro.copyWith(
                                 color: fg,
-                                fontSize: 8.5,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
                                 height: 1,
                               ),
                             ),
@@ -123,6 +134,10 @@ class RailLane extends StatelessWidget {
     );
   }
 }
+
+/// اسم الشريط كما يشوفه المستخدم.
+String railName(SideRail r) =>
+    r.kind == RailKind.fast ? 'صيام متقطع' : 'استماع · ${r.title}';
 
 void showRailInfo(BuildContext context, SideRail r) {
   final m = ScaffoldMessenger.maybeOf(context);
@@ -151,11 +166,21 @@ class RailMarkTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         child: Row(
           children: [
-            Icon(Icons.hourglass_bottom, size: 15, color: c.amber),
+            Icon(
+              rail.kind == RailKind.fast
+                  ? Icons.hourglass_bottom
+                  : Icons.headphones_outlined,
+              size: 15,
+              color: railFg(c, rail.kind),
+            ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                nums(rail.detail ?? rail.title),
+                nums(
+                  rail.kind == RailKind.fast
+                      ? (rail.detail ?? 'صيام متقطع')
+                      : 'استماع: ${rail.title} · ${fmtRange(rail.start, rail.end)}',
+                ),
                 style: T.meta.copyWith(color: c.ink2),
               ),
             ),

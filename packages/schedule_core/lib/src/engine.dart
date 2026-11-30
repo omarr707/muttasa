@@ -772,6 +772,11 @@ class ScheduleEngine {
           final f = mealFlex[k];
           f.span = Span(ew.start, ew.end.clamp(ew.start, minutesPerDay));
           f.window = Window.any;
+          // نافذة الأكل ضيقة: الوجبة تقدر تكون وقت الدوام (استراحة)،
+          // ولو ما فيه مكان أبدًا ما تطلع كـ«ما لقت وقت».
+          f.overWork = true;
+          f.fallback = f.span;
+          f.dropIfNoRoom = true;
           f.preferred = n == 1
               ? ew.start
               : ew.start + ((ew.end - 30 - ew.start) * k ~/ (n - 1));
@@ -1065,6 +1070,7 @@ class ScheduleEngine {
         continue;
       }
       if (t == null && f.span != null && f.isExtra) continue;
+      if (t == null && f.dropIfNoRoom) continue;
       if (t == null && f.window != Window.any) {
         t = _search(
           busy,
@@ -1475,7 +1481,10 @@ class ScheduleEngine {
               RuleKind.meal => ItemKind.meal,
               _ => ItemKind.habit,
             },
-            title: c.title,
+            // «العشاء» تلتبس بصلاة العشاء: نقول «وجبة العشاء».
+            title: c.kind == RuleKind.meal && c.title == 'العشاء'
+                ? 'وجبة العشاء'
+                : c.title,
             subtitle: subtitle,
             icon: c.icon,
             duration: duration,
@@ -2151,7 +2160,7 @@ class ScheduleEngine {
       final flex = _Flex(
         key: p.itemKey,
         kind: ItemKind.contact,
-        title: call ? 'اتصل ب${p.name}' : 'أرسل لـ${p.name}',
+        title: call ? 'اتصل ب${p.name}' : 'أرسل إلى ${p.name}',
         subtitle: call ? sub : contactDraft(p, c.windowStart),
         icon: call ? 'call' : 'message',
         duration: call ? 15 : 5,
@@ -2193,7 +2202,7 @@ class ScheduleEngine {
             _Flex(
               key: 'kindMsg:${p.id}',
               kind: ItemKind.contact,
-              title: 'رسالة لطيفة لـ${p.name}',
+              title: 'رسالة لطيفة إلى ${p.name}',
               subtitle: kindMessages(p)[d.difference(p.addedAt).abs() ~/ 7 % 3],
               icon: 'message',
               duration: 5,
@@ -2546,6 +2555,9 @@ class _Flex {
 
   /// المكان البديل لو ما لقى داخل الدوام.
   Span? fallback;
+
+  /// يسكت لو ما لقى وقت (وجبات الصيام خارج نافذة الأكل).
+  bool dropIfNoRoom = false;
 
   final String key;
   final String? ruleKey;

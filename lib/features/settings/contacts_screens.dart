@@ -771,7 +771,7 @@ class OccasionsPage extends ConsumerWidget {
         if (p.features.contains('kindMsg'))
           (
             Icons.edit_note,
-            'رسالة لطيفة لـ${p.name}',
+            'رسالة لطيفة إلى ${p.name}',
             'مرة بالأسبوع · مسودة جاهزة يوم الاثنين',
           ),
       ],
