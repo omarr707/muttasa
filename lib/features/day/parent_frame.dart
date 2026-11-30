@@ -95,10 +95,10 @@ List<PlanItem> virtualFrames(DayPlan plan) {
 bool _hasAction(PlanItem i) =>
     i.subs.isNotEmpty ||
     !i.isDoneLike &&
-    (i.kind == ItemKind.contact ||
-        i.kind == ItemKind.savings ||
-        i.category == 'health' ||
-        i.track == TrackMode.start);
+        (i.kind == ItemKind.contact ||
+            i.kind == ItemKind.savings ||
+            i.category == 'health' ||
+            i.track == TrackMode.start);
 
 /// سطر بديل لعادة يتركها المستخدم، داخل الجدول. اختياري ولا يُحسب.
 class QuitAltEntry {
@@ -335,12 +335,12 @@ class ParentFrame extends ConsumerWidget {
                         ),
                       ),
                     if (!isVirtualFrame(i))
-                    IconButton(
-                      tooltip: 'تفاصيل ${i.title}',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => showItemSheet(context, ref, i, date),
-                      icon: Icon(Icons.more_horiz, size: 18, color: c.muted),
-                    ),
+                      IconButton(
+                        tooltip: 'تفاصيل ${i.title}',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => showItemSheet(context, ref, i, date),
+                        icon: Icon(Icons.more_horiz, size: 18, color: c.muted),
+                      ),
                     AnimatedRotation(
                       turns: open ? .5 : 0,
                       duration: const Duration(milliseconds: 200),
@@ -406,54 +406,60 @@ class ParentFrame extends ConsumerWidget {
                   ],
                 ),
               ),
-            if (open)
-              Container(
-                decoration: BoxDecoration(
-                  color: c.page,
-                  border: Border(top: BorderSide(color: c.line)),
-                ),
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-                child: Stack(
-                  children: [
-                    // الخط العمودي اللي يربط الأبناء.
-                    PositionedDirectional(
-                      start: 40 + 8 + 10,
-                      top: 14,
-                      bottom: 14,
-                      child: Container(width: 2, color: c.line),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (doneCount > 0)
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                foregroundColor: c.accent,
-                                textStyle: T.micro,
-                              ),
-                              onPressed: onToggleDone,
-                              icon: Icon(
-                                hideDone
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                                size: 14,
-                              ),
-                              label: Text(
-                                hideDone
-                                    ? 'عرض المنتهي (${nums(doneCount)})'
-                                    : 'إخفاء المنتهي',
-                              ),
-                            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: !open
+                  ? const SizedBox(width: double.infinity)
+                  : Container(
+                      decoration: BoxDecoration(
+                        color: c.page,
+                        border: Border(top: BorderSide(color: c.line)),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                      child: Stack(
+                        children: [
+                          // الخط العمودي اللي يربط الأبناء.
+                          PositionedDirectional(
+                            start: 40 + 8 + 10,
+                            top: 14,
+                            bottom: 14,
+                            child: Container(width: 2, color: c.line),
                           ),
-                        for (final r in rows) r.$2,
-                      ],
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (doneCount > 0)
+                                Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      foregroundColor: c.accent,
+                                      textStyle: T.micro,
+                                    ),
+                                    onPressed: onToggleDone,
+                                    icon: Icon(
+                                      hideDone
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                      size: 14,
+                                    ),
+                                    label: Text(
+                                      hideDone
+                                          ? 'عرض المنتهي (${nums(doneCount)})'
+                                          : 'إخفاء المنتهي',
+                                    ),
+                                  ),
+                                ),
+                              for (final r in rows) r.$2,
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
-                ),
-              ),
+            ),
           ],
         ),
       ),
@@ -535,8 +541,7 @@ class _ChildRow extends ConsumerWidget {
     final isNow = isToday && i.start <= now && now < i.end && pending;
     final upcoming = isFuture || (isToday && i.start > now && pending);
     // اللي مضى وقته وما سجلته: رمادي. واللي سويته: عليه خط.
-    final past =
-        !done && (date.isBefore(today) || (isToday && i.end <= now));
+    final past = !done && (date.isBefore(today) || (isToday && i.end <= now));
     final ctrl = ref.read(appDataProvider.notifier);
     final tag = nowTagFor(ref, date, i.key);
     final canCheck =
@@ -692,9 +697,7 @@ class _LineRow extends ConsumerWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: line.done ? c.good : (due ? c.accent : null),
-        border: line.done || due
-            ? null
-            : Border.all(color: color, width: 1.5),
+        border: line.done || due ? null : Border.all(color: color, width: 1.5),
       ),
     );
     final grid = _Grid(
@@ -743,10 +746,7 @@ class _NowRow extends StatelessWidget {
               color: c.accent,
               borderRadius: BorderRadius.circular(999),
             ),
-            child: Text(
-              'أنت هنا',
-              style: T.micro.copyWith(color: c.onAccent),
-            ),
+            child: Text('أنت هنا', style: T.micro.copyWith(color: c.onAccent)),
           ),
           const SizedBox(width: 6),
           Expanded(child: Container(height: 1.5, color: c.accent)),
