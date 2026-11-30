@@ -222,7 +222,20 @@ class AppSettings {
     this.fridaySheet = true,
     this.goalsEnabled = true,
     this.season = const SeasonSettings(),
+    this.journal = true,
+    this.sounds = true,
+    this.haptics = true,
+    this.motion = true,
   });
+
+  /// «تدوين» قبل النوم بـ 20 د: سؤال واحد، اختياري، ما يدخل في الإنجاز.
+  final bool journal;
+
+  /// المؤثرات: صوت قصير لـ «تمّ» والاكتمال والماء والوسام، واهتزاز خفيف،
+  /// وحركات قصيرة. تسكت لحالها في الصلاة ووقت النوم.
+  final bool sounds;
+  final bool haptics;
+  final bool motion;
 
   /// الحد اليومي للوقت الاختياري.
   final int optionalCapMinutes;
@@ -289,7 +302,15 @@ class AppSettings {
     bool? fridaySheet,
     bool? goalsEnabled,
     SeasonSettings? season,
+    bool? journal,
+    bool? sounds,
+    bool? haptics,
+    bool? motion,
   }) => AppSettings(
+    journal: journal ?? this.journal,
+    sounds: sounds ?? this.sounds,
+    haptics: haptics ?? this.haptics,
+    motion: motion ?? this.motion,
     optionalCapMinutes: optionalCapMinutes ?? this.optionalCapMinutes,
     notifyEnabled: notifyEnabled ?? this.notifyEnabled,
     leadMinutes: leadMinutes ?? this.leadMinutes,
@@ -329,9 +350,17 @@ class AppSettings {
     'fridaySheet': fridaySheet,
     'goalsEnabled': goalsEnabled,
     'season': season.toJson(),
+    'journal': journal,
+    'sounds': sounds,
+    'haptics': haptics,
+    'motion': motion,
   };
 
   factory AppSettings.fromJson(Map<String, Object?> j) => AppSettings(
+    journal: (j['journal'] as bool?) ?? true,
+    sounds: (j['sounds'] as bool?) ?? true,
+    haptics: (j['haptics'] as bool?) ?? true,
+    motion: (j['motion'] as bool?) ?? true,
     optionalCapMinutes: (j['optionalCapMinutes'] as int?) ?? 180,
     notifyEnabled: {
       ...((j['notifyEnabled'] as List?) ??

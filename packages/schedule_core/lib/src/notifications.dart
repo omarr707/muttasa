@@ -174,6 +174,7 @@ NotificationPlan planNotifications(
           itemKey: l.key,
           title: l.title,
           body: switch (l.kind) {
+            _ when l.key == 'journal' => 'وش أبرز شي صار لك اليوم؟',
             LineKind.stand => 'دقيقتين حركة خفيفة؟ افتح التمرين',
             LineKind.breathe => 'جلسة هادئة مع الزهرة',
             _ => 'سجّلها بلمسة',
@@ -202,7 +203,8 @@ NotificationPlan planNotifications(
   final prayers = candidates.where((c) => c.kind == NotifyKind.prayer).toList();
   final others = <PlannedNotification>[];
   for (final c in candidates.where((c) => c.kind != NotifyKind.prayer)) {
-    if (_inQuiet(c.minute, s)) {
+    // التدوين يجي قبل النوم، فما يمنعه وقت الهدوء.
+    if (_inQuiet(c.minute, s) && c.itemKey != 'journal') {
       dropped.add(DroppedNotification(c.title, c.minute, 'في أوقات الهدوء'));
     } else {
       others.add(c);

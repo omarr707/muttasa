@@ -15,6 +15,7 @@ import 'health_sheet.dart';
 import 'item_sheet.dart';
 import 'message_sheet.dart';
 import 'move_sheet.dart';
+import 'night.dart' show showJournalSheet;
 import 'now_tag.dart';
 import 'water_sheet.dart';
 
@@ -922,12 +923,14 @@ class ReminderLineTile extends ConsumerWidget {
       LineKind.stand => 'stand',
       LineKind.breathe => 'breathe',
       LineKind.sleep => 'sleep',
-      LineKind.custom => 'bell',
+      LineKind.custom => line.key == 'journal' ? 'journal' : 'bell',
     };
     final color = line.kind == LineKind.water ? c.water : c.muted;
     VoidCallback? onTap;
     if (!date.isAfter(today)) {
-      if (line.kind == LineKind.water) {
+      if (line.key == 'journal') {
+        onTap = () => showJournalSheet(context, ref, date);
+      } else if (line.kind == LineKind.water) {
         onTap = () => showWaterSheet(context, ref, date);
       } else if (line.kind == LineKind.stand && !line.done) {
         onTap = () => showMoveDialog(context, ref, date, lineKey: line.key);

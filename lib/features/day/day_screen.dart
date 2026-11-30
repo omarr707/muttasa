@@ -21,6 +21,7 @@ import 'missed_sheet.dart';
 import 'move_sheet.dart';
 import 'now_tag.dart';
 import 'outing_slot.dart';
+import 'night.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
 import 'stats_view.dart';
@@ -342,7 +343,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
                   child: Column(
                     children: [
-                      if (isToday) _SleepCard(plan: plan),
+                      SleepFrame(plan: plan),
                       const SizedBox(height: 12),
                       TextButton(
                         onPressed: () => ref
@@ -1675,53 +1676,6 @@ class _ContactsInvite extends ConsumerWidget {
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// بطاقة النوم: «راجع يومك».
-class _SleepCard extends ConsumerWidget {
-  const _SleepCard({required this.plan});
-  final DayPlan plan;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final sleep = plan.lines.where((l) => l.kind == LineKind.sleep).firstOrNull;
-    if (sleep == null) return const SizedBox.shrink();
-    final ended = endedFilter(ref, plan.date);
-    final pending = plan.items
-        .where((i) => i.counted && i.status == ItemStatus.pending && ended(i))
-        .toList();
-    return MCard(
-      color: c.sunk,
-      border: Colors.transparent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.bedtime_outlined, size: 20, color: c.ink2),
-              const SizedBox(width: 10),
-              Text('وقت النوم · ${fmtTime(sleep.minute)}', style: T.cardTitle),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            pending.isEmpty
-                ? 'سجلت كل شي اليوم. تصبح على خير.'
-                : 'قبل تنام: ${nums(pending.length)} ما سجلتها اليوم. اللي يبقى بدون جواب ينحسب «فاتت» بكرة.',
-            style: T.meta.copyWith(color: c.ink2, fontSize: 13),
-          ),
-          if (pending.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            SmallButton(
-              label: 'راجع يومك',
-              primary: true,
-              onTap: () => showReviewSheet(context, ref, plan.date),
-            ),
-          ],
         ],
       ),
     );

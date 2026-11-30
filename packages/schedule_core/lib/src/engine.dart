@@ -1001,6 +1001,18 @@ class ScheduleEngine {
         );
       }
     }
+    // التدوين: سؤال واحد قبل النوم بـ 20 د. اختياري وما يدخل في الإنجاز.
+    if (input.settings.journal && bed < minutesPerDay && !nightShiftTonight) {
+      lines.add(
+        ReminderLine(
+          key: 'journal',
+          kind: LineKind.custom,
+          minute: bed - 20,
+          title: 'تدوين',
+          done: _log(d, 'journal')?.status == ItemStatus.done,
+        ),
+      );
+    }
     if (bed < minutesPerDay && !nightShiftTonight) {
       lines.add(
         ReminderLine(
