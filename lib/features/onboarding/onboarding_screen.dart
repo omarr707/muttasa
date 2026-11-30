@@ -154,7 +154,7 @@ const _interests = [
   ),
 ];
 
-enum _Work { none, fixed, shifts }
+enum _Work { none, fixed, flexible, shifts }
 
 /// التهيئة: سؤال واحد في كل شاشة. ترحيب، المدينة، كيف يمشي يومك،
 /// الاهتمامات، ثم ملخص «جدولك جاهز». الدين يُفعّل افتراضيًا حسب الدولة.
@@ -178,6 +178,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   int _workTo = 15 * 60 + 30;
   Set<int>? _workDays;
   WorkConfig? _shifts;
+  WorkConfig? _flexWork;
+  Set<String> _meals = {'meal:breakfast', 'meal:lunch', 'meal:dinner'};
   final Set<String> _picked = {'prayer', 'quran', 'water', 'people'};
 
   // «عنك»: كلها اختيارية.
@@ -729,14 +731,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 8),
         Segmented<_Work>(
           values: _Work.values,
-          labels: const ['لا', 'دوام ثابت', 'ورديات'],
+          labels: const ['لا', 'ثابت', 'مرن', 'ورديات'],
           selected: _work,
           onChanged: (w) async {
             setState(() {
               _work = w;
               _workTouched = true;
             });
-            if (w == _Work.shifts) {
+            if (w == _Work.flexible) {
+              final cfg = await editRuleConfig(
+                context,
+                _flexWork ?? _fixedWork().copyWith(flexible: true),
+                weekend: _weekend,
+              );
+              if (cfg is WorkConfig) setState(() => _flexWork = cfg);
+            }
+            if (w == _Work.shifts && mounted) {
               final cfg = await editRuleConfig(
                 context,
                 _shifts ?? _fixedWork(),
@@ -795,6 +805,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
             ],
           ),
+        if (_work == _Work.flexible && _flexWork != null)
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                icon: Icons.work_outline,
+                title: 'الدوام المرن',
+                subtitle: ruleSummary(_flexWork!),
+                onTap: () async {
+                  final cfg = await editRuleConfig(
+                    context,
+                    _flexWork!,
+                    weekend: _weekend,
+                  );
+                  if (cfg is WorkConfig) setState(() => _flexWork = cfg);
+                },
+              ),
+            ],
+          ),
         if (_work == _Work.shifts && _shifts != null)
           SettingsGroup(
             children: [
@@ -814,6 +842,38 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ],
           ),
         _commitmentsGroup(),
+        const SizedBox(height: 16),
+        Text('وجباتك', style: T.label.copyWith(color: c.muted)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (k, t) in const [
+              ('meal:breakfast', 'الفطور'),
+              ('meal:lunch', 'الغداء'),
+              ('meal:dinner', 'العشاء'),
+            ])
+              FilterChip(
+                label: Text(t),
+                selected: _meals.contains(k),
+                onSelected: (v) => setState(() {
+                  _meals = {..._meals};
+                  if (v) {
+                    _meals.add(k);
+                  } else {
+                    _meals.remove(k);
+                  }
+                }),
+              ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'الغداء ينحط بعد الدوام أو في الاستراحة. والصيام المتقطع تضيفه من «+».',
+            style: T.meta.copyWith(color: c.muted),
+          ),
+        ),
       ],
       next: 'التالي',
       onNext: () => _go(4),
@@ -837,6 +897,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   WorkConfig? get _workCfg => switch (_work) {
     _Work.none => null,
     _Work.fixed => _fixedWork(),
+    _Work.flexible => _flexWork ?? _fixedWork().copyWith(flexible: true),
     _Work.shifts => _shifts,
   };
 
@@ -1045,8 +1106,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Set<String> get _ruleKeys => {
-    'meal:breakfast',
-    'meal:dinner',
+    ..._meals,
     for (final i in _interests)
       if (_picked.contains(i.id) && (!i.islam || _islam)) ...i.rules,
     if (_islam && _faith.contains('adhkar')) 'adhkar',
@@ -1057,7 +1117,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final habits = libraryEntries
         .where((e) => keys.contains(e.key))
         .where(
-          (e) => !{'prayers', 'meal:breakfast', 'meal:dinner'}.contains(e.key),
+          (e) => !{
+            'prayers',
+            'meal:breakfast',
+            'meal:lunch',
+            'meal:dinner',
+          }.contains(e.key),
         )
         .toList();
     final work = _workCfg;
@@ -1105,7 +1170,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               SettingsRow(
                 icon: Icons.work_outline,
                 title: 'الدوام ${fmtDuration(workMins)}',
-                subtitle: _work == _Work.fixed ? fmtWeekdays(_days) : 'ورديات',
+                subtitle: switch (_work) {
+                  _Work.fixed => fmtWeekdays(_days),
+                  _Work.flexible => 'مرن',
+                  _ => 'ورديات',
+                },
               ),
             SettingsRow(
               icon: Icons.auto_stories_outlined,

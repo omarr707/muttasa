@@ -56,7 +56,15 @@ class PlanItem {
     this.source,
     this.asFrame = false,
     this.quiet = false,
+    this.estimated = false,
+    this.companion = false,
   });
+
+  /// دوام مرن قبل «وصلت»: الوقت تقديري.
+  final bool estimated;
+
+  /// مصاحب (استماع…): ما يحجز وقت ويظهر كشريط جانبي.
+  final bool companion;
 
   /// نشاط اختار المستخدم يخليه إطار (خطواته في [subs]).
   final bool asFrame;
@@ -174,6 +182,8 @@ class PlanItem {
     source: source,
     asFrame: asFrame,
     quiet: quiet,
+    estimated: estimated,
+    companion: companion,
   );
 
   @override
@@ -257,6 +267,28 @@ class Busy {
   final String? key;
 }
 
+enum RailKind { fast, listen }
+
+/// شريط جانبي جنب الجدول: ما يحجز وقت.
+class SideRail {
+  const SideRail({
+    required this.kind,
+    required this.start,
+    required this.end,
+    required this.title,
+    this.detail,
+    this.itemKey,
+  });
+  final RailKind kind;
+  final int start;
+  final int end;
+  final String title;
+  final String? detail;
+
+  /// للمصاحب: مفتاح العنصر.
+  final String? itemKey;
+}
+
 /// خطة يوم كاملة: نتيجة المحرك.
 class DayPlan {
   DayPlan({
@@ -272,7 +304,11 @@ class DayPlan {
     this.workOff = false,
     this.context,
     this.allDay = const [],
+    this.rails = const [],
   });
+
+  /// الأشرطة الجانبية: الصيام المتقطع والأنشطة المصاحبة.
+  final List<SideRail> rails;
 
   final Day date;
 

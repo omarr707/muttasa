@@ -7,68 +7,114 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/outings_screen.dart' show OutingsPage;
+import '../lists/task_lists.dart' show createTaskList;
+import '../routine/preview.dart' show saveWithPreview;
+import '../routine/rule_editors.dart' show editRuleConfig;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 
-class _AddType {
-  const _AddType(this.kind, this.title, this.desc, this.icon);
-  final OneOffKind kind;
+enum _Extra { list, fun, outings, habit, fasting, listen }
+
+class _Tile {
+  const _Tile(
+    this.title,
+    this.icon, {
+    this.kind,
+    this.extra,
+    this.isNew = false,
+  });
   final String title;
-  final String desc;
   final IconData icon;
+  final OneOffKind? kind;
+  final _Extra? extra;
+  final bool isNew;
 }
 
-const _types = [
-  _AddType(
-    OneOffKind.habitSession,
-    'جلسة لعادة',
-    'قراءة أو رياضة أو قرآن مرة زيادة',
-    Icons.menu_book_outlined,
+const _today = [
+  _Tile('مهمة', Icons.task_alt, kind: OneOffKind.task),
+  _Tile('قائمة مهام', Icons.checklist, extra: _Extra.list, isNew: true),
+  _Tile('حدث', Icons.event_outlined, kind: OneOffKind.event),
+  _Tile('تذكير قصير', Icons.notifications_none, kind: OneOffKind.reminder),
+  _Tile('فترة', Icons.timelapse, kind: OneOffKind.period),
+  _Tile('تواصل', Icons.call_outlined, kind: OneOffKind.contact),
+  _Tile('جلسة لعادة', Icons.menu_book_outlined, kind: OneOffKind.habitSession),
+];
+
+const _repeat = [
+  _Tile('عادة', Icons.auto_stories_outlined, extra: _Extra.habit),
+  _Tile('ترفيه', Icons.sports_esports_outlined, extra: _Extra.fun),
+  _Tile('طلعة أو نشاط', Icons.local_mall_outlined, extra: _Extra.outings),
+  _Tile(
+    'صيام متقطع',
+    Icons.hourglass_bottom,
+    extra: _Extra.fasting,
+    isNew: true,
   ),
-  _AddType(
-    OneOffKind.task,
-    'مهمة',
-    'شي تسويه، بوقت محدد أو مرن',
-    Icons.check_box_outlined,
-  ),
-  _AddType(
-    OneOffKind.period,
-    'فترة',
-    'وقت محجوز، مثل جلسة مع عميل أو دورة',
-    Icons.timelapse,
-  ),
-  _AddType(
-    OneOffKind.event,
-    'حدث',
-    'مناسبة بتاريخ ووقت، مثل دعوة زواج',
-    Icons.event_outlined,
-  ),
-  _AddType(
-    OneOffKind.contact,
-    'تواصل',
-    'اتصال أو رسالة أو زيارة لشخص',
-    Icons.call_outlined,
-  ),
-  _AddType(
-    OneOffKind.reminder,
-    'تذكير قصير',
-    'سطر خفيف، مثل خذ الدواء',
-    Icons.notifications_none,
+  _Tile(
+    'استماع مصاحب',
+    Icons.headphones_outlined,
+    extra: _Extra.listen,
+    isNew: true,
   ),
 ];
 
-/// «+ إضافة»: وش تبغى تضيف؟ كل نوع يظهر في الجدول بشكل مختلف.
+/// «+ إضافة»: قسمين، لليوم ومتكرر.
 Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
-  var outings = false;
-  var fun = false;
-  final kind = await showModalBottomSheet<OneOffKind>(
+  final picked = await showModalBottomSheet<_Tile>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     builder: (ctx) {
       final c = ctx.c;
+      Widget grid(List<_Tile> ts) => GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 3.4,
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (final t in ts)
+            Material(
+              color: t.isNew ? c.accentSoft : c.card,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: t.isNew ? c.accent : c.line),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.pop(ctx, t),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      Icon(t.icon, size: 19, color: t.isNew ? c.accent : c.ink),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          t.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            fontSize: 13,
+                            color: t.isNew ? c.accent : c.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+      Widget label(String t) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 6),
+        child: Text(t, style: T.meta.copyWith(color: c.muted)),
+      );
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -82,119 +128,82 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                   fontSize: 17,
                 ),
               ),
-              Text(
-                'كل نوع يظهر في الجدول بشكل مختلف.',
-                style: TextStyle(color: c.ink2),
-              ),
-              const SizedBox(height: 12),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 1.45,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  for (final t in _types)
-                    MCard(
-                      onTap: () => Navigator.pop(ctx, t.kind),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(t.icon, color: c.ink),
-                          const Spacer(),
-                          Text(
-                            t.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                          ),
-                          Text(
-                            t.desc,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: c.ink2),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              MCard(
-                onTap: () {
-                  fun = true;
-                  Navigator.pop(ctx);
-                },
-                child: Row(
-                  children: [
-                    Icon(Icons.sports_esports_outlined, color: c.ink),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'ترفيه',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                          ),
-                          Text(
-                            'مسلسل، فيلم، ألعاب، يوتيوب، بوقت تحدده أنت',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: c.ink2),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_left, color: c.lineStrong),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              MCard(
-                onTap: () {
-                  outings = true;
-                  Navigator.pop(ctx);
-                },
-                child: Row(
-                  children: [
-                    Icon(Icons.shopping_bag_outlined, color: c.ink),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'اقتراح نشاط متكرر',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                          ),
-                          Text(
-                            'تسوق، ترفيه، مقهى، طلعة عائلية أو مع الأصحاب',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: c.ink2),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_left, color: c.lineStrong),
-                  ],
-                ),
-              ),
+              label('لليوم'),
+              grid(_today),
+              label('متكرر'),
+              grid(_repeat),
             ],
           ),
         ),
       );
     },
   );
+  if (picked == null || !context.mounted) return;
+  final kind = picked.kind;
+  final fun = picked.extra == _Extra.fun;
+  final outings = picked.extra == _Extra.outings;
+  switch (picked.extra) {
+    case _Extra.list:
+      return createTaskList(context, ref);
+    case _Extra.habit:
+      final cfg = await editRuleConfig(
+        context,
+        const FlexConfig(
+          kind: RuleKind.habit,
+          title: '',
+          duration: 20,
+          recurrence: TimesPerWeek(3),
+          optional: true,
+        ),
+      );
+      if (cfg != null && context.mounted) {
+        await saveWithPreview(
+          context,
+          ref,
+          null,
+          cfg,
+          key: 'habit:${newId().substring(0, 8)}',
+        );
+      }
+      return;
+    case _Extra.listen:
+      final cfg = await editRuleConfig(
+        context,
+        const FlexConfig(
+          kind: RuleKind.habit,
+          title: 'بودكاست',
+          icon: 'headphones',
+          duration: 45,
+          companion: true,
+          optional: false,
+        ),
+      );
+      if (cfg != null && context.mounted) {
+        await saveWithPreview(
+          context,
+          ref,
+          null,
+          cfg,
+          key: 'habit:${newId().substring(0, 8)}',
+        );
+      }
+      return;
+    case _Extra.fasting:
+      final existing = ref
+          .read(engineProvider)
+          .rulesOn(ref.read(todayProvider))
+          .where((r) => r.kind == RuleKind.fasting)
+          .firstOrNull;
+      final cfg = await editRuleConfig(
+        context,
+        existing?.config ?? const FastingConfig(),
+      );
+      if (cfg != null && context.mounted) {
+        await saveWithPreview(context, ref, existing, cfg, key: 'fasting');
+      }
+      return;
+    default:
+  }
   if (fun && context.mounted) return showFunSheet(context, ref);
   if (outings && context.mounted) {
     await Navigator.of(

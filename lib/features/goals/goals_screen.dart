@@ -14,12 +14,19 @@ import 'amount_sheet.dart';
 import 'goal_editor.dart';
 import 'quit_screens.dart';
 
-/// «أهدافي»: الأهداف بالنتيجة والموعد (الحالة، المطلوب، التحذير)، ثم العادات.
-class GoalsScreen extends ConsumerWidget {
+/// «أهدافي»: تبويبين فوق: الأهداف (بالنتيجة والموعد)، والعادات (وترك عادة).
+class GoalsScreen extends ConsumerStatefulWidget {
   const GoalsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GoalsScreen> createState() => _GoalsScreenState();
+}
+
+class _GoalsScreenState extends ConsumerState<GoalsScreen> {
+  bool _habitsTab = false;
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.c;
     final engine = ref.watch(engineProvider);
     final today = ref.watch(todayProvider);
@@ -52,39 +59,49 @@ class GoalsScreen extends ConsumerWidget {
               'الهدف نتيجة لها موعد، والعادات هي اللي توصلك له. نقارن وين وصلت بوين المفروض تكون اليوم.',
               style: TextStyle(color: c.ink2),
             ),
-            const QuitSection(),
-            const SectionTitle('الأهداف'),
-            if (targets.isEmpty)
-              EmptyArt(
-                kind: EmptyArtKind.goals,
-                title: 'ما عندك أهداف للحين',
-                body: nums(
-                  'هدف صغير يكفي تبدأ فيه. مثلًا: «أقرأ 12 كتاب هالسنة».',
-                ),
-              ),
-            for (final g in targets)
-              _GoalCard(status: engine.goalStatus(g), today: today),
-            PillButton(
-              label: '+ هدف جديد',
-              expand: true,
-              onPressed: () => openGoalEditor(context),
+            const SizedBox(height: 12),
+            Segmented<bool>(
+              values: const [false, true],
+              labels: const ['الأهداف', 'العادات'],
+              selected: _habitsTab,
+              onChanged: (v) => setState(() => _habitsTab = v),
             ),
-            const SectionTitle('العادات'),
-            if (habits.isEmpty)
-              Text(
-                'ما عندك عادات بعد. أضفها من «روتيني» ← المكتبة.',
-                style: TextStyle(color: c.muted),
+            if (_habitsTab) ...[
+              const SectionTitle('العادات'),
+              if (habits.isEmpty)
+                Text(
+                  'ما عندك عادات بعد. أضفها من «روتيني» ← المكتبة.',
+                  style: TextStyle(color: c.muted),
+                ),
+              for (final r in habits)
+                _HabitCard(
+                  rule: r,
+                  engine: engine,
+                  today: today,
+                  feeds: targets
+                      .where((g) => g.linkKey == r.key)
+                      .map((g) => g.title)
+                      .toList(),
+                ),
+            ] else ...[
+              const QuitSection(),
+              const SizedBox(height: 12),
+              if (targets.isEmpty)
+                EmptyArt(
+                  kind: EmptyArtKind.goals,
+                  title: 'ما عندك أهداف للحين',
+                  body: nums(
+                    'هدف صغير يكفي تبدأ فيه. مثلًا: «أقرأ 12 كتاب هالسنة».',
+                  ),
+                ),
+              for (final g in targets)
+                _GoalCard(status: engine.goalStatus(g), today: today),
+              PillButton(
+                label: '+ هدف جديد',
+                expand: true,
+                onPressed: () => openGoalEditor(context),
               ),
-            for (final r in habits)
-              _HabitCard(
-                rule: r,
-                engine: engine,
-                today: today,
-                feeds: targets
-                    .where((g) => g.linkKey == r.key)
-                    .map((g) => g.title)
-                    .toList(),
-              ),
+            ],
           ],
         ),
       ),

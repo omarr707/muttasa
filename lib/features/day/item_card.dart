@@ -14,6 +14,7 @@ import 'breathe_sheet.dart';
 import 'fun.dart';
 import 'health_sheet.dart';
 import 'item_sheet.dart';
+import 'meals.dart' show MealLogRow;
 import 'message_sheet.dart';
 import 'move_sheet.dart';
 import 'night.dart' show showJournalSheet;
@@ -283,67 +284,70 @@ class ItemCard extends ConsumerWidget {
                       8,
                       compact ? 6 : 10,
                     ),
-                    child: Row(
-                      children: [
-                        IconSquare(
-                          iconFor(i.icon),
-                          bg: iconBg,
-                          fg: iconFg,
-                          size: compact ? 30 : 34,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                i.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: T.cardTitle.copyWith(
-                                  color: done || off ? c.muted : c.ink,
-                                  decoration: i.status == ItemStatus.skipped
-                                      ? TextDecoration.lineThrough
-                                      : null,
+                    child: LayoutBuilder(
+                      builder: (context, box) => Row(
+                        children: [
+                          IconSquare(
+                            iconFor(i.icon),
+                            bg: iconBg,
+                            fg: iconFg,
+                            size: compact ? 30 : 34,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  i.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.cardTitle.copyWith(
+                                    color: done || off ? c.muted : c.ink,
+                                    decoration: i.status == ItemStatus.skipped
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
                                 ),
-                              ),
-                              Row(
-                                children: [
-                                  if (missedDot) ...[
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: c.amber,
-                                        shape: BoxShape.circle,
+                                Row(
+                                  children: [
+                                    if (missedDot) ...[
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: c.amber,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Expanded(
+                                      child: Text(
+                                        meta,
+                                        // فكرة الهدية تنكتب كاملة في سطرين.
+                                        maxLines: i.icon == 'gift' ? 3 : 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: T.meta.copyWith(color: c.muted),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
                                   ],
-                                  Expanded(
-                                    child: Text(
-                                      meta,
-                                      // فكرة الهدية تنكتب كاملة في سطرين.
-                                      maxLines: i.icon == 'gift' ? 3 : 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: T.meta.copyWith(color: c.muted),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        if (tag != null) ...[
-                          const SizedBox(width: 6),
-                          NowTagPill(target: tag),
+                          // في الإطار الضيق (مع الأشرطة الجانبية) نشيل شارة الوقت.
+                          if (tag != null && box.maxWidth >= 240) ...[
+                            const SizedBox(width: 6),
+                            NowTagPill(target: tag),
+                          ],
+                          if (action != null) ...[
+                            const SizedBox(width: 6),
+                            action,
+                          ],
                         ],
-                        if (action != null) ...[
-                          const SizedBox(width: 6),
-                          action,
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -360,6 +364,11 @@ class ItemCard extends ConsumerWidget {
                   _PagesRow(item: i, date: date),
                 if (i.subs.isNotEmpty)
                   _Subs(item: i, date: date, enabled: !isFuture),
+                if (i.kind == ItemKind.meal &&
+                    !isFuture &&
+                    !off &&
+                    (!isToday || now >= i.start - 30))
+                  MealLogRow(item: i, date: date),
                 if (nested.isNotEmpty)
                   Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(22, 0, 8, 8),
@@ -850,6 +859,7 @@ class _WorkCard extends ConsumerWidget {
                             fmtRange(s, e % minutesPerDay),
                             if (item.subtitle == 'ذيل وردية أمس')
                               item.subtitle!,
+                            if (item.estimated) 'تقديري',
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

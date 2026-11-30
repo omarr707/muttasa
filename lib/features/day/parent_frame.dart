@@ -348,6 +348,7 @@ class ParentFrame extends ConsumerWidget {
                               // المدة تبان في شريط «مضى/باقي» تحت.
                               if (!inside) fmtDurShort(i.duration),
                               if (i.subtitle == 'ذيل وردية أمس') i.subtitle!,
+                              if (i.estimated) 'تقديري',
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

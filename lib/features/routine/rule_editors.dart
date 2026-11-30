@@ -24,6 +24,7 @@ Future<RuleConfig?> editRuleConfig(
     SavingsConfig() => _SavingsEditor(initial: initial),
     HealthConfig() => _HealthEditor(initial: initial),
     MotherConfig() => _MotherEditor(initial: initial),
+    FastingConfig() => FastingEditor(initial: initial),
   };
   return Navigator.of(context).push<RuleConfig>(
     MaterialPageRoute(builder: (_) => page, fullscreenDialog: true),
@@ -87,6 +88,11 @@ class _WorkEditorState extends State<_WorkEditor> {
       _days.values.firstOrNull ??
       const WorkPeriod(450, 960, breakStart: 720, breakEnd: 750);
   late bool _break = _base.hasBreak;
+  late bool _flexible = widget.initial.flexible;
+  late int _flexMinutes = widget.initial.flexMinutes;
+  late int _arriveFrom = widget.initial.arriveFrom;
+  late int _arriveTo = widget.initial.arriveTo;
+  late int _flexBreak = widget.initial.breakMinutes;
 
   void _applyPattern(WorkPattern p) {
     final base = switch (p) {
@@ -137,105 +143,168 @@ class _WorkEditorState extends State<_WorkEditor> {
             for (final e in _days.entries)
               e.key: [_withBreak(_same ? _base : e.value)],
           },
+          flexible: _flexible,
+          flexMinutes: _flexMinutes,
+          arriveFrom: _arriveFrom,
+          arriveTo: _arriveTo,
+          breakMinutes: _flexBreak,
         ),
       ),
       children: [
-        const FieldLabel('النمط'),
-        ChoiceChips<WorkPattern>(
-          values: WorkPattern.values,
-          label: (p) => p.label,
-          selected: (p) => p == _pattern,
-          onSelected: _applyPattern,
+        const FieldLabel('نوع الدوام'),
+        ChoiceChips<bool>(
+          values: const [false, true],
+          label: (v) => v ? 'مرن' : 'ثابت',
+          selected: (v) => v == _flexible,
+          onSelected: (v) => setState(() => _flexible = v),
         ),
-        const FieldLabel('أيام الدوام'),
-        WeekdayPicker(
-          selected: _days.keys.toSet(),
-          onChanged: (s) =>
-              setState(() => _days = {for (final d in s) d: _days[d] ?? _base}),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('نفس الوقت لكل الأيام'),
-          value: _same,
-          onChanged: (v) => setState(() {
-            _same = v;
-            _pattern = WorkPattern.custom;
-          }),
-        ),
-        if (_same) ...[
-          TimeRangeField(
-            start: _base.start,
-            end: _base.end,
-            durations: const [240, 360, 420, 480, 540, 600, 720],
-            onChanged: (s, e) => setState(
-              () => _base = WorkPeriod(
-                s,
-                e,
-                breakStart: _base.breakStart,
-                breakEnd: _base.breakEnd,
-              ),
-            ),
-          ),
-        ] else
-          for (final d in weekOrder.where(_days.containsKey)) ...[
-            FieldLabel(arabicWeekdays[d]!),
-            TimeRangeField(
-              compact: true,
-              start: _days[d]!.start,
-              end: _days[d]!.end,
-              onChanged: (s, e) => setState(() => _days[d] = WorkPeriod(s, e)),
-            ),
-          ],
-        if ((_same ? _base : _days.values.firstOrNull)?.crossesMidnight ??
-            false)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'الوردية تعبر منتصف الليل. ننام بعدها 7 ساعات تبدأ بعد نصف ساعة من نهايتها.',
-              style: TextStyle(color: c.ink2, fontSize: 12.5),
-            ),
-          ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('استراحة'),
-          subtitle: const Text('فجوة متاحة داخل الدوام، نحط فيها أشياء قصيرة'),
-          value: _break,
-          onChanged: (v) => setState(() {
-            _break = v;
-            if (v && !_base.hasBreak) {
-              _base = WorkPeriod(
-                _base.start,
-                _base.end,
-                breakStart: _base.start + 270,
-                breakEnd: _base.start + 300,
-              );
-            }
-          }),
-        ),
-        if (_break)
-          TimeRangeField(
-            compact: true,
-            start: _base.breakStart ?? 720,
-            end: _base.breakEnd ?? 750,
-            onChanged: (s, e) => setState(
-              () => _base = WorkPeriod(
-                _base.start,
-                _base.end,
-                breakStart: s,
-                breakEnd: e,
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            'الدوام يحجز الوقت فقط. الحضور اختياري وخارج نسبة الإنجاز.',
-            style: TextStyle(color: c.muted, fontSize: 12),
-          ),
-        ),
+        if (_flexible) ..._flexFields(c) else ..._fixedFields(c),
       ],
     );
   }
+
+  List<Widget> _flexFields(MColors c) => [
+    const FieldLabel('ساعات الدوام باليوم'),
+    ChoiceChips<int>(
+      values: const [360, 420, 480, 540, 600],
+      label: (m) => nums('${m ~/ 60}'),
+      selected: (m) => m == _flexMinutes,
+      onSelected: (m) => setState(() => _flexMinutes = m),
+    ),
+    const FieldLabel('توصل عادةً بين'),
+    TimeRangeField(
+      compact: true,
+      start: _arriveFrom,
+      end: _arriveTo,
+      onChanged: (s, e) => setState(() {
+        _arriveFrom = s;
+        _arriveTo = e;
+      }),
+    ),
+    const FieldLabel('الاستراحة'),
+    ChoiceChips<int>(
+      values: const [0, 15, 30, 60],
+      label: (m) => m == 0 ? 'بدون' : fmtDuration(m),
+      selected: (m) => m == _flexBreak,
+      onSelected: (m) => setState(() => _flexBreak = m),
+    ),
+    Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        'الاستراحة ما تنحسب من الساعات.',
+        style: TextStyle(color: c.muted, fontSize: 12),
+      ),
+    ),
+    const FieldLabel('أيام الدوام'),
+    WeekdayPicker(
+      selected: _days.keys.toSet(),
+      onChanged: (s) =>
+          setState(() => _days = {for (final d in s) d: _days[d] ?? _base}),
+    ),
+    Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        'قبل ما توصل نحجز الدوام على وقتك المعتاد (نتعلمه من آخر أسبوعين). '
+        'تضغط «وصلت» ويتحسب وقت طلعتك.',
+        style: TextStyle(color: c.muted, fontSize: 12),
+      ),
+    ),
+  ];
+
+  List<Widget> _fixedFields(MColors c) => [
+    const FieldLabel('النمط'),
+    ChoiceChips<WorkPattern>(
+      values: WorkPattern.values,
+      label: (p) => p.label,
+      selected: (p) => p == _pattern,
+      onSelected: _applyPattern,
+    ),
+    const FieldLabel('أيام الدوام'),
+    WeekdayPicker(
+      selected: _days.keys.toSet(),
+      onChanged: (s) =>
+          setState(() => _days = {for (final d in s) d: _days[d] ?? _base}),
+    ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('نفس الوقت لكل الأيام'),
+      value: _same,
+      onChanged: (v) => setState(() {
+        _same = v;
+        _pattern = WorkPattern.custom;
+      }),
+    ),
+    if (_same) ...[
+      TimeRangeField(
+        start: _base.start,
+        end: _base.end,
+        durations: const [240, 360, 420, 480, 540, 600, 720],
+        onChanged: (s, e) => setState(
+          () => _base = WorkPeriod(
+            s,
+            e,
+            breakStart: _base.breakStart,
+            breakEnd: _base.breakEnd,
+          ),
+        ),
+      ),
+    ] else
+      for (final d in weekOrder.where(_days.containsKey)) ...[
+        FieldLabel(arabicWeekdays[d]!),
+        TimeRangeField(
+          compact: true,
+          start: _days[d]!.start,
+          end: _days[d]!.end,
+          onChanged: (s, e) => setState(() => _days[d] = WorkPeriod(s, e)),
+        ),
+      ],
+    if ((_same ? _base : _days.values.firstOrNull)?.crossesMidnight ?? false)
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          'الوردية تعبر منتصف الليل. ننام بعدها 7 ساعات تبدأ بعد نصف ساعة من نهايتها.',
+          style: TextStyle(color: c.ink2, fontSize: 12.5),
+        ),
+      ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('استراحة'),
+      subtitle: const Text('فجوة متاحة داخل الدوام، نحط فيها أشياء قصيرة'),
+      value: _break,
+      onChanged: (v) => setState(() {
+        _break = v;
+        if (v && !_base.hasBreak) {
+          _base = WorkPeriod(
+            _base.start,
+            _base.end,
+            breakStart: _base.start + 270,
+            breakEnd: _base.start + 300,
+          );
+        }
+      }),
+    ),
+    if (_break)
+      TimeRangeField(
+        compact: true,
+        start: _base.breakStart ?? 720,
+        end: _base.breakEnd ?? 750,
+        onChanged: (s, e) => setState(
+          () => _base = WorkPeriod(
+            _base.start,
+            _base.end,
+            breakStart: s,
+            breakEnd: e,
+          ),
+        ),
+      ),
+    Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        'الدوام يحجز الوقت فقط. الحضور اختياري وخارج نسبة الإنجاز.',
+        style: TextStyle(color: c.muted, fontSize: 12),
+      ),
+    ),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -550,6 +619,7 @@ class _FlexEditorState extends State<_FlexEditor> {
   late Day? _khatmaBy = widget.initial.khatmaBy;
   late bool _asFrame = widget.initial.asFrame;
   late bool _quiet = widget.initial.quiet;
+  late bool _companion = widget.initial.companion;
   late final List<FrameStep> _steps = [...widget.initial.steps];
 
   @override
@@ -648,6 +718,7 @@ class _FlexEditorState extends State<_FlexEditor> {
           asFrame: _asFrame && _duration >= 45,
           quiet: _quiet,
           steps: _asFrame ? _steps : const [],
+          companion: _companion && !_asFrame,
         ),
       ),
       children: [
@@ -835,6 +906,17 @@ class _FlexEditorState extends State<_FlexEditor> {
               onChanged: (v) => setState(() => _quiet = v),
             ),
           ],
+          if (widget.initial.kind == RuleKind.habit && !_asFrame)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.headphones_outlined),
+              title: const Text('مصاحب'),
+              subtitle: const Text(
+                'يمشي مع نشاط ثاني (استماع أثناء الدوام أو المشي)، ما يحجز وقت ويطلع شريط جنب الجدول',
+              ),
+              value: _companion,
+              onChanged: (v) => setState(() => _companion = v),
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('وقت اختياري'),
@@ -1703,4 +1785,83 @@ class _MotherEditorState extends State<_MotherEditor> {
     );
   }
   return (const [], false);
+}
+
+// ---------------------------------------------------------------------------
+// الصيام المتقطع
+// ---------------------------------------------------------------------------
+
+class FastingEditor extends StatefulWidget {
+  const FastingEditor({super.key, required this.initial});
+  final FastingConfig initial;
+  @override
+  State<FastingEditor> createState() => _FastingEditorState();
+}
+
+class _FastingEditorState extends State<FastingEditor> {
+  late FastingConfig _f = widget.initial;
+  late bool _everyDay = _f.weekdays.length == 7;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return _EditorScaffold(
+      title: 'الصيام المتقطع',
+      canSave: _f.weekdays.isNotEmpty,
+      onSave: () => Navigator.pop(context, _f),
+      children: [
+        const _Disclaimer(
+          'تنظيم أوقات فقط، بدون نصائح طبية. لو عندك حالة صحية استشر طبيبك.',
+        ),
+        const FieldLabel('النظام'),
+        Segmented<FastPattern>(
+          values: FastPattern.values,
+          labels: [for (final p in FastPattern.values) nums(p.label)],
+          selected: _f.pattern,
+          onChanged: (p) => setState(() => _f = _f.copyWith(pattern: p)),
+        ),
+        const FieldLabel('نافذة الأكل'),
+        TimeField(
+          label: 'أول وجبة',
+          value: _f.firstMeal,
+          onChanged: (m) => setState(() => _f = _f.copyWith(firstMeal: m)),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'آخر وجبة تخلص ${fmtTime(_f.lastMeal % minutesPerDay)}، والوجبات تنحط داخل النافذة تلقائيًا.',
+            style: TextStyle(color: c.ink2, fontSize: 12.5),
+          ),
+        ),
+        const FieldLabel('الأيام'),
+        Segmented<bool>(
+          values: const [true, false],
+          labels: const ['كل يوم', 'أيام محددة'],
+          selected: _everyDay,
+          onChanged: (v) => setState(() {
+            _everyDay = v;
+            if (v) _f = _f.copyWith(weekdays: {1, 2, 3, 4, 5, 6, 7});
+          }),
+        ),
+        if (!_everyDay) ...[
+          const SizedBox(height: 8),
+          WeekdayPicker(
+            selected: _f.weekdays,
+            onChanged: (s) => setState(() => _f = _f.copyWith(weekdays: s)),
+          ),
+        ],
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('تنبيه «بدأت نافذة الأكل»'),
+          subtitle: const Text('وتنبيه قبل نهايتها بنص ساعة'),
+          value: _f.notify,
+          onChanged: (v) => setState(() => _f = _f.copyWith(notify: v)),
+        ),
+        Text(
+          'الماء مسموح وقت الصيام، وتذكيراته تكمل عادي.',
+          style: TextStyle(color: c.muted, fontSize: 12),
+        ),
+      ],
+    );
+  }
 }

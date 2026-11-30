@@ -12,7 +12,11 @@ import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'add_sheet.dart';
 import 'breathe_sheet.dart';
+import 'flex_work.dart';
 import 'friday_sheet.dart';
+import 'meals.dart';
+import 'rails.dart';
+import '../lists/task_lists.dart' show DueListsCard;
 import 'season_card.dart';
 import 'item_card.dart';
 import 'hour_grid.dart';
@@ -164,9 +168,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ? null
           : _Fabs(
               onAdd: () => showAddSheet(context, ref, date),
-              onRearrange: date.isBefore(today)
-                  ? null
-                  : () => _dayTools(context, date, plan, isToday),
+              onRearrange: null,
             ),
       body: SafeArea(
         bottom: false,
@@ -225,6 +227,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                         ],
                       ),
                     ),
+                    if (!date.isBefore(today))
+                      IconButton(
+                        tooltip: 'رتّب أو خفّف يومي',
+                        onPressed: () =>
+                            _dayTools(context, date, plan, isToday),
+                        icon: Icon(Icons.auto_fix_high, color: c.accent),
+                      ),
                     _MiniRing(
                       progress: dayProgress(plan),
                       label: isToday
@@ -308,6 +317,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                       if (!date.isAfter(today))
                         _HabitChips(date: date, plan: plan),
                       SeasonCards(date: date, plan: plan),
+                      WorkArriveCard(date: date, plan: plan),
+                      DueListsCard(date: date),
                       if (missed.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         MissedBar(
@@ -493,7 +504,27 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         ? [for (final l in dayQuitLines(ref, date, plan)) QuitAltEntry(l)]
         : const <QuitAltEntry>[];
 
-    if (items.isEmpty && lines.isEmpty && fridayGroup == null && alts.isEmpty) {
+    // السناك المسجّل، وسطور بداية الصيام (عشان الشريط يلقى له مكان).
+    final snackRaw = ref.watch(
+      appDataProvider.select((d) => d.meta['snack.${date.key}']),
+    );
+    final snacks = _filter == _Filter.all && snackRaw != null
+        ? [
+            for (final (k, (m, t)) in snacksOf({
+              'snack.${date.key}': snackRaw,
+            }, date).indexed)
+              SnackEntry(m, t, k),
+          ]
+        : const <SnackEntry>[];
+    final railMarks = _filter == _Filter.all
+        ? plan.rails.where((r) => r.kind == RailKind.fast).toList()
+        : const <SideRail>[];
+
+    if (items.isEmpty &&
+        lines.isEmpty &&
+        fridayGroup == null &&
+        alts.isEmpty &&
+        snacks.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.all(24),
@@ -515,6 +546,18 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       for (final i in items) (i.start, i),
       for (final l in lines) (l.minute, l),
       for (final a in alts) (a.line.minute, a),
+      // السناك داخل وقت الإطار ينعرض بعده (الإطار ما يضم إلا عناصر الجدول).
+      for (final sn in snacks)
+        (
+          items
+                  .where(isContainer)
+                  .where((f) => sn.minute >= f.start && sn.minute < f.end)
+                  .firstOrNull
+                  ?.end ??
+              sn.minute,
+          sn,
+        ),
+      for (final rm in railMarks) (rm.start, rm),
       if (fridayGroup != null) (fridayGroup.start, fridayGroup),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
@@ -525,7 +568,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       final frames = [...items.where(isContainer), ...virtual];
       if (frames.isNotEmpty) {
         PlanItem? frameAt(int m, Object o) =>
-            o is _FridayGroup || (o is PlanItem && isContainer(o))
+            o is _FridayGroup ||
+                o is SnackEntry ||
+                o is SideRail ||
+                (o is PlanItem && isContainer(o))
             ? null
             : frames.where((f) => m >= f.start && m < f.end).firstOrNull;
         final all = <(int, Object)>[
@@ -572,6 +618,24 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               ),
             ],
           ),
+        );
+      }
+      if (e is SnackEntry) {
+        return Row(
+          children: [
+            timeCol(null),
+            Expanded(
+              child: SnackTile(entry: e, date: date),
+            ),
+          ],
+        );
+      }
+      if (e is SideRail) {
+        return Row(
+          children: [
+            timeCol(e.start, top: 8),
+            Expanded(child: RailMarkTile(rail: e)),
+          ],
         );
       }
       if (e is QuitAltEntry) {
@@ -635,15 +699,78 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       );
     }
 
-    List<Widget> build(List<(int, Object)> list) => [
-      for (final (_, e) in list)
-        e is PlanItem
+    // الأشرطة الجانبية: مسار على الطرف الثاني، بعيد عن الساعات.
+    final rails = _filter == _Filter.all ? plan.rails : const <SideRail>[];
+    (int, int) spanOf((int, Object) x) {
+      final o = x.$2;
+      if (o is PlanItem) {
+        return (o.start, o.end > o.start ? o.end : o.start + 1);
+      }
+      if (o is SideRail) return (o.start, o.start + 1);
+      return (x.$1, x.$1 + 1);
+    }
+
+    List<Widget> build(List<(int, Object)> list) {
+      final out = <Widget>[];
+      for (var k = 0; k < list.length; k++) {
+        final e = list[k].$2;
+        final w = e is PlanItem
             ? KeyedSubtree(
                 key: _rowKeys.putIfAbsent(e.key, GlobalKey.new),
                 child: row(e),
               )
-            : row(e),
-    ];
+            : row(e);
+        if (rails.isEmpty) {
+          out.add(w);
+          continue;
+        }
+        RailSeg? seg(RailKind kind) {
+          final (s0, e0) = spanOf(list[k]);
+          final rl = railOver(rails, kind, s0, e0);
+          if (rl == null) return null;
+          bool covers(int j) {
+            if (j < 0 || j >= list.length) return false;
+            final (ss, ee) = spanOf(list[j]);
+            return railOver(rails, kind, ss, ee) == rl;
+          }
+
+          // الإطار الطويل: نرسم الجزء اللي يغطيه الشريط من ارتفاعه بس.
+          final long = e0 - s0 > 60;
+          final from = long && rl.start > s0
+              ? (rl.start - s0) / (e0 - s0)
+              : 0.0;
+          final to = long && rl.end < e0 ? (rl.end - s0) / (e0 - s0) : 1.0;
+          return RailSeg(
+            rl,
+            first: from > 0 || !covers(k - 1),
+            last: to < 1 || !covers(k + 1),
+            from: from,
+            to: to,
+          );
+        }
+
+        out.add(
+          Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: railLaneWidth),
+                child: w,
+              ),
+              PositionedDirectional(
+                end: 0,
+                top: 0,
+                bottom: 0,
+                child: RailLane(
+                  fast: seg(RailKind.fast),
+                  listen: seg(RailKind.listen),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return out;
+    }
 
     if (!isToday || _filter == _Filter.done) return build(entries);
 
@@ -653,6 +780,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (o is PlanItem) return o.end <= now;
       if (o is _FridayGroup) return o.end <= now;
       if (o is QuitAltEntry) return o.line.minute < now;
+      if (o is SnackEntry) return o.minute < now - 60;
+      if (o is SideRail) return o.end <= now;
       return (o as ReminderLine).minute < now;
     }
 
@@ -889,7 +1018,12 @@ class _HabitChips extends ConsumerWidget {
           )
         : const <QuitPlan>[];
     final shownQuit = quits.where((q) => !q.isPrivate).firstOrNull;
-    if (water.isEmpty && breathe == null && stands.isEmpty && quits.isEmpty) {
+    final meals = plan.items.where((i) => i.kind == ItemKind.meal).toList();
+    if (water.isEmpty &&
+        breathe == null &&
+        stands.isEmpty &&
+        quits.isEmpty &&
+        meals.isEmpty) {
       return const SizedBox.shrink();
     }
     final standDone = ref.watch(
@@ -997,6 +1131,26 @@ class _HabitChips extends ConsumerWidget {
                   lineKey: nextStand?.key,
                   seed: standDone,
                 ),
+              ),
+            ],
+            if (meals.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              chip(
+                icon: Icons.restaurant,
+                label:
+                    'وجبات ${fmtCount(meals.where((i) => i.isDoneLike).length, meals.length)}',
+                done: meals.every((i) => i.isDoneLike),
+                onTap: () {
+                  final next = meals.where((i) => !i.isDoneLike).firstOrNull;
+                  if (next != null) showItemSheet(context, ref, next, date);
+                },
+              ),
+              const SizedBox(width: 8),
+              chip(
+                icon: Icons.add,
+                label: 'سناك',
+                fg: c.accent,
+                onTap: () => showSnackSheet(context, ref, date),
               ),
             ],
             // ترك عادة: «يوم 50» و«جاتني رغبة». العادة الخاصة ما يظهر يومها.

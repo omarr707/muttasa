@@ -57,6 +57,12 @@ IconData iconFor(String name) => switch (name) {
   'games' => Icons.sports_esports_outlined,
   'youtube' => Icons.smart_display_outlined,
   'fun' => Icons.interests_outlined,
+  'fast' => Icons.hourglass_bottom,
+  'headphones' => Icons.headphones_outlined,
+  'snack' => Icons.cookie_outlined,
+  'list' => Icons.checklist,
+  'cart' => Icons.shopping_cart_outlined,
+  'bills' => Icons.receipt_long_outlined,
   _ => Icons.star_outline,
 };
 
@@ -72,4 +78,5 @@ const pickableIcons = [
   'water',
   'sun',
   'moon',
+  'headphones',
 ];

@@ -1,0 +1,1005 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:schedule_core/schedule_core.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../core/icons.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../../state/providers.dart';
+
+// ---------------------------------------------------------------------------
+// النموذج: القوائم تعيش في meta['lists'] كـ JSON.
+// ---------------------------------------------------------------------------
+
+enum ListRepeat {
+  none('بدون تكرار'),
+  monthly('كل شهر'),
+  payday('يوم الراتب');
+
+  const ListRepeat(this.label);
+  final String label;
+}
+
+class ListEntry {
+  const ListEntry({
+    required this.id,
+    this.title = '',
+    this.cost,
+    this.done = false,
+    this.date,
+    this.start,
+  });
+  final String id;
+  final String title;
+  final int? cost;
+  final bool done;
+
+  /// لها وقت = تدخل الجدول (مهمة لمرة وحدة بمفتاح [oneOffId]).
+  final Day? date;
+  final int? start;
+
+  String get oneOffId => 'list-$id';
+  bool get timed => date != null && start != null;
+
+  ListEntry copyWith({
+    String? title,
+    int? cost,
+    bool clearCost = false,
+    bool? done,
+    Day? date,
+    int? start,
+    bool clearTime = false,
+  }) => ListEntry(
+    id: id,
+    title: title ?? this.title,
+    cost: clearCost ? null : (cost ?? this.cost),
+    done: done ?? this.done,
+    date: clearTime ? null : (date ?? this.date),
+    start: clearTime ? null : (start ?? this.start),
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    't': title,
+    if (cost != null) 'c': cost,
+    if (done) 'd': true,
+    if (date != null) 'day': date!.key,
+    if (start != null) 's': start,
+  };
+  factory ListEntry.fromJson(Map<String, Object?> j) => ListEntry(
+    id: j['id']! as String,
+    title: (j['t'] as String?) ?? '',
+    cost: j['c'] as int?,
+    done: (j['d'] as bool?) ?? false,
+    date: j['day'] == null ? null : Day.parse(j['day']! as String),
+    start: j['s'] as int?,
+  );
+}
+
+class TaskList {
+  const TaskList({
+    required this.id,
+    required this.title,
+    this.icon = 'list',
+    this.repeat = ListRepeat.none,
+    this.monthDay = 1,
+    this.entries = const [],
+    this.period,
+  });
+  final String id;
+  final String title;
+  final String icon;
+  final ListRepeat repeat;
+
+  /// للتكرار الشهري: يوم الشهر.
+  final int monthDay;
+  final List<ListEntry> entries;
+
+  /// آخر فترة انمسحت فيها العلامات (YYYY-MM).
+  final String? period;
+
+  static const miscId = 'misc';
+  bool get isMisc => id == miscId;
+
+  List<ListEntry> get real =>
+      entries.where((e) => e.title.trim().isNotEmpty).toList();
+  int get total => real.fold(0, (a, e) => a + (e.cost ?? 0));
+  int get paid =>
+      real.where((e) => e.done).fold(0, (a, e) => a + (e.cost ?? 0));
+  bool get hasCost => real.any((e) => e.cost != null);
+
+  TaskList copyWith({
+    String? title,
+    String? icon,
+    ListRepeat? repeat,
+    int? monthDay,
+    List<ListEntry>? entries,
+    String? period,
+  }) => TaskList(
+    id: id,
+    title: title ?? this.title,
+    icon: icon ?? this.icon,
+    repeat: repeat ?? this.repeat,
+    monthDay: monthDay ?? this.monthDay,
+    entries: entries ?? this.entries,
+    period: period ?? this.period,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'icon': icon,
+    'repeat': repeat.name,
+    'monthDay': monthDay,
+    'entries': [for (final e in entries) e.toJson()],
+    if (period != null) 'period': period,
+  };
+  factory TaskList.fromJson(Map<String, Object?> j) => TaskList(
+    id: j['id']! as String,
+    title: j['title']! as String,
+    icon: (j['icon'] as String?) ?? 'list',
+    repeat: ListRepeat.values.byName((j['repeat'] as String?) ?? 'none'),
+    monthDay: (j['monthDay'] as int?) ?? 1,
+    entries: [
+      for (final x in (j['entries'] as List?) ?? const [])
+        ListEntry.fromJson((x as Map).cast<String, Object?>()),
+    ],
+    period: j['period'] as String?,
+  );
+
+  /// نص للمشاركة.
+  String shareText(String currency) {
+    final b = StringBuffer(title)..writeln();
+    for (final e in real) {
+      b.write(e.done ? '✓ ' : '□ ');
+      b.write(e.title.trim());
+      if (e.cost != null) b.write(' · ${fmtThousands(e.cost!)} $currency');
+      b.writeln();
+    }
+    if (hasCost) {
+      b.writeln('المجموع ${fmtThousands(total)} $currency');
+    }
+    return b.toString().trim();
+  }
+}
+
+const _metaKey = 'lists';
+
+/// القوائم المحفوظة (ومعها «مهام متفرقة» دائمًا).
+final taskListsProvider = Provider<List<TaskList>>((ref) {
+  final raw = ref.watch(appDataProvider.select((d) => d.meta[_metaKey]));
+  final out = <TaskList>[];
+  if (raw != null && raw.isNotEmpty) {
+    try {
+      for (final x in jsonDecode(raw) as List) {
+        out.add(TaskList.fromJson((x as Map).cast<String, Object?>()));
+      }
+    } catch (_) {}
+  }
+  if (!out.any((l) => l.isMisc)) {
+    out.add(const TaskList(id: TaskList.miscId, title: 'مهام متفرقة'));
+  }
+  return out;
+});
+
+int _payDay(WidgetRef ref) {
+  final d = ref.read(appDataProvider);
+  for (final r in d.rules) {
+    final c = r.config;
+    if (c is SavingsConfig && r.validTo == null) return c.payDay;
+  }
+  return 27;
+}
+
+/// يوم استحقاق القائمة في شهر [d] (الشهر الأقصر يأخذ آخر يوم).
+Day? dueDayOf(TaskList l, Day d, int payDay) {
+  if (l.repeat == ListRepeat.none) return null;
+  final want = l.repeat == ListRepeat.payday ? payDay : l.monthDay;
+  final last = DateTime.utc(d.year, d.month + 1, 0).day;
+  return Day(d.year, d.month, want.clamp(1, last));
+}
+
+String _periodOf(Day d) => '${d.year}-${d.month}';
+
+Future<void> saveLists(WidgetRef ref, List<TaskList> lists) =>
+    _saveAll(ProviderScope.containerOf(ref.context, listen: false), lists);
+
+Future<void> _saveAll(ProviderContainer c, List<TaskList> lists) => c
+    .read(appDataProvider.notifier)
+    .setMeta(_metaKey, jsonEncode([for (final l in lists) l.toJson()]));
+
+Future<void> saveList(WidgetRef ref, TaskList l) =>
+    _saveOne(ProviderScope.containerOf(ref.context, listen: false), l);
+
+Future<void> _saveOne(ProviderContainer c, TaskList l) {
+  final all = [...c.read(taskListsProvider)];
+  final i = all.indexWhere((x) => x.id == l.id);
+  if (i >= 0) {
+    all[i] = l;
+  } else {
+    all.insert(all.length - 1 < 0 ? 0 : all.length - 1, l);
+  }
+  return _saveAll(c, all);
+}
+
+/// المتكررة: لما يجي يوم استحقاقها في شهر جديد تنمسح العلامات.
+Future<void> resetDueLists(WidgetRef ref, Day today) async {
+  final lists = ref.read(taskListsProvider);
+  final pay = _payDay(ref);
+  var changed = false;
+  final out = [
+    for (final l in lists)
+      () {
+        final due = dueDayOf(l, today, pay);
+        if (due == null || today.isBefore(due)) return l;
+        final p = _periodOf(today);
+        if (l.period == p) return l;
+        changed = true;
+        return l.copyWith(
+          period: p,
+          entries: [for (final e in l.entries) e.copyWith(done: false)],
+        );
+      }(),
+  ];
+  if (changed) await saveLists(ref, out);
+}
+
+String _newId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+
+// ---------------------------------------------------------------------------
+// تبويب «مهامي»
+// ---------------------------------------------------------------------------
+
+class MyListsScreen extends ConsumerStatefulWidget {
+  const MyListsScreen({super.key});
+  @override
+  ConsumerState<MyListsScreen> createState() => _MyListsScreenState();
+}
+
+class _MyListsScreenState extends ConsumerState<MyListsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => resetDueLists(ref, ref.read(todayProvider)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final lists = ref.watch(taskListsProvider);
+    final currency = ref.watch(
+      appDataProvider.select((d) => d.profile?.currency ?? 'ريال'),
+    );
+    final ordered = [
+      ...lists.where((l) => !l.isMisc),
+      ...lists.where((l) => l.isMisc),
+    ];
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          children: [
+            const Text(
+              'مهامي',
+              style: TextStyle(
+                fontFamily: fontDisplay,
+                fontWeight: FontWeight.w600,
+                fontSize: 19,
+              ),
+            ),
+            Text(
+              'قوائم بعلامة صح وتكلفة. المهمة بدون وقت تبقى هنا، واللي لها وقت تدخل يومك.',
+              style: TextStyle(color: c.ink2),
+            ),
+            const SizedBox(height: 12),
+            for (final l in ordered)
+              _ListTile(
+                list: l,
+                currency: currency,
+                onTap: () => openTaskList(context, l.id),
+              ),
+            const SizedBox(height: 4),
+            PillButton(
+              label: '+ قائمة جديدة',
+              expand: true,
+              onPressed: () => createTaskList(context, ref),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ListTile extends StatelessWidget {
+  const _ListTile({
+    required this.list,
+    required this.currency,
+    required this.onTap,
+  });
+  final TaskList list;
+  final String currency;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final real = list.real;
+    final done = real.where((e) => e.done).length;
+    final parts = <String>[
+      if (list.isMisc)
+        '${nums(real.where((e) => !e.timed && !e.done).length)} بدون وقت'
+      else
+        fmtCount(done, real.length),
+      if (list.hasCost)
+        'باقي ${fmtThousands(list.total - list.paid)} $currency',
+      if (list.repeat != ListRepeat.none) list.repeat.label,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: MCard(
+        onTap: onTap,
+        child: Row(
+          children: [
+            IconSquare(iconFor(list.icon)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(list.title, style: T.cardTitle),
+                  Text(
+                    nums(parts.join(' · ')),
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_left, color: c.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
+  final ctrl = TextEditingController();
+  var icon = 'list';
+  var repeat = ListRepeat.none;
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          16 + MediaQuery.viewInsetsOf(ctx).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetHeader('قائمة جديدة'),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'مثلًا: يوم الراتب، مقاضي البيت',
+              ),
+            ),
+            const FieldLabel('الرمز'),
+            ChoiceChips<String>(
+              values: const ['list', 'bills', 'cart', 'gift', 'check'],
+              label: (i) => switch (i) {
+                'bills' => 'فواتير',
+                'cart' => 'مقاضي',
+                'gift' => 'هدايا',
+                'check' => 'مهام',
+                _ => 'قائمة',
+              },
+              selected: (i) => i == icon,
+              onSelected: (i) => set(() => icon = i),
+            ),
+            const FieldLabel('التكرار'),
+            Segmented<ListRepeat>(
+              values: ListRepeat.values,
+              labels: [for (final r in ListRepeat.values) r.label],
+              selected: repeat,
+              onChanged: (r) => set(() => repeat = r),
+            ),
+            const SizedBox(height: 16),
+            PrimaryButton(
+              label: 'أنشئ القائمة',
+              onPressed: () => Navigator.pop(ctx, true),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  final title = ctrl.text.trim();
+  ctrl.dispose();
+  if (ok != true || title.isEmpty) return;
+  final l = TaskList(
+    id: _newId(),
+    title: title,
+    icon: icon,
+    repeat: repeat,
+    monthDay: ref.read(todayProvider).day,
+    period: _periodOf(ref.read(todayProvider)),
+  );
+  await saveList(ref, l);
+  if (context.mounted) await openTaskList(context, l.id);
+}
+
+Future<void> openTaskList(BuildContext context, String id) => Navigator.of(
+  context,
+  rootNavigator: true,
+).push(MaterialPageRoute<void>(builder: (_) => TaskListScreen(id: id)));
+
+// ---------------------------------------------------------------------------
+// القائمة نفسها: Enter يضيف سطر، المربع للعلامة، والتكلفة جنب كل مهمة.
+// ---------------------------------------------------------------------------
+
+class TaskListScreen extends ConsumerStatefulWidget {
+  const TaskListScreen({super.key, required this.id});
+  final String id;
+  @override
+  ConsumerState<TaskListScreen> createState() => _TaskListScreenState();
+}
+
+class _TaskListScreenState extends ConsumerState<TaskListScreen> {
+  late TaskList _l;
+  final _titles = <String, TextEditingController>{};
+  final _costs = <String, TextEditingController>{};
+  final _focus = <String, FocusNode>{};
+  Timer? _save;
+  bool _deleted = false;
+  late final ProviderContainer _container = ProviderScope.containerOf(
+    context,
+    listen: false,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _container;
+    _l = ref
+        .read(taskListsProvider)
+        .firstWhere(
+          (l) => l.id == widget.id,
+          orElse: () => TaskList(id: widget.id, title: 'قائمة'),
+        );
+    if (_l.entries.isEmpty || _l.entries.last.title.trim().isNotEmpty) {
+      _l = _l.copyWith(
+        entries: [
+          ..._l.entries,
+          ListEntry(id: _newId()),
+        ],
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _save?.cancel();
+    _flush();
+    for (final x in _titles.values) {
+      x.dispose();
+    }
+    for (final x in _costs.values) {
+      x.dispose();
+    }
+    for (final x in _focus.values) {
+      x.dispose();
+    }
+    super.dispose();
+  }
+
+  void _flush() {
+    if (_deleted) return;
+    // سطر فاضي ما ينحفظ.
+    final clean = _l.copyWith(
+      entries: _l.entries.where((e) => e.title.trim().isNotEmpty).toList(),
+    );
+    _saveOne(_container, clean);
+  }
+
+  void _changed(TaskList l) {
+    setState(() => _l = l);
+    _save?.cancel();
+    _save = Timer(const Duration(milliseconds: 500), _flush);
+  }
+
+  void _update(ListEntry e) => _changed(
+    _l.copyWith(entries: [for (final x in _l.entries) x.id == e.id ? e : x]),
+  );
+
+  void _insertAfter(ListEntry e) {
+    final n = ListEntry(id: _newId());
+    final list = [..._l.entries];
+    list.insert(list.indexWhere((x) => x.id == e.id) + 1, n);
+    _changed(_l.copyWith(entries: list));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _focus[n.id]?.requestFocus(),
+    );
+  }
+
+  Future<void> _toggle(ListEntry e) async {
+    final v = !e.done;
+    _update(e.copyWith(done: v));
+    if (e.timed) {
+      final n = ref.read(appDataProvider.notifier);
+      if (v) {
+        final plan = ref.read(dayPlanProvider(e.date!));
+        final i = plan.byKey('once:${e.oneOffId}');
+        if (i != null) await n.markDone(e.date!, i);
+      } else {
+        await n.undo(e.date!, 'once:${e.oneOffId}');
+      }
+    }
+  }
+
+  Future<void> _schedule(ListEntry e) async {
+    final n = ref.read(appDataProvider.notifier);
+    if (e.timed) {
+      final remove = await showModalBottomSheet<bool>(
+        context: context,
+        useRootNavigator: true,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.event_busy_outlined),
+                title: const Text('شيل الوقت'),
+                subtitle: const Text('ترجع للقائمة بس، وتطلع من الجدول'),
+                onTap: () => Navigator.pop(ctx, true),
+              ),
+              ListTile(
+                leading: const Icon(Icons.schedule),
+                title: const Text('غيّر الوقت'),
+                onTap: () => Navigator.pop(ctx, false),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (remove == null) return;
+      await n.deleteOneOff(e.oneOffId);
+      if (remove) {
+        _update(e.copyWith(clearTime: true));
+        return;
+      }
+    }
+    if (!mounted) return;
+    final today = ref.read(todayProvider);
+    final d = await showDatePicker(
+      context: context,
+      firstDate: today.at(0),
+      lastDate: today.add(365).at(0),
+      initialDate: (e.date ?? today).at(0),
+    );
+    if (d == null || !mounted) return;
+    final t = await pickTime(
+      context,
+      initial: e.start ?? 20 * 60,
+      title: 'متى؟',
+    );
+    if (t == null) return;
+    final day = Day.fromDateTime(d);
+    await n.addOneOff(
+      OneOff(
+        id: e.oneOffId,
+        kind: OneOffKind.task,
+        title: e.title.trim().isEmpty ? 'مهمة' : e.title.trim(),
+        date: day,
+        start: t,
+        duration: 15,
+        icon: 'check',
+        note: _l.title,
+      ),
+    );
+    _update(e.copyWith(date: day, start: t));
+  }
+
+  Future<void> _settings() async {
+    var repeat = _l.repeat;
+    var title = _l.title;
+    final ctrl = TextEditingController(text: title);
+    final res = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            16 + MediaQuery.viewInsetsOf(ctx).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHeader('القائمة'),
+              if (!_l.isMisc)
+                TextField(
+                  controller: ctrl,
+                  decoration: const InputDecoration(labelText: 'الاسم'),
+                ),
+              if (!_l.isMisc) ...[
+                const FieldLabel('التكرار'),
+                Segmented<ListRepeat>(
+                  values: ListRepeat.values,
+                  labels: [for (final r in ListRepeat.values) r.label],
+                  selected: repeat,
+                  onChanged: (r) => set(() => repeat = r),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'المتكررة تنمسح علاماتها في يومها كل شهر، والمهام تبقى.',
+                  style: T.meta.copyWith(color: ctx.c.muted),
+                ),
+              ],
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.remove_done),
+                title: const Text('امسح العلامات'),
+                onTap: () => Navigator.pop(ctx, 'clear'),
+              ),
+              if (!_l.isMisc)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.delete_outline, color: ctx.c.amber),
+                  title: Text(
+                    'احذف القائمة',
+                    style: TextStyle(color: ctx.c.amber),
+                  ),
+                  onTap: () => Navigator.pop(ctx, 'delete'),
+                ),
+              const SizedBox(height: 8),
+              PrimaryButton(
+                label: 'احفظ',
+                onPressed: () => Navigator.pop(ctx, 'save'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    title = ctrl.text.trim();
+    ctrl.dispose();
+    if (!mounted || res == null) return;
+    switch (res) {
+      case 'clear':
+        _changed(
+          _l.copyWith(
+            entries: [for (final e in _l.entries) e.copyWith(done: false)],
+          ),
+        );
+      case 'delete':
+        _save?.cancel();
+        final n = ref.read(appDataProvider.notifier);
+        for (final e in _l.entries.where((e) => e.timed)) {
+          await n.deleteOneOff(e.oneOffId);
+        }
+        await saveLists(ref, [
+          for (final l in ref.read(taskListsProvider))
+            if (l.id != _l.id) l,
+        ]);
+        _deleted = true;
+        if (mounted) Navigator.pop(context);
+      case 'save':
+        _changed(
+          _l.copyWith(
+            title: title.isEmpty ? _l.title : title,
+            repeat: repeat,
+            monthDay: _l.repeat == repeat ? null : ref.read(todayProvider).day,
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final currency = ref.watch(
+      appDataProvider.select((d) => d.profile?.currency ?? 'ريال'),
+    );
+    final logs = ref.watch(appDataProvider.select((d) => d.logs));
+    final pay = _payDay(ref);
+    final due = dueDayOf(_l, ref.watch(todayProvider), pay);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_l.title),
+        actions: [
+          IconButton(
+            tooltip: 'شارك كنص',
+            icon: const Icon(Icons.ios_share),
+            onPressed: _l.real.isEmpty
+                ? null
+                : () => SharePlus.instance.share(
+                    ShareParams(text: nums(_l.shareText(currency))),
+                  ),
+          ),
+          IconButton(
+            tooltip: 'إعدادات القائمة',
+            icon: const Icon(Icons.more_vert),
+            onPressed: _settings,
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+          children: [
+            if (due != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.repeat, size: 16, color: c.muted),
+                    const SizedBox(width: 6),
+                    Text(
+                      nums(
+                        '${_l.repeat.label} · ${due.day}. تطلع لك بطاقتها في يومي.',
+                      ),
+                      style: T.meta.copyWith(color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+            Container(
+              decoration: BoxDecoration(
+                color: c.card,
+                border: Border.all(color: c.line),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  for (final e in _l.entries)
+                    _row(
+                      c,
+                      e,
+                      logs[recordKey(
+                                e.date ?? const Day(2000, 1, 1),
+                                'once:${e.oneOffId}',
+                              )]
+                              ?.status ==
+                          ItemStatus.done,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'اكتب مهمة واضغط Enter ينزل سطر جديد. التكلفة اختيارية.',
+              style: T.meta.copyWith(color: c.muted),
+            ),
+            if (_l.hasCost) ...[
+              const SizedBox(height: 14),
+              _Totals(list: _l, currency: currency),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(MColors c, ListEntry e, bool loggedDone) {
+    final done = e.done || loggedDone;
+    final t = _titles.putIfAbsent(
+      e.id,
+      () => TextEditingController(text: e.title),
+    );
+    final k = _costs.putIfAbsent(
+      e.id,
+      () => TextEditingController(text: e.cost == null ? '' : '${e.cost}'),
+    );
+    final f = _focus.putIfAbsent(e.id, FocusNode.new);
+    final last = e.id == _l.entries.last.id;
+    return Container(
+      decoration: BoxDecoration(
+        border: last ? null : Border(bottom: BorderSide(color: c.line)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Checkbox(
+                value: done,
+                onChanged: e.title.trim().isEmpty ? null : (_) => _toggle(e),
+                activeColor: c.good,
+                visualDensity: VisualDensity.compact,
+              ),
+              Expanded(
+                child: TextField(
+                  controller: t,
+                  focusNode: f,
+                  textInputAction: TextInputAction.next,
+                  style: T.body.copyWith(
+                    decoration: done ? TextDecoration.lineThrough : null,
+                    color: done ? c.muted : c.ink,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    hintText: last ? 'مهمة جديدة…' : null,
+                  ),
+                  onChanged: (v) => _update(e.copyWith(title: v)),
+                  onSubmitted: (v) {
+                    if (v.trim().isEmpty) return;
+                    _insertAfter(e);
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 74,
+                child: TextField(
+                  controller: k,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textAlign: TextAlign.end,
+                  style: T.body.copyWith(
+                    fontSize: 13,
+                    color: done ? c.muted : c.ink2,
+                  ),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    hintText: 'التكلفة',
+                  ),
+                  onChanged: (v) => _update(
+                    v.isEmpty
+                        ? e.copyWith(clearCost: true)
+                        : e.copyWith(cost: int.tryParse(v)),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: e.timed ? 'الوقت' : 'حط لها وقت',
+                visualDensity: VisualDensity.compact,
+                onPressed: e.title.trim().isEmpty ? null : () => _schedule(e),
+                icon: Icon(
+                  e.timed ? Icons.event_available : Icons.schedule,
+                  size: 18,
+                  color: e.timed ? c.accent : c.muted,
+                ),
+              ),
+            ],
+          ),
+          if (e.timed)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 44, bottom: 6),
+              child: Text(
+                '${fmtDayLong(e.date!)} ${fmtTime(e.start!)} · في جدولك',
+                style: T.micro.copyWith(color: c.accent),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Totals extends StatelessWidget {
+  const _Totals({required this.list, required this.currency});
+  final TaskList list;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    Widget row(String l, int v, Color color, {bool bold = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Text(l, style: T.body.copyWith(color: c.ink2)),
+          const Spacer(),
+          Text(
+            '${fmtThousands(v)} $currency',
+            style: T.body.copyWith(
+              color: color,
+              fontWeight: bold ? FontWeight.w600 : null,
+            ),
+          ),
+        ],
+      ),
+    );
+    return MCard(
+      child: Column(
+        children: [
+          row('المجموع', list.total, c.ink, bold: true),
+          row('المدفوع', list.paid, c.good),
+          row('الباقي', list.total - list.paid, c.ink),
+        ],
+      ),
+    );
+  }
+}
+
+/// بطاقة في يومي: يوم استحقاق قائمة متكررة.
+class DueListsCard extends ConsumerWidget {
+  const DueListsCard({super.key, required this.date});
+  final Day date;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final lists = ref.watch(taskListsProvider);
+    final pay = _payDay(ref);
+    final currency = ref.watch(
+      appDataProvider.select((d) => d.profile?.currency ?? 'ريال'),
+    );
+    final due = [
+      for (final l in lists)
+        if (dueDayOf(l, date, pay) == date && l.real.isNotEmpty) l,
+    ];
+    if (due.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        for (final l in due)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: MCard(
+              onTap: () => openTaskList(context, l.id),
+              child: Row(
+                children: [
+                  IconSquare(iconFor(l.icon)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l.repeat == ListRepeat.payday
+                              ? 'اليوم يوم الراتب'
+                              : 'اليوم موعد «${l.title}»',
+                          style: T.cardTitle,
+                        ),
+                        Text(
+                          nums(
+                            '${l.title}: ${l.real.where((e) => !e.done).length} مهام'
+                            '${l.hasCost ? ' · ${fmtThousands(l.total - l.paid)} $currency' : ''}',
+                          ),
+                          style: T.meta.copyWith(color: c.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SmallButton(
+                    label: 'افتحها',
+                    primary: true,
+                    onTap: () => openTaskList(context, l.id),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

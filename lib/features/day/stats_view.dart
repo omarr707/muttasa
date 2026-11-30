@@ -10,6 +10,7 @@ import 'fun.dart' show FunWeekCard;
 import 'sleep_log.dart' show SleepWeekCard;
 import 'night.dart' show JournalPage;
 import 'report_view.dart';
+import 'week_health_time.dart';
 
 const categoryLabels = {
   'prayer': 'الصلاة والأذكار',
@@ -53,6 +54,8 @@ class _StatsViewState extends State<StatsView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _WeekStats(date: widget.date),
+            HealthWeekSection(date: widget.date),
+            TimeWeekSection(date: widget.date),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: SleepWeekCard(date: widget.date),
@@ -62,7 +65,7 @@ class _StatsViewState extends State<StatsView> {
               child: FunWeekCard(),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
               child: MCard(
                 onTap: () => Navigator.of(context, rootNavigator: true).push(
                   MaterialPageRoute<void>(builder: (_) => const JournalPage()),
@@ -115,7 +118,7 @@ class _WeekStats extends ConsumerWidget {
         .fold(1, (a, b) => a > b ? a : b);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 120),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
