@@ -8,13 +8,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:schedule_core/schedule_core.dart';
 
-import '../../core/art/logo.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'settings_screen.dart';
 
-/// صورة المستخدم (أو أول حرف من اسمه، أو الشعار) قبل التاريخ في «يومي».
+/// صورة المستخدم (أو أيقونة شخص محايدة) قبل التاريخ في «يومي».
 class ProfileAvatar extends ConsumerWidget {
   const ProfileAvatar({super.key, this.size = 40, this.onTap});
   final double size;
@@ -24,27 +23,12 @@ class ProfileAvatar extends ConsumerWidget {
     final c = context.c;
     final profile = ref.watch(appDataProvider.select((d) => d.profile));
     final photo = profile?.photo;
-    final name = profile?.name.trim() ?? '';
-    Widget inner;
-    if (photo != null && File(photo).existsSync()) {
-      inner = Image.file(
-        File(photo),
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-      );
-    } else if (name.isNotEmpty) {
-      inner = Center(
-        child: Text(
-          name.characters.first,
-          style: T.brand.copyWith(color: c.accent, fontSize: size * .42),
-        ),
-      );
-    } else {
-      inner = Center(
-        child: LogoMark(size: size * .5, center: c.coral),
-      );
-    }
+    // بدون صورة: أيقونة شخص محايدة.
+    final Widget inner = photo != null && File(photo).existsSync()
+        ? Image.file(File(photo), width: size, height: size, fit: BoxFit.cover)
+        : Center(
+            child: Icon(Icons.person, size: size * .58, color: c.accent),
+          );
     return Semantics(
       button: true,
       label: 'الملف الشخصي',

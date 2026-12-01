@@ -93,7 +93,7 @@ class _NowTagPillState extends State<NowTagPill>
       return;
     }
     _a.duration = Duration(milliseconds: s == NowState.magnet ? 900 : 1800);
-    if (!_a.isAnimating) _a.repeat();
+    if (!_a.isAnimating) _a.repeat(reverse: true);
   }
 
   @override
@@ -121,65 +121,43 @@ class _NowTagPillState extends State<NowTagPill>
   Widget build(BuildContext context) {
     final c = context.c;
     final t = widget.target;
-    final quiet = t.state == NowState.quiet;
+    final inside = t.state == NowState.inside;
     final text = switch (t.state) {
       NowState.inside => 'الحين · باقي ${fmtDuration(t.minutes)}',
       _ => 'بعد ${fmtDuration(t.minutes)}',
     };
-    final pill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-      decoration: BoxDecoration(
-        color: quiet ? c.nowSoft : c.now,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        style: T.micro.copyWith(color: quiet ? c.now : Colors.white),
-      ),
-    );
+    // حبة وحدة بسيطة بدون حلقات: نقطة صغيرة تخفت وتظهر بدل النبض.
+    final fg = inside ? Colors.white : c.now;
     return Semantics(
       label: text,
-      child: AnimatedBuilder(
-        animation: _a,
-        builder: (context, child) {
-          final v = _a.value;
-          return CustomPaint(
-            painter: quiet || v == 0 ? null : _PulsePainter(color: c.now, t: v),
-            child: child,
-          );
-        },
-        child: pill,
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsetsDirectional.fromSTEB(7, 2, 9, 2),
+        decoration: BoxDecoration(
+          color: inside ? c.now : c.nowSoft,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (t.state != NowState.quiet) ...[
+              FadeTransition(
+                opacity: Tween(
+                  begin: 1.0,
+                  end: .25,
+                ).animate(CurvedAnimation(parent: _a, curve: Curves.easeInOut)),
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+                ),
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(text, maxLines: 1, style: T.micro.copyWith(color: fg)),
+          ],
+        ),
       ),
     );
   }
-}
-
-class _PulsePainter extends CustomPainter {
-  _PulsePainter({required this.color, required this.t});
-  final Color color;
-  final double t;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final grow = 3 + 6 * t;
-    final r = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        -grow,
-        -grow,
-        size.width + grow * 2,
-        size.height + grow * 2,
-      ),
-      const Radius.circular(999),
-    );
-    canvas.drawRRect(
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = color.withValues(alpha: .7 * (1 - t)),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PulsePainter old) => old.t != t || old.color != color;
 }

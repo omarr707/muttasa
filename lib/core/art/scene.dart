@@ -38,7 +38,7 @@ abstract final class SceneVars {
     'mk': Color(0xFF4F233E),
   };
   static const dark = <String, Color>{
-    'bgS': Color(0xFF0F131C),
+    'bgS': Color(0xFF141114),
     's1': Color(0xFF5E2D4B),
     's2': Color(0xFF74395D),
     's3': Color(0xFF4F2342),
@@ -104,11 +104,97 @@ class SceneLib {
   SceneData? operator [](String name) => _scenes[name];
 }
 
+/// ألوان الكتل المتدرجة (الدرج) اللي تنشال في «الشكل وحده».
+const _blockVars = {'s1', 's2', 's3', 'm1', 'm2'};
+
 class SceneData {
   SceneData(this.vb, this._children);
   final Rect vb;
   final List<_Node> _children;
   List<Object> get children => _children;
+
+  SceneData? _object;
+
+  /// الشكل وحده: بدون كتل الدرج اللي وراه، ومقصوص على حدوده
+  /// (بنفس نسبة المشهد الأصلي). المربعات الخفيفة تنرسم في الركن بعدين.
+  SceneData get objectOnly => _object ??= () {
+    final blocks = _children.where((n) => n.isBlock).toList();
+    var kept = _children.where((n) => !n.isBlock && !n.isDecor).toList();
+    if (blocks.isEmpty || kept.isEmpty) return this;
+    // الأشياء اللي كانت واقفة على درجات مختلفة تنزل على أرض وحدة.
+    final tops = [for (final b in blocks) b.bounds(Matrix4.identity())!];
+    final resting = <_Node, double>{};
+    final nbs = {for (final n in kept) n: n.bounds(Matrix4.identity())};
+    bool onTop(Rect nb, Rect t) =>
+        (nb.bottom - t.top).abs() <= 4 &&
+        nb.right > t.left &&
+        nb.left < t.right;
+    for (final n in kept) {
+      final nb = nbs[n];
+      if (nb == null || n.anims.isNotEmpty) continue;
+      if (tops.any((t) => onTop(nb, t))) resting[n] = nb.bottom;
+    }
+    if (resting.length > 1) {
+      final floor = resting.values.reduce(math.max);
+      final shift = {for (final e in resting.entries) e.key: floor - e.value};
+      // اللي فوق شي نزل، ينزل معه.
+      for (var changed = true; changed;) {
+        changed = false;
+        for (final n in kept) {
+          final nb = nbs[n];
+          if (nb == null || shift.containsKey(n) || n.anims.isNotEmpty) {
+            continue;
+          }
+          for (final e in shift.entries) {
+            final ob = nbs[e.key]!;
+            if (onTop(nb, ob) ||
+                (ob.contains(nb.center) && nb.height < ob.height)) {
+              shift[n] = e.value;
+              changed = true;
+              break;
+            }
+          }
+        }
+      }
+      kept = [
+        for (final n in kept)
+          if (shift[n] case final d? when d > .5)
+            _Node({
+              't': 'g',
+              'transform': 'translate(0 $d)',
+              'c': [n.j],
+            })
+          else
+            n,
+      ];
+    }
+    Rect? b;
+    for (final n in kept) {
+      final nb = n.bounds(Matrix4.identity());
+      if (nb == null) continue;
+      b = b == null ? nb : b.expandToInclude(nb);
+    }
+    if (b == null) return this;
+    b = b.intersect(vb.inflate(20));
+    // هامش حول الشكل، ثم نوسّع للنسبة الأصلية.
+    final pad = math.max(b.width, b.height) * .16 + 6;
+    var r = b.inflate(pad);
+    final ar = vb.width / vb.height;
+    if (r.width / r.height < ar) {
+      r = Rect.fromCenter(
+        center: r.center,
+        width: r.height * ar,
+        height: r.height,
+      );
+    } else {
+      r = Rect.fromCenter(
+        center: r.center,
+        width: r.width,
+        height: r.width / ar,
+      );
+    }
+    return SceneData(r, kept).._object = null;
+  }();
   factory SceneData.fromJson(Map<String, dynamic> j) {
     final vb = (j['vb'] as List).map((e) => (e as num).toDouble()).toList();
     return SceneData(Rect.fromLTWH(vb[0], vb[1], vb[2], vb[3]), [
@@ -211,6 +297,112 @@ class _Node {
   Path get path => _path ??= parseSvgPathData(j['d'] as String);
 
   double? n(String k) => (j[k] as num?)?.toDouble();
+
+  /// كتلة درج: مستطيل أو مسار كبير بلون الكتل وبدون حد.
+  bool get isBlock {
+    if (t != 'rect' && t != 'path') return false;
+    final f = j['fill'];
+    if (f is! Map || !_blockVars.contains(f['v'])) return false;
+    if (j['stroke'] != null && j['stroke'] != 'none') return false;
+    if (anims.isNotEmpty) return false;
+    final b = t == 'rect'
+        ? Rect.fromLTWH(
+            n('x') ?? 0,
+            n('y') ?? 0,
+            n('width') ?? 0,
+            n('height') ?? 0,
+          )
+        : path.getBounds();
+    return b.width >= 40 && b.height >= 20 && b.width * b.height >= 1400;
+  }
+
+  /// زينة الدرج: مربع مفرد بلون الكتل أو «الحين»، أو خط أرض رفيع.
+  bool get isDecor {
+    if (t != 'rect') return false;
+    final f = j['fill'];
+    if (f is! Map) return false;
+    final v = f['v'];
+    if (!_blockVars.contains(v) && v != 'sq') return false;
+    if (j['stroke'] != null && j['stroke'] != 'none') return false;
+    if (anims.isNotEmpty || tf.isNotEmpty) return false;
+    final w = n('width') ?? 0, h = n('height') ?? 0;
+    if (w >= 12 && (w - h).abs() < 1) return true;
+    return w >= 30 && h <= 4;
+  }
+
+  /// حدود العنصر تقريبًا (مع التحويلات، بدون الحركة).
+  Rect? bounds(Matrix4 m) {
+    final mm = m.clone();
+    for (final (k, v) in tf) {
+      switch (k) {
+        case 'translate':
+          mm.translateByDouble(v[0], v.length > 1 ? v[1] : 0, 0, 1);
+        case 'scale':
+          mm.scaleByDouble(v[0], v.length > 1 ? v[1] : v[0], 1, 1);
+        case 'rotate':
+          final cx = v.length > 2 ? v[1] : 0.0;
+          final cy = v.length > 2 ? v[2] : 0.0;
+          mm
+            ..translateByDouble(cx, cy, 0, 1)
+            ..rotateZ(v[0] * math.pi / 180)
+            ..translateByDouble(-cx, -cy, 0, 1);
+      }
+    }
+    Path? p;
+    switch (t) {
+      case 'g':
+        Rect? b;
+        for (final c in children) {
+          final cb = c.bounds(mm);
+          if (cb == null) continue;
+          b = b == null ? cb : b.expandToInclude(cb);
+        }
+        return b;
+      case 'rect':
+        p = Path()
+          ..addRect(
+            Rect.fromLTWH(
+              n('x') ?? 0,
+              n('y') ?? 0,
+              n('width') ?? 0,
+              n('height') ?? 0,
+            ),
+          );
+      case 'circle':
+        p = Path()
+          ..addOval(
+            Rect.fromCircle(
+              center: Offset(n('cx') ?? 0, n('cy') ?? 0),
+              radius: n('r') ?? 0,
+            ),
+          );
+      case 'ellipse':
+        p = Path()
+          ..addOval(
+            Rect.fromCenter(
+              center: Offset(n('cx') ?? 0, n('cy') ?? 0),
+              width: (n('rx') ?? 0) * 2,
+              height: (n('ry') ?? 0) * 2,
+            ),
+          );
+      case 'path':
+        p = path;
+      case 'text':
+        final fs = double.tryParse('${j['font-size']}') ?? 16;
+        p = Path()
+          ..addRect(
+            Rect.fromLTWH(
+              (n('x') ?? 0) - fs * .6,
+              (n('y') ?? 0) - fs,
+              fs * 1.2,
+              fs,
+            ),
+          );
+      default:
+        return null;
+    }
+    return p.transform(mm.storage).getBounds();
+  }
 }
 
 /// الخصائص الموروثة من المجموعة الأب.
@@ -256,7 +448,11 @@ class ScenePainter extends CustomPainter {
     this.fit = BoxFit.contain,
     this.alignment = Alignment.center,
     this.glow = 0,
+    this.corner,
   }) : super(repaint: time);
+
+  /// لون المربعات الخفيفة في الركن السفلي (null = بدون).
+  final Color? corner;
 
   final SceneData scene;
   final Map<String, Color> vars;
@@ -296,6 +492,24 @@ class ScenePainter extends CustomPainter {
       _draw(canvas, n, const _Style(), t);
     }
     canvas.restore();
+    final cc = corner;
+    if (cc != null && size.shortestSide >= 80) _corner(canvas, size, cc);
+  }
+
+  /// درج صغير من مربعات في الركن السفلي الأيسر (المكان الفاضي في العربي).
+  void _corner(Canvas canvas, Size size, Color col) {
+    final u = (math.min(size.width, size.height) * .075).clamp(4.0, 14.0);
+    final paint = Paint()..color = col;
+    // عمودين: ثلاث مربعات ثم مربعين ثم واحد، من الطرف للداخل.
+    final cols = [3, 2, 1];
+    for (var i = 0; i < cols.length; i++) {
+      for (var k = 0; k < cols[i]; k++) {
+        canvas.drawRect(
+          Rect.fromLTWH(i * u, size.height - (k + 1) * u, u, u),
+          paint..color = col.withValues(alpha: col.a * (1 - i * .22)),
+        );
+      }
+    }
   }
 
   void _draw(Canvas canvas, _Node n, _Style inh, double t) {
@@ -472,6 +686,7 @@ class ScenePainter extends CustomPainter {
       old.vars != vars ||
       old.fit != fit ||
       old.glow != glow ||
+      old.corner != corner ||
       old.alignment != alignment;
 }
 
@@ -488,8 +703,13 @@ class SceneArt extends StatefulWidget {
     this.width,
     this.height,
     this.semanticLabel,
+    this.full = false,
   });
   final String name;
+
+  /// المشهد كامل بالدرج اللي وراه. الافتراضي للرسومات (x- و sc-):
+  /// الشكل وحده، ومربعات خفيفة في الركن.
+  final bool full;
 
   /// تغيير ألوان معينة فوق ألوان الوضع.
   final Map<String, Color> vars;
@@ -547,7 +767,11 @@ class _SceneArtState extends State<SceneArt>
 
   @override
   Widget build(BuildContext context) {
-    final scene = _lib?[widget.name];
+    final raw = _lib?[widget.name];
+    final object =
+        !widget.full &&
+        (widget.name.startsWith('x-') || widget.name.startsWith('sc-'));
+    final scene = object ? raw?.objectOnly : raw;
     final themeDark =
         widget.dark ?? Theme.of(context).brightness == Brightness.dark;
     final base = (themeDark ? SceneVars.dark : SceneVars.light);
@@ -560,9 +784,13 @@ class _SceneArtState extends State<SceneArt>
               scene: scene,
               vars: vars,
               time: _time,
-              fit: widget.fit,
-              alignment: widget.alignment,
+              // الشكل وحده دايمًا كامل في مكانه (بدون قص).
+              fit: object ? BoxFit.contain : widget.fit,
+              alignment: object ? Alignment.center : widget.alignment,
               glow: themeDark ? 1 : 0,
+              corner: object && widget.background
+                  ? vars['s2']!.withValues(alpha: themeDark ? .35 : .45)
+                  : null,
             ),
           );
     if (widget.background) {
