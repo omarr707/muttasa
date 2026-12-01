@@ -1,10 +1,10 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/art/scene.dart';
 import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -435,14 +435,19 @@ class _JournalPageState extends ConsumerState<JournalPage> {
 
 /// ألوان الإطار ثابتة (داكن هادي في الوضعين).
 class _Night {
-  static const bg = Color(0xFF1B2335);
-  static const card = Color(0xFF242E44);
-  static const ink = Color(0xFFEEF1F7);
-  static const muted = Color(0xFFA3AEC6);
-  static const line = Color(0xFF34405A);
-  static const accent = Color(0xFFA9C2EE);
-  static const warn = Color(0xFFF0C27A);
-  static const good = Color(0xFF7FD39A);
+  static const bg = Color(0xFF1E1526);
+  static const deep = Color(0xFF140E1B);
+  static const card = Color(0xFF2A1F33);
+  static const ink = Color(0xFFF6E9DE);
+  static const muted = Color(0xFFA595A0);
+  static const line = Color(0xFF3A2C44);
+  static const accent = Color(0xFFE3A6BD);
+  static const moon = Color(0xFFF3D9C6);
+  static const onAccent = Color(0xFF2A1222);
+
+  /// مرجاني: أقل من 7 ساعات.
+  static const warn = Color(0xFFF2826A);
+  static const good = Color(0xFF6FCB95);
 }
 
 /// آخر سطر في يومي: إطار داكن فيه رسمة شخص نايم، وساعات النوم، ومؤشر يمشي
@@ -553,10 +558,14 @@ class SleepFrame extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
-          color: _Night.bg,
+          color: sleeping ? _Night.deep : _Night.bg,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: inSleep || near ? _Night.accent : _Night.line,
+            color: sleeping
+                ? _Night.moon.withValues(alpha: .5)
+                : inSleep || near
+                ? _Night.accent
+                : _Night.line,
             width: inSleep || near ? 2 : 1,
           ),
         ),
@@ -565,21 +574,53 @@ class SleepFrame extends ConsumerWidget {
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.bedtime_outlined,
+                Icon(
+                  sleeping ? Icons.bedtime : Icons.bedtime_outlined,
                   size: 18,
-                  color: _Night.accent,
+                  color: sleeping ? _Night.moon : _Night.accent,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    'وقت النوم',
-                    style: T.cardTitle.copyWith(
-                      color: _Night.ink,
-                      fontSize: 14,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sleeping
+                            ? 'نايم من ${fmtTime(startAbs % minutesPerDay)}'
+                            : 'وقت النوم',
+                        style: T.cardTitle.copyWith(
+                          color: _Night.ink,
+                          fontSize: 14,
+                        ),
+                      ),
+                      if (sleeping)
+                        Text(
+                          'تصبح على خير',
+                          style: T.micro.copyWith(
+                            color: _Night.muted,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+                if (woke && log!.minutes < 7 * 60)
+                  Container(
+                    margin: const EdgeInsetsDirectional.only(end: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _Night.warn.withValues(alpha: .18),
+                      border: Border.all(color: _Night.warn),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'أقل من ${nums(7)}',
+                      style: T.micro.copyWith(color: _Night.warn),
+                    ),
+                  ),
                 if (inSleep || near)
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -596,7 +637,7 @@ class SleepFrame extends ConsumerWidget {
                           : inSleep
                           ? 'الحين · باقي ${fmtDurShort(wakeAbs - nowAbs)}'
                           : 'بعد ${fmtDurShort(bed - nowAbs)}',
-                      style: T.micro.copyWith(color: const Color(0xFF0E1A33)),
+                      style: T.micro.copyWith(color: _Night.onAccent),
                     ),
                   ),
                 if (score != null)
@@ -634,11 +675,11 @@ class SleepFrame extends ConsumerWidget {
                 aspectRatio: 260 / 104,
                 child: AnimatedSwitcher(
                   duration: Duration(milliseconds: motion ? 700 : 0),
-                  child: _Sleeper(
+                  // رسمة الهوية الجديدة: النوم بالليل، والفجر لما تصحى.
+                  child: SceneArt(
+                    mode == _SleepMode.woke ? 'sc-fajr' : 'sc-sleep',
                     key: ValueKey(mode),
-                    animate: motion,
-                    mode: mode,
-                    progress: p,
+                    dark: true,
                   ),
                 ),
               ),
@@ -753,7 +794,7 @@ class SleepFrame extends ConsumerWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'أقل من ${nums(7)} ساعات الليلة. تقدّم النوم شوي؟',
+                      'أقل من ${nums(7)} ساعات الليلة. نم ${fmtTime((nextWake - 7 * 60 - 15) % minutesPerDay)} عشان تكمل ${nums(7)} ساعات',
                       style: T.micro.copyWith(
                         color: _Night.warn,
                         fontWeight: FontWeight.w400,
@@ -763,30 +804,30 @@ class SleepFrame extends ConsumerWidget {
                 ],
               ),
             ],
-            if (canStart || canEnd) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 38,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _Night.accent,
-                    foregroundColor: const Color(0xFF0E1A33),
-                  ),
-                  onPressed: canEnd
-                      ? () => endSleep(context, ref, date, plannedBed: bed)
-                      : () => startSleep(ref, date),
-                  icon: Icon(
-                    canEnd ? Icons.wb_sunny_outlined : Icons.bedtime,
-                    size: 18,
-                  ),
-                  label: Text(canEnd ? 'صحيت' : 'نمت'),
-                ),
-              ),
-            ],
-            if (!inSleep && !after) ...[
+            // قبل النوم: «نمت» وجنبه «راجع يومك» و«تدوين» في صف واحد.
+            if (canStart || (!inSleep && !after && !sleeping)) ...[
               const SizedBox(height: 10),
               Row(
                 children: [
+                  if (canStart) ...[
+                    Expanded(
+                      flex: 13,
+                      child: SizedBox(
+                        height: 36,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _Night.accent,
+                            foregroundColor: _Night.onAccent,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: () => startSleep(ref, date),
+                          icon: const Icon(Icons.bedtime, size: 17),
+                          label: const Text('نمت'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   btn(
                     Icons.fact_check_outlined,
                     pending == 0
@@ -807,6 +848,39 @@ class SleepFrame extends ConsumerWidget {
                 ],
               ),
             ],
+            // بعد «نمت»: شكل الليل، والزر يصير «صحيت» مع تراجع صغير.
+            if (canEnd) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 38,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _Night.ink,
+                          foregroundColor: const Color(0xFF3B1A30),
+                        ),
+                        onPressed: () =>
+                            endSleep(context, ref, date, plannedBed: bed),
+                        icon: const Icon(Icons.wb_sunny_outlined, size: 18),
+                        label: const Text('صحيت'),
+                      ),
+                    ),
+                  ),
+                  if (sleeping) ...[
+                    const SizedBox(width: 6),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: _Night.muted,
+                      ),
+                      onPressed: () => undoSleep(ref, date),
+                      child: const Text('تراجع'),
+                    ),
+                  ],
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -814,236 +888,4 @@ class SleepFrame extends ConsumerWidget {
   }
 }
 
-/// رسمة شخص نايم بخط واحد، والـ z تتنفس ببطء.
 enum _SleepMode { awake, sleeping, woke }
-
-class _Sleeper extends StatefulWidget {
-  const _Sleeper({
-    super.key,
-    required this.animate,
-    required this.mode,
-    required this.progress,
-  });
-  final bool animate;
-  final _SleepMode mode;
-  final double progress;
-  @override
-  State<_Sleeper> createState() => _SleeperState();
-}
-
-class _SleeperState extends State<_Sleeper>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3200),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _a.repeat();
-  }
-
-  @override
-  void didUpdateWidget(_Sleeper old) {
-    super.didUpdateWidget(old);
-    if (widget.animate && !_a.isAnimating) _a.repeat();
-    if (!widget.animate) _a.stop();
-  }
-
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _a,
-    builder: (_, _) => CustomPaint(
-      size: Size.infinite,
-      painter: _SleeperPainter(
-        widget.animate ? _a.value : .5,
-        widget.mode,
-        widget.progress,
-      ),
-    ),
-  );
-}
-
-class _SleeperPainter extends CustomPainter {
-  _SleeperPainter(this.t, this.mode, this.progress);
-  final double t;
-  final _SleepMode mode;
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // الرسمة مصممة على 260×104، وتنعكس للعربي (الرأس يمين).
-    final s = size.width / 260;
-    canvas.scale(s);
-    final ink = Paint()
-      ..color = _Night.ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final soft = Paint()
-      ..color = _Night.muted
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    final acc = Paint()
-      ..color = _Night.accent
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-
-    final sleeping = mode == _SleepMode.sleeping;
-    final woke = mode == _SleepMode.woke;
-    if (woke) {
-      // شمس تطلع: دائرة وأشعة.
-      final sun = Paint()
-        ..color = _Night.warn
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..strokeCap = StrokeCap.round;
-      const c0 = Offset(56, 30);
-      canvas.drawCircle(c0, 10, sun);
-      for (var k = 0; k < 8; k++) {
-        final a = k * 3.14159 / 4;
-        final d = Offset(_cos(a), _sin(a));
-        canvas.drawLine(c0 + d * 14, c0 + d * (17 + 2 * _wave(t + k / 8)), sun);
-      }
-    } else {
-      // هلال يمشي في السما مع الليل.
-      final x = 30 + 100 * (sleeping ? progress : 0.2);
-      final y = 30 - 14 * (1 - (2 * (sleeping ? progress : 0.2) - 1).abs());
-      final moon = Path()
-        ..addOval(Rect.fromCircle(center: Offset(x, y), radius: 13));
-      final cut = Path()
-        ..addOval(Rect.fromCircle(center: Offset(x + 7, y - 6), radius: 11));
-      canvas.drawPath(Path.combine(PathOperation.difference, moon, cut), acc);
-      // نجوم تلمع وقت النوم.
-      void star(Offset o, double r, double ph) {
-        final a = sleeping ? (0.35 + 0.65 * (0.5 + 0.5 * _wave(t + ph))) : .7;
-        canvas.drawCircle(
-          o,
-          r,
-          Paint()..color = _Night.muted.withValues(alpha: a),
-        );
-      }
-
-      star(const Offset(98, 14), 1.2, 0);
-      star(const Offset(30, 46), 1, .3);
-      star(const Offset(122, 30), 1, .6);
-      if (sleeping) {
-        star(const Offset(140, 10), 1, .15);
-        star(const Offset(78, 40), .9, .45);
-      }
-    }
-    // z z تتنفس.
-    void z(double x, double y, double w, double phase) {
-      final a = (0.25 + 0.75 * (0.5 + 0.5 * _wave(t + phase))).clamp(0.0, 1.0);
-      final p = Paint()
-        ..color = _Night.muted.withValues(alpha: a)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..strokeCap = StrokeCap.round;
-      final dy = -3 * (0.5 + 0.5 * _wave(t + phase));
-      canvas.drawPath(
-        Path()
-          ..moveTo(x, y + dy)
-          ..lineTo(x + w, y + dy)
-          ..lineTo(x, y + w + dy)
-          ..lineTo(x + w, y + w + dy),
-        p,
-      );
-    }
-
-    if (sleeping) {
-      z(150, 26, 7, 0);
-      z(164, 14, 5, .35);
-    }
-    // السرير: لوح الرأس، المرتبة، القاعدة، الأرجل.
-    canvas.drawPath(
-      Path()
-        ..moveTo(236, 90)
-        ..lineTo(236, 44)
-        ..quadraticBezierTo(236, 36, 228, 36)
-        ..lineTo(224, 36)
-        ..quadraticBezierTo(216, 36, 216, 44)
-        ..lineTo(216, 78),
-      ink,
-    );
-    canvas.drawLine(const Offset(18, 90), const Offset(18, 70), ink);
-    canvas.drawLine(const Offset(12, 78), const Offset(236, 78), ink);
-    canvas.drawLine(const Offset(16, 90), const Offset(238, 90), ink);
-    canvas.drawLine(const Offset(24, 90), const Offset(24, 98), soft);
-    canvas.drawLine(const Offset(230, 90), const Offset(230, 98), soft);
-    // المخدة والرأس والعين المغمضة.
-    canvas.drawPath(
-      Path()
-        ..moveTo(206, 70)
-        ..quadraticBezierTo(206, 62, 196, 62)
-        ..lineTo(182, 62)
-        ..quadraticBezierTo(174, 62, 174, 70),
-      ink,
-    );
-    // صاحي: الرأس مرفوع شوي والعين مفتوحة.
-    final hy = woke ? 48.0 : 54.0;
-    canvas.drawCircle(Offset(186, hy), 10, ink);
-    if (sleeping) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(180, hy)
-          ..quadraticBezierTo(183, hy + 2.5, 186, hy),
-        ink,
-      );
-    } else {
-      canvas.drawCircle(Offset(182, hy - 1), 1.3, Paint()..color = _Night.ink);
-      if (woke) {
-        canvas.drawPath(
-          Path()
-            ..moveTo(179, hy + 4)
-            ..quadraticBezierTo(182, hy + 6.5, 185, hy + 4),
-          ink,
-        );
-      }
-    }
-    // البطانية تغطي الجسم.
-    canvas.drawPath(
-      Path()
-        ..moveTo(178, 70)
-        ..cubicTo(168, 54, 138, 52, 112, 56)
-        ..cubicTo(82, 60, 52, 60, 24, 66)
-        ..lineTo(24, 78),
-      ink,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(70, 64)
-        ..quadraticBezierTo(78, 70, 82, 78),
-      soft,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(120, 58)
-        ..quadraticBezierTo(124, 66, 126, 78),
-      soft,
-    );
-  }
-
-  static double _sin(double a) => math.sin(a);
-  static double _cos(double a) => math.cos(a);
-
-  static double _wave(double x) {
-    // موجة ناعمة بدون dart:math لتبسيط الاختبار.
-    final f = x - x.floorToDouble();
-    final tri = f < .5 ? f * 2 : 2 - f * 2;
-    return tri * 2 - 1;
-  }
-
-  @override
-  bool shouldRepaint(_SleeperPainter old) =>
-      old.t != t || old.mode != mode || old.progress != progress;
-}

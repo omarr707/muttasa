@@ -8,6 +8,7 @@ import 'package:schedule_core/schedule_core.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/icons.dart';
+import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -300,6 +301,12 @@ class _MyListsScreenState extends ConsumerState<MyListsScreen> {
               style: TextStyle(color: c.ink2),
             ),
             const SizedBox(height: 12),
+            if (ordered.every((l) => l.entries.isEmpty))
+              const EmptyArt(
+                kind: EmptyArtKind.lists,
+                title: 'قوائمك فاضية',
+                body: 'مقاضي، مشاريع، أو أي شي تبغى تشطبه. أضف أول قائمة',
+              ),
             for (final l in ordered)
               _ListTile(
                 list: l,

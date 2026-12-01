@@ -38,6 +38,11 @@ class NotificationService {
     NotifyKind.appointments: ('appointments', 'المواعيد', Importance.high),
     NotifyKind.routine: ('routine', 'الروتين', Importance.defaultImportance),
     NotifyKind.water: ('water', 'الماء', Importance.low),
+    NotifyKind.suggestions: (
+      'suggestions',
+      'العبارات والاقتراحات',
+      Importance.low,
+    ),
   };
 
   Future<void> init() async {
@@ -230,8 +235,9 @@ List<PlannedNotification> notificationWindow(
   ScheduleEngine engine,
   AppSettings s,
   Day today,
-  int now,
-) => [
+  int now, {
+  List<Goal> goals = const [],
+}) => [
   for (
     var k = 0;
     k < (defaultTargetPlatform == TargetPlatform.iOS ? 3 : 7);
@@ -242,6 +248,10 @@ List<PlannedNotification> notificationWindow(
       s,
       today: today,
       now: now,
+      // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
+      extra: [
+        ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
+      ],
     ).send,
 ];
 

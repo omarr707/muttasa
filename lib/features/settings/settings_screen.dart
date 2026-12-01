@@ -260,18 +260,36 @@ class SleepWorkPage extends ConsumerWidget {
           title: 'النوم',
           children: [
             SettingsRow(
-              icon: Icons.alarm,
-              title: 'أصحى',
-              value: fmtTime(p.wake),
-              onTap: () async {
-                final t = await pickTime(
-                  context,
-                  initial: p.wake,
-                  title: 'أصحى',
-                );
-                if (t != null) await ctrl.updateProfile(p.copyWith(wake: t));
-              },
+              icon: Icons.wb_twilight,
+              title: 'أصحى مع الفجر',
+              subtitle: 'يتحرك مع الفجر في مدينتك كل يوم',
+              toggle: p.wakeFajr != null,
+              onToggle: (v) => ctrl.updateProfile(
+                p.copyWith(wakeFajr: () => v ? -20 : null),
+              ),
             ),
+            if (p.wakeFajr case final off?)
+              WakeFajrRow(
+                offset: off,
+                onChanged: (v) =>
+                    ctrl.updateProfile(p.copyWith(wakeFajr: () => v)),
+              )
+            else
+              SettingsRow(
+                icon: Icons.alarm,
+                title: 'أصحى',
+                value: fmtTime(p.wake),
+                onTap: () async {
+                  final t = await pickTime(
+                    context,
+                    initial: p.wake,
+                    title: 'أصحى',
+                  );
+                  if (t != null) {
+                    await ctrl.updateProfile(p.copyWith(wake: t));
+                  }
+                },
+              ),
             SettingsRow(
               icon: Icons.bedtime_outlined,
               title: 'أنام',
@@ -283,6 +301,25 @@ class SleepWorkPage extends ConsumerWidget {
                   title: 'أنام',
                 );
                 if (t != null) await ctrl.updateProfile(p.copyWith(sleep: t));
+              },
+            ),
+            Builder(
+              builder: (context) {
+                final e = ref.watch(engineProvider);
+                final today = ref.watch(todayProvider);
+                final wake = e.wakeOn(today.next);
+                final bed = e.suggestedBedtime(today.next);
+                final gap = (wake - p.sleep) % minutesPerDay;
+                return SettingsRow(
+                  icon: Icons.tips_and_updates_outlined,
+                  title: 'وقت نوم مقترح ${fmtTime(bed)}',
+                  subtitle: gap < 7 * 60
+                      ? 'نومك الحالي ${fmtDuration(gap)} فقط. ${fmtTime(bed)} يكمل لك 7 ساعات'
+                      : 'يكمل لك 7 ساعات قبل صحيانك ${fmtTime(wake)}',
+                  onTap: gap < 7 * 60
+                      ? () => ctrl.updateProfile(p.copyWith(sleep: bed))
+                      : null,
+                );
               },
             ),
           ],
@@ -485,21 +522,113 @@ class NotificationsPage extends ConsumerWidget {
           title: 'ما ينبّهك',
           children: [
             for (final k in NotifyKind.values)
-              SettingsRow(
-                title: k.label,
-                subtitle: switch (k) {
-                  NotifyKind.prayer => 'في وقتها، ولا تتأثر بأوقات الهدوء',
-                  NotifyKind.water => 'في وقتها',
-                  _ => 'قبلها بـ ${nums(s.leadMinutes)} دقائق',
-                },
-                toggle: s.notifyEnabled.contains(k),
-                onToggle: (v) => ctrl.updateSettings(
-                  s.copyWith(
-                    notifyEnabled: v
-                        ? {...s.notifyEnabled, k}
-                        : ({...s.notifyEnabled}..remove(k)),
+              if (k != NotifyKind.suggestions)
+                SettingsRow(
+                  title: k.label,
+                  subtitle: switch (k) {
+                    NotifyKind.prayer => 'في وقتها، ولا تتأثر بأوقات الهدوء',
+                    NotifyKind.water => 'في وقتها',
+                    _ => 'قبلها بـ ${nums(s.leadMinutes)} دقائق',
+                  },
+                  toggle: s.notifyEnabled.contains(k),
+                  onToggle: (v) => ctrl.updateSettings(
+                    s.copyWith(
+                      notifyEnabled: v
+                          ? {...s.notifyEnabled, k}
+                          : ({...s.notifyEnabled}..remove(k)),
+                    ),
                   ),
                 ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'عبارات تحفيزية',
+          children: [
+            SettingsRow(
+              icon: Icons.format_quote_outlined,
+              title: 'عبارة تشجعك',
+              subtitle:
+                  'نختارها حسب يومك: يوم قوي، يوم صعب، بداية الأسبوع، أو قربك من هدف',
+              toggle: s.motivation.enabled,
+              onToggle: (v) => ctrl.updateSettings(
+                s.copyWith(motivation: s.motivation.copyWith(enabled: v)),
+              ),
+            ),
+            if (s.motivation.enabled) ...[
+              SettingsRow(
+                title: 'كم مرة',
+                value: s.motivation.freq.label,
+                onTap: () async {
+                  final v = await choose(
+                    'كم مرة',
+                    [for (final f in PhraseFreq.values) f.index],
+                    (i) => PhraseFreq.values[i].label,
+                    s.motivation.freq.index,
+                  );
+                  if (v != null) {
+                    await ctrl.updateSettings(
+                      s.copyWith(
+                        motivation: s.motivation.copyWith(
+                          freq: PhraseFreq.values[v],
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+              SettingsRow(
+                title: 'الوقت',
+                value: fmtTime(s.motivation.minute),
+                onTap: () async {
+                  final t = await pickTime(
+                    context,
+                    initial: s.motivation.minute,
+                    title: 'وقت العبارة',
+                  );
+                  if (t != null) {
+                    await ctrl.updateSettings(
+                      s.copyWith(motivation: s.motivation.copyWith(minute: t)),
+                    );
+                  }
+                },
+              ),
+            ],
+          ],
+        ),
+        SettingsGroup(
+          title: 'كافئ نفسك',
+          children: [
+            SettingsRow(
+              icon: Icons.card_giftcard_outlined,
+              title: 'اقترح لي مكافأة',
+              subtitle:
+                  'لما تلتزم بشي، نقترح مكافأة بسيطة. مرة بالأسبوع بالأكثر',
+              toggle: s.rewards.enabled,
+              onToggle: (v) => ctrl.updateSettings(
+                s.copyWith(rewards: s.rewards.copyWith(enabled: v)),
+              ),
+            ),
+            if (s.rewards.enabled)
+              SettingsRow(
+                title: 'الميزانية',
+                value: s.rewards.budget.label,
+                onTap: () async {
+                  final v = await choose(
+                    'الميزانية',
+                    [for (final b in RewardBudget.values) b.index],
+                    (i) => RewardBudget.values[i].label,
+                    s.rewards.budget.index,
+                  );
+                  if (v != null) {
+                    await ctrl.updateSettings(
+                      s.copyWith(
+                        rewards: s.rewards.copyWith(
+                          budget: RewardBudget.values[v],
+                        ),
+                      ),
+                    );
+                  }
+                },
               ),
           ],
         ),
@@ -547,6 +676,8 @@ class NotificationsPage extends ConsumerWidget {
             ),
             SettingsRow(
               title: 'الحد اليومي',
+              subtitle:
+                  'الصلاة خارج الحد. إذا زاد نشيل العبارات والاقتراحات أول، بعدها الماء',
               value: '${nums(s.dailyCap)} تنبيه',
               onTap: () async {
                 final v = await choose(
@@ -742,10 +873,11 @@ class AppearancePage extends ConsumerWidget {
             ),
             SettingsRow(
               icon: Icons.animation,
-              title: 'الحركات',
-              subtitle: 'تقفل لحالها إذا مفعّل «تقليل الحركة» في الجوال',
-              toggle: s.motion,
-              onToggle: (v) => ctrl.updateSettings(s.copyWith(motion: v)),
+              title: 'تقليل الحركة',
+              subtitle:
+                  'الرسومات والشعار ثابتة. تتوقف لحالها مع توفير البطارية أو «تقليل الحركة» في الجوال',
+              toggle: !s.motion,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(motion: !v)),
             ),
           ],
         ),

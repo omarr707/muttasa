@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
+import '../../core/art/scene.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -181,6 +182,17 @@ class _FridaySheetState extends ConsumerState<_FridaySheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(R.lg),
+              child: const SceneArt(
+                'x-friday',
+                height: 120,
+                width: double.infinity,
+                background: true,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 6),
             const SheetHeader(
               'جمعة مباركة',
               subtitle:

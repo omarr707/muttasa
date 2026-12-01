@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'art/scene.dart';
 import 'theme.dart';
 
 // ---------------------------------------------------------------------------
@@ -270,7 +271,17 @@ class _CupPainter extends CustomPainter {
       o.fill != fill || o.t != t || o.color != color;
 }
 
-enum EmptyArtKind { goals, people, journal }
+enum EmptyArtKind {
+  goals('x-nogoals'),
+  people('x-nopeople'),
+  journal('x-journal'),
+  lists('x-nolists');
+
+  const EmptyArtKind(this.scene);
+
+  /// اسم المشهد في assets/art/scenes.json.
+  final String scene;
+}
 
 /// صفحة فاضية: رسمة وعنوان وجملة تشجع.
 class EmptyArt extends StatelessWidget {
@@ -293,11 +304,13 @@ class EmptyArt extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 132,
-            height: 88,
-            child: CustomPaint(
-              painter: _EmptyPainter(kind, c.lineStrong, c.accent),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(R.lg),
+            child: SceneArt(
+              kind.scene,
+              width: 240,
+              height: 150,
+              background: true,
             ),
           ),
           const SizedBox(height: 10),
@@ -313,92 +326,4 @@ class EmptyArt extends StatelessWidget {
       ),
     );
   }
-}
-
-class _EmptyPainter extends CustomPainter {
-  _EmptyPainter(this.kind, this.ink, this.accent);
-  final EmptyArtKind kind;
-  final Color ink;
-  final Color accent;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 120);
-    Paint pen(Color col) => Paint()
-      ..color = col
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.7
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    switch (kind) {
-      case EmptyArtKind.goals:
-        // جبل صغير وعلم في القمة.
-        canvas.drawPath(
-          Path()
-            ..moveTo(20, 70)
-            ..lineTo(50, 30)
-            ..lineTo(64, 48)
-            ..lineTo(74, 38)
-            ..lineTo(100, 70)
-            ..close(),
-          pen(ink),
-        );
-        canvas.drawPath(
-          Path()
-            ..moveTo(50, 30)
-            ..lineTo(50, 12)
-            ..lineTo(62, 16)
-            ..lineTo(50, 20),
-          pen(accent),
-        );
-        canvas.drawLine(const Offset(10, 70), const Offset(110, 70), pen(ink));
-      case EmptyArtKind.people:
-        final p = pen(ink);
-        canvas.drawCircle(const Offset(46, 30), 10, p);
-        canvas.drawCircle(const Offset(76, 30), 10, p);
-        canvas.drawPath(
-          Path()
-            ..moveTo(28, 68)
-            ..cubicTo(30, 54, 40, 48, 46, 48)
-            ..cubicTo(54, 48, 60, 53, 62, 60),
-          p,
-        );
-        canvas.drawPath(
-          Path()
-            ..moveTo(60, 62)
-            ..cubicTo(63, 55, 69, 48, 76, 48)
-            ..cubicTo(84, 48, 92, 54, 94, 68),
-          p,
-        );
-        canvas.drawPath(
-          Path()
-            ..moveTo(61, 20)
-            ..cubicTo(57, 16, 58, 11, 61, 13)
-            ..cubicTo(64, 11, 65, 16, 61, 20),
-          pen(accent),
-        );
-      case EmptyArtKind.journal:
-        final p = pen(ink);
-        canvas.drawRRect(
-          RRect.fromLTRBR(38, 12, 82, 72, const Radius.circular(4)),
-          p,
-        );
-        canvas.drawLine(const Offset(46, 26), const Offset(74, 26), p);
-        canvas.drawLine(const Offset(46, 36), const Offset(74, 36), p);
-        canvas.drawLine(const Offset(46, 46), const Offset(62, 46), p);
-        canvas.drawPath(
-          Path()
-            ..moveTo(84, 62)
-            ..lineTo(96, 50)
-            ..lineTo(100, 54)
-            ..lineTo(88, 66)
-            ..lineTo(84, 66)
-            ..close(),
-          pen(accent),
-        );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_EmptyPainter o) => o.kind != kind || o.ink != ink;
 }

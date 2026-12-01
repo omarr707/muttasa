@@ -206,11 +206,11 @@ void main() {
       final kid = KidConfig(
         child: 'سلمى',
         trip: 20,
-        days: {DateTime.sunday: const KidDay(pick: 725)},
+        days: {DateTime.sunday: const KidDay(pick: 745)},
       );
       final rules = [
         ...basicRules,
-        rule('work', morningWork()),
+        rule('work', morningWork(be: 780)),
         rule('kid:salma', kid),
       ];
       final plan = ScheduleEngine(input(rules: rules)).day(sun);

@@ -22,6 +22,11 @@ class MColors extends ThemeExtension<MColors> {
     required this.water,
     required this.waterSoft,
     required this.scrim,
+    required this.now,
+    required this.nowSoft,
+    required this.coral,
+    required this.coralSoft,
+    required this.rose,
   });
 
   final Color page,
@@ -41,7 +46,13 @@ class MColors extends ThemeExtension<MColors> {
       goodSoft,
       water,
       waterSoft,
-      scrim;
+      scrim,
+      /// «أنت هنا»: مرجاني، والأخضر للمنجز فقط.
+      now,
+      nowSoft,
+      coral,
+      coralSoft,
+      rose;
 
   // أسماء قديمة تشير إلى الرموز الجديدة.
   Color get bg => page;
@@ -59,45 +70,55 @@ class MColors extends ThemeExtension<MColors> {
   Color get amberLine => amber.withValues(alpha: .35);
 
   static const light = MColors(
-    page: Color(0xFFF6F7FA),
-    card: Color(0xFFFFFFFF),
-    sunk: Color(0xFFEEF1F6),
-    line: Color(0xFFE2E6EE),
-    lineStrong: Color(0xFF878FA3),
-    ink: Color(0xFF171B24),
-    ink2: Color(0xFF475066),
-    muted: Color(0xFF646D84),
-    accent: Color(0xFF3D64AB),
-    accentSoft: Color(0xFFE5ECF8),
-    onAccent: Color(0xFFFFFFFF),
+    page: Color(0xFFFAEDE1),
+    card: Color(0xFFFFF9F4),
+    sunk: Color(0xFFF3E2D5),
+    line: Color(0xFFECD7C8),
+    lineStrong: Color(0xFFA48A98),
+    ink: Color(0xFF2B1824),
+    ink2: Color(0xFF5E4655),
+    muted: Color(0xFF8A7180),
+    accent: Color(0xFF4F233E),
+    accentSoft: Color(0xFFEBD6DF),
+    onAccent: Color(0xFFFAEDE1),
     amber: Color(0xFF95570B),
-    amberSoft: Color(0xFFFBF1E1),
-    good: Color(0xFF2A7745),
-    goodSoft: Color(0xFFE3F3E8),
-    water: Color(0xFF186C88),
-    waterSoft: Color(0xFFE1F1F6),
-    scrim: Color(0x660F131B),
+    amberSoft: Color(0xFFFBEBD8),
+    good: Color(0xFF2E7D57),
+    goodSoft: Color(0xFFE1F0E5),
+    water: Color(0xFF2F7EA6),
+    waterSoft: Color(0xFFE2EEF3),
+    scrim: Color(0x662B1824),
+    now: Color(0xFFE2603F),
+    nowSoft: Color(0xFFFBE3DA),
+    coral: Color(0xFFD9634A),
+    coralSoft: Color(0xFFFBE3DA),
+    rose: Color(0xFFD69AA8),
   );
 
   static const dark = MColors(
-    page: Color(0xFF0E1219),
-    card: Color(0xFF171D28),
-    sunk: Color(0xFF202838),
-    line: Color(0xFF2A3345),
-    lineStrong: Color(0xFF646F87),
-    ink: Color(0xFFEEF1F7),
-    ink2: Color(0xFFBCC4D6),
-    muted: Color(0xFF8E99B2),
-    accent: Color(0xFF9DB8E6),
-    accentSoft: Color(0xFF1F2B42),
-    onAccent: Color(0xFF0E1A33),
+    page: Color(0xFF141114),
+    card: Color(0xFF1F1A1E),
+    sunk: Color(0xFF2A2329),
+    line: Color(0xFF3A3038),
+    lineStrong: Color(0xFF7D6C77),
+    ink: Color(0xFFFFF8F2),
+    ink2: Color(0xFFE8DAE0),
+    muted: Color(0xFFB8A8B1),
+    accent: Color(0xFFE3A6BD),
+    accentSoft: Color(0xFF45263B),
+    onAccent: Color(0xFF2A1222),
     amber: Color(0xFFF0B462),
-    amberSoft: Color(0xFF2B2216),
-    good: Color(0xFF6FCB8C),
-    goodSoft: Color(0xFF16271C),
-    water: Color(0xFF6CC3DE),
-    waterSoft: Color(0xFF13282F),
+    amberSoft: Color(0xFF30251A),
+    good: Color(0xFF6FCB95),
+    goodSoft: Color(0xFF1A2A20),
+    water: Color(0xFF6CBEDF),
+    waterSoft: Color(0xFF182A30),
     scrim: Color(0x99000000),
+    now: Color(0xFFF2805F),
+    nowSoft: Color(0xFF3A2220),
+    coral: Color(0xFFF2826A),
+    coralSoft: Color(0xFF3A2220),
+    rose: Color(0xFFB57489),
   );
 
   @override
@@ -179,7 +200,7 @@ abstract final class R {
 }
 
 const shadowFloat = [
-  BoxShadow(color: Color(0x29171B24), blurRadius: 16, offset: Offset(0, 6)),
+  BoxShadow(color: Color(0x292B1824), blurRadius: 16, offset: Offset(0, 6)),
 ];
 
 extension MColorsX on BuildContext {
@@ -197,8 +218,19 @@ ThemeData buildTheme(Brightness b) {
     surface: c.page,
     primary: c.accent,
     onPrimary: c.onAccent,
+    // كل الأسطح من ألواننا، فما يطلع كحلي من البذرة في الوضع الداكن.
+    onSurface: c.ink,
+    onSurfaceVariant: c.ink2,
+    surfaceDim: c.page,
+    surfaceBright: c.sunk,
+    surfaceContainerLowest: c.page,
     surfaceContainerLow: c.card,
+    surfaceContainer: c.card,
+    surfaceContainerHigh: c.sunk,
     surfaceContainerHighest: c.sunk,
+    surfaceTint: Colors.transparent,
+    secondaryContainer: c.accentSoft,
+    onSecondaryContainer: c.ink,
     outline: c.lineStrong,
     outlineVariant: c.line,
   );

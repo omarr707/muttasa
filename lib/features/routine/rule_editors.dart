@@ -1035,7 +1035,43 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
   late final _place = TextEditingController(text: widget.initial.place);
   late TrackMode _track = widget.initial.track;
   late final Set<String> _sunnah = widget.initial.sunnah.toSet();
+  late final Map<String, int> _iqama = {...widget.initial.iqama};
+  late int _prayerMin = widget.initial.prayerMinutes;
+  late int _fridayMin = widget.initial.fridayMinutes;
+  late bool _holdNext = widget.initial.holdNext;
   static const _all = ['fajr', 'dhuhr', 'maghrib', 'isha', 'witr'];
+  static const _five = [
+    ('fajr', 'الفجر'),
+    ('dhuhr', 'الظهر'),
+    ('asr', 'العصر'),
+    ('maghrib', 'المغرب'),
+    ('isha', 'العشاء'),
+  ];
+
+  Widget _stepper(int v, ValueChanged<int> set, {int min = 0, int max = 60}) {
+    final c = context.c;
+    Widget b(IconData i, int d) => IconButton(
+      visualDensity: VisualDensity.compact,
+      icon: Icon(i, size: 18, color: c.accent),
+      onPressed: (v + d < min || v + d > max) ? null : () => set(v + d),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        b(Icons.remove, -5),
+        SizedBox(
+          width: 44,
+          child: Text(
+            '${nums(v)} د',
+            textAlign: TextAlign.center,
+            style: T.label.copyWith(fontSize: 13),
+          ),
+        ),
+        b(Icons.add, 5),
+      ],
+    );
+  }
+
   static const _labels = {
     'fajr': ('سنة الفجر', 'ركعتان قبل الصلاة'),
     'dhuhr': ('سنة الظهر', 'أربع قبلها وركعتان بعدها، وسنة الجمعة يوم الجمعة'),
@@ -1064,17 +1100,24 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
       ('المغرب', pr.maghrib),
       ('العشاء', pr.isha),
     ];
+    final country = ref.watch(
+      appDataProvider.select((d) => d.profile?.country ?? 'SA'),
+    );
     return _EditorScaffold(
       title: 'الصلوات',
       onSave: () => Navigator.pop(
         context,
-        PrayersConfig(
+        widget.initial.copyWith(
           place: _place.text.trim(),
           track: _track,
           sunnah: [
             for (final k in _all)
               if (_sunnah.contains(k)) k,
           ],
+          iqama: _iqama,
+          prayerMinutes: _prayerMin,
+          fridayMinutes: _fridayMin,
+          holdNext: _holdNext,
         ),
       ),
       children: [
@@ -1117,6 +1160,61 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
           child: Text(
             'مواقيت اليوم. طريقة الحساب والمدينة من الإعدادات ← الإسلام.',
             style: TextStyle(color: c.muted, fontSize: 12),
+          ),
+        ),
+        const FieldLabel('بين الأذان والإقامة'),
+        Text(
+          'كتلة الصلاة في جدولك = الأذان + الانتظار + مدة الصلاة. الافتراضي حسب بلدك، وتقدر تغيّره.',
+          style: TextStyle(color: c.ink2, fontSize: 12.5),
+        ),
+        const SizedBox(height: 4),
+        for (final (k, label) in _five)
+          Row(
+            children: [
+              Expanded(child: Text(label, style: T.body)),
+              _stepper(
+                _iqama[k] ?? iqamaDefault(k, country),
+                (v) => setState(() => _iqama[k] = v),
+              ),
+            ],
+          ),
+        Row(
+          children: [
+            const Expanded(child: Text('مدة الصلاة نفسها', style: T.body)),
+            _stepper(
+              _prayerMin,
+              (v) => setState(() => _prayerMin = v),
+              min: 5,
+              max: 30,
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            const Expanded(child: Text('الجمعة (خطبة وصلاة)', style: T.body)),
+            _stepper(
+              _fridayMin,
+              (v) => setState(() => _fridayMin = v),
+              min: 20,
+              max: 90,
+            ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('لا تبدأ اللي بعدها قبل ما تخلص الصلاة'),
+          value: _holdNext,
+          onChanged: (v) => setState(() => _holdNext = v),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: () => setState(() {
+              _iqama.clear();
+              _prayerMin = 10;
+              _fridayMin = 45;
+            }),
+            child: const Text('رجّع الافتراضي'),
           ),
         ),
         const FieldLabel('السنن الرواتب'),

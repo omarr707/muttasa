@@ -96,7 +96,8 @@ void main() {
       expect(meal.start, greaterThanOrEqualTo(pr.maghrib + 15));
       expect(plan.byKey('meal:breakfast'), isNull);
       final tar = plan.byKey('prayer:taraweeh')!;
-      expect(tar.start, pr.isha + 20);
+      // التراويح بعد صلاة العشاء: الإقامة 20 + الصلاة 10.
+      expect(tar.start, pr.isha + 30);
       expect(tar.duration, 60);
       final work = plan.items.where((i) => i.kind == ItemKind.work).toList();
       expect(work, hasLength(1));

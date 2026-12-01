@@ -1,4 +1,5 @@
 import 'day.dart';
+import 'motivation.dart';
 import 'season.dart';
 
 enum Religion { islam, none }
@@ -35,7 +36,16 @@ class UserProfile {
     this.ageGroup,
     this.gender,
     this.roles = const {},
+    this.wakeFajr,
+    this.photo,
   });
+
+  /// الصحيان «مع الفجر»: دقائق قبل (سالب) أو بعد الفجر، ويتحرك يوميًا مع
+  /// مدينتك. null = وقت ثابت ([wake]).
+  final int? wakeFajr;
+
+  /// صورة الملف الشخصي (مسار على الجهاز).
+  final String? photo;
 
   /// اختياري: الفئة العمرية والجنس، لترتيب الاقتراحات فقط.
   final String? ageGroup;
@@ -91,7 +101,11 @@ class UserProfile {
     String? ageGroup,
     String? gender,
     Set<String>? roles,
+    int? Function()? wakeFajr,
+    String? Function()? photo,
   }) => UserProfile(
+    wakeFajr: wakeFajr == null ? this.wakeFajr : wakeFajr(),
+    photo: photo == null ? this.photo : photo(),
     name: name ?? this.name,
     country: country ?? this.country,
     city: city ?? this.city,
@@ -129,6 +143,8 @@ class UserProfile {
     'ageGroup': ageGroup,
     'gender': gender,
     'roles': (roles.toList()..sort()),
+    'wakeFajr': wakeFajr,
+    'photo': photo,
   };
 
   factory UserProfile.fromJson(Map<String, Object?> j) => UserProfile(
@@ -153,6 +169,8 @@ class UserProfile {
     ageGroup: j['ageGroup'] as String?,
     gender: j['gender'] as String?,
     roles: {...((j['roles'] as List?) ?? const []).cast<String>()},
+    wakeFajr: j['wakeFajr'] as int?,
+    photo: j['photo'] as String?,
   );
 }
 
@@ -161,7 +179,10 @@ enum NotifyKind {
   prayer('الصلاة'),
   appointments('المواعيد'),
   routine('الروتين'),
-  water('الماء');
+  water('الماء'),
+
+  /// العبارات التحفيزية والاقتراحات: أول ما يسقط إذا تعدّى الحد.
+  suggestions('العبارات والاقتراحات');
 
   const NotifyKind(this.label);
   final String label;
@@ -205,11 +226,12 @@ class AppSettings {
       NotifyKind.appointments,
       NotifyKind.routine,
       NotifyKind.water,
+      NotifyKind.suggestions,
     },
     this.leadMinutes = 10,
     this.quietStart = 22 * 60 + 30,
     this.quietEnd = 6 * 60,
-    this.dailyCap = 12,
+    this.dailyCap = 8,
     this.eveningReview = true,
     this.fontSize = FontSize.medium,
     this.arabicDigits = false,
@@ -226,7 +248,15 @@ class AppSettings {
     this.sounds = true,
     this.haptics = true,
     this.motion = true,
+    this.motivation = const MotivationSettings(),
+    this.rewards = const RewardSettings(),
   });
+
+  /// العبارات التحفيزية.
+  final MotivationSettings motivation;
+
+  /// «كافئ نفسك».
+  final RewardSettings rewards;
 
   /// «تدوين» قبل النوم بـ 20 د: سؤال واحد، اختياري، ما يدخل في الإنجاز.
   final bool journal;
@@ -306,7 +336,11 @@ class AppSettings {
     bool? sounds,
     bool? haptics,
     bool? motion,
+    MotivationSettings? motivation,
+    RewardSettings? rewards,
   }) => AppSettings(
+    motivation: motivation ?? this.motivation,
+    rewards: rewards ?? this.rewards,
     journal: journal ?? this.journal,
     sounds: sounds ?? this.sounds,
     haptics: haptics ?? this.haptics,
@@ -354,6 +388,8 @@ class AppSettings {
     'sounds': sounds,
     'haptics': haptics,
     'motion': motion,
+    'motivation': motivation.toJson(),
+    'rewards': rewards.toJson(),
   };
 
   factory AppSettings.fromJson(Map<String, Object?> j) => AppSettings(
@@ -361,6 +397,12 @@ class AppSettings {
     sounds: (j['sounds'] as bool?) ?? true,
     haptics: (j['haptics'] as bool?) ?? true,
     motion: (j['motion'] as bool?) ?? true,
+    motivation: MotivationSettings.fromJson(
+      (j['motivation'] as Map?)?.cast<String, Object?>(),
+    ),
+    rewards: RewardSettings.fromJson(
+      (j['rewards'] as Map?)?.cast<String, Object?>(),
+    ),
     optionalCapMinutes: (j['optionalCapMinutes'] as int?) ?? 180,
     notifyEnabled: {
       ...((j['notifyEnabled'] as List?) ??
@@ -370,7 +412,7 @@ class AppSettings {
     leadMinutes: (j['leadMinutes'] as int?) ?? 10,
     quietStart: (j['quietStart'] as int?) ?? 1350,
     quietEnd: (j['quietEnd'] as int?) ?? 360,
-    dailyCap: (j['dailyCap'] as int?) ?? 12,
+    dailyCap: (j['dailyCap'] as int?) ?? 8,
     eveningReview: (j['eveningReview'] as bool?) ?? true,
     fontSize: FontSize.values.byName((j['fontSize'] as String?) ?? 'medium'),
     // المفتاح القديم «arabicDigits» كان افتراضه الهندية؛ نتجاهله حتى يرجع الكل إلى 123.

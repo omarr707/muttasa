@@ -868,7 +868,7 @@ class _LineRow extends ConsumerWidget {
   }
 }
 
-/// خط «الحين» داخل الإطار: نقطة تنبض وخط بلون التمييز.
+/// خط «الحين» داخل الإطار: نقطة تنبض وخط مرجاني (الأخضر للمنجز فقط).
 class _NowRow extends StatelessWidget {
   const _NowRow({required this.minute});
   final int minute;
@@ -878,12 +878,12 @@ class _NowRow extends StatelessWidget {
     return _Grid(
       time: minute,
       minHeight: 26,
-      timeColor: c.accent,
+      timeColor: c.now,
       node: Pulse(
         child: Container(
           width: 12,
           height: 12,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: c.accent),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: c.now),
         ),
       ),
       child: Row(
@@ -891,13 +891,16 @@ class _NowRow extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
             decoration: BoxDecoration(
-              color: c.accent,
+              color: c.now,
               borderRadius: BorderRadius.circular(999),
             ),
-            child: Text('أنت هنا', style: T.micro.copyWith(color: c.onAccent)),
+            child: Text(
+              'أنت هنا',
+              style: T.micro.copyWith(color: Colors.white),
+            ),
           ),
           const SizedBox(width: 6),
-          Expanded(child: Container(height: 1.5, color: c.accent)),
+          Expanded(child: Container(height: 1.5, color: c.now)),
         ],
       ),
     );

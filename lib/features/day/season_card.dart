@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/art/scene.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -85,6 +86,7 @@ class SeasonCards extends ConsumerWidget {
       cards.add(
         SeasonCard(
           icon: Icons.nightlight_outlined,
+          scene: 'sc-ramadan',
           title: day == 1 ? 'رمضان مبارك' : 'رمضان · اليوم ${nums(day)}',
           body:
               'الإمساك ${fmtTime(pr.fajr)} · الإفطار ${fmtTime(pr.maghrib)}'
@@ -111,6 +113,7 @@ class SeasonCards extends ConsumerWidget {
       cards.add(
         SeasonCard(
           icon: Icons.nightlight_outlined,
+          scene: 'x-fast',
           title: 'صيام ${arabicWeekdays[date.weekday]}',
           body:
               'السحور قبل الفجر ${fmtTime(plan.prayers.fajr)} · الإفطار ${fmtTime(plan.prayers.maghrib)}',
@@ -124,6 +127,7 @@ class SeasonCards extends ConsumerWidget {
         SeasonCard(
           icon: Icons.redeem_outlined,
           tone: SeasonTone.warm,
+          scene: 'x-eid',
           title: '${eid.kind.label} مبارك',
           body: eid.first
               ? 'اليوم صلاة العيد ومعايدة الأهل، والدوام إجازة.'
@@ -215,7 +219,11 @@ class SeasonCard extends StatelessWidget {
     required this.body,
     this.actions = const [],
     this.tone = SeasonTone.calm,
+    this.scene,
   });
+
+  /// رسمة المناسبة فوق البطاقة (رمضان، العيد، الصيام، السفر).
+  final String? scene;
   final IconData icon;
   final String title;
   final String body;
@@ -228,6 +236,7 @@ class SeasonCard extends StatelessWidget {
     final warm = tone == SeasonTone.warm;
     return Container(
       padding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: BorderRadius.circular(R.lg),
@@ -236,6 +245,19 @@ class SeasonCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (scene != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(R.md),
+              child: SceneArt(
+                scene!,
+                height: 104,
+                width: double.infinity,
+                background: true,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           Row(
             children: [
               IconSquare(

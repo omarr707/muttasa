@@ -172,22 +172,51 @@ class PrayersConfig extends RuleConfig {
     this.place = 'في المسجد القريب',
     this.track = TrackMode.confirm,
     this.sunnah = const [],
+    this.iqama = const {},
+    this.prayerMinutes = 10,
+    this.fridayMinutes = 45,
+    this.holdNext = true,
   });
   final String place;
   final TrackMode track;
 
   /// السنن الرواتب المفعّلة: fajr, dhuhr, maghrib, isha, witr.
   final List<String> sunnah;
+
+  /// دقائق الإقامة بعد الأذان التي عدّلها المستخدم (الباقي من افتراضي الدولة).
+  final Map<String, int> iqama;
+
+  /// مدة الصلاة نفسها تقريبًا بعد الإقامة.
+  final int prayerMinutes;
+
+  /// الجمعة: الخطبة والصلاة كتلة وحدة.
+  final int fridayMinutes;
+
+  /// لا تبدأ المهمة التالية قبل ما تخلص الصلاة.
+  final bool holdNext;
+
+  /// دقائق الإقامة لصلاة معيّنة: تعديل المستخدم أو افتراضي الدولة.
+  int iqamaFor(String name, String country) =>
+      iqama[name] ?? iqamaDefault(name, country);
+
   @override
   RuleKind get kind => RuleKind.prayers;
   PrayersConfig copyWith({
     String? place,
     TrackMode? track,
     List<String>? sunnah,
+    Map<String, int>? iqama,
+    int? prayerMinutes,
+    int? fridayMinutes,
+    bool? holdNext,
   }) => PrayersConfig(
     place: place ?? this.place,
     track: track ?? this.track,
     sunnah: sunnah ?? this.sunnah,
+    iqama: iqama ?? this.iqama,
+    prayerMinutes: prayerMinutes ?? this.prayerMinutes,
+    fridayMinutes: fridayMinutes ?? this.fridayMinutes,
+    holdNext: holdNext ?? this.holdNext,
   );
   @override
   Map<String, Object?> toJson() => {
@@ -195,13 +224,32 @@ class PrayersConfig extends RuleConfig {
     'place': place,
     'track': track.name,
     if (sunnah.isNotEmpty) 'sunnah': sunnah,
+    if (iqama.isNotEmpty) 'iqama': iqama,
+    'prayerMin': prayerMinutes,
+    'fridayMin': fridayMinutes,
+    'holdNext': holdNext,
   };
   factory PrayersConfig.fromJson(Map<String, Object?> j) => PrayersConfig(
     place: (j['place'] as String?) ?? '',
     track: TrackMode.values.byName((j['track'] as String?) ?? 'confirm'),
     sunnah: ((j['sunnah'] as List?) ?? const []).cast<String>().toList(),
+    iqama: {
+      for (final e in ((j['iqama'] as Map?) ?? const {}).entries)
+        e.key as String: (e.value as num).toInt(),
+    },
+    prayerMinutes: (j['prayerMin'] as num?)?.toInt() ?? 10,
+    fridayMinutes: (j['fridayMin'] as num?)?.toInt() ?? 45,
+    holdNext: (j['holdNext'] as bool?) ?? true,
   );
 }
+
+/// افتراضي الإقامة بعد الأذان حسب الدولة. السعودية: الفجر 25، المغرب 10،
+/// والبقية 20. باقي الدول نفس الأرقام مبدئيًا.
+int iqamaDefault(String name, String country) => switch (name) {
+  'fajr' => 25,
+  'maghrib' => 10,
+  _ => 20,
+};
 
 /// السنن الرواتب لكل صلاة: (المعرّف، العنوان، التفصيل).
 const sunnahOf = <String, List<(String, String, String)>>{

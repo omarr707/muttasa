@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/features/goals/goals_screen.dart';
 import 'package:muttasa/app.dart';
+import 'package:muttasa/core/art/logo.dart';
 import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/repository.dart';
@@ -134,7 +135,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('مُتَّسَع'), findsOneWidget);
+    expect(find.byType(Wordmark), findsOneWidget);
     await tester.tap(find.text('ابدأ'));
     await tester.pumpAndSettle();
     expect(find.text('في أي مدينة تعيش؟'), findsOneWidget);
@@ -153,7 +154,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('كيف يمشي يومك؟'), findsOneWidget);
     // الجامعة تنضاف لالتزاماتك تلقائيًا.
-    await tester.ensureVisible(find.text('محاضرة'));
+    await tester.scrollUntilVisible(
+      find.text('محاضرة'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('محاضرة'), findsOneWidget);
     await tester.tap(find.text('التالي'));
     await tester.pumpAndSettle();
