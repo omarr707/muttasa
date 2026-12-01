@@ -1,5 +1,8 @@
 import 'day.dart';
+import 'engine.dart';
 import 'format.dart';
+import 'goals.dart';
+import 'motivation.dart';
 import 'plan.dart';
 import 'profile.dart';
 import 'records.dart';
@@ -17,7 +20,11 @@ class PlannedNotification {
     required this.body,
     this.actionable = false,
     this.contact = false,
+    this.suggestion = false,
   });
+
+  /// اقتراح أو عبارة: أول ما يسقط إذا تعدّى الحد اليومي.
+  final bool suggestion;
 
   /// مشتق من (date, itemKey)، فالتحديث يستبدل ولا يكرّر.
   final int id;
@@ -101,8 +108,12 @@ NotificationPlan planNotifications(
   AppSettings s, {
   required Day today,
   required int now,
+  List<PlannedNotification> extra = const [],
 }) {
-  final candidates = <PlannedNotification>[];
+  final candidates = <PlannedNotification>[
+    for (final x in extra)
+      if (!(plan.date == today && x.minute <= now)) x,
+  ];
   final dropped = <DroppedNotification>[];
   final d = plan.date;
   final isToday = d == today;
@@ -134,6 +145,7 @@ NotificationPlan planNotifications(
         actionable:
             i.track == TrackMode.confirm || i.track == TrackMode.autocount,
         contact: i.kind == ItemKind.contact && i.personId != null,
+        suggestion: i.isExtra || i.key.startsWith('outing:'),
       ),
     );
   }
@@ -236,10 +248,11 @@ NotificationPlan planNotifications(
     }
   }
   // الحد اليومي: الزائد يُسقط بحسب الأولوية ثم الوقت.
+  // الترتيب: المواعيد، الروتين، الماء، ثم العبارات والاقتراحات (تسقط أولًا).
+  int rank(PlannedNotification n) =>
+      n.suggestion ? NotifyKind.suggestions.index : n.kind.index;
   others.sort(
-    (a, b) => a.kind.index != b.kind.index
-        ? a.kind.index - b.kind.index
-        : a.minute - b.minute,
+    (a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : a.minute - b.minute,
   );
   final kept = others.take(s.dailyCap).toList();
   for (final c in others.skip(s.dailyCap)) {
@@ -254,4 +267,27 @@ NotificationPlan planNotifications(
   final send = [...prayers, ...kept]..sort((a, b) => a.minute - b.minute);
   dropped.sort((a, b) => a.minute - b.minute);
   return NotificationPlan(send, dropped);
+}
+
+/// تنبيه العبارة التحفيزية ليوم [d] (null إذا مو يومها أو مقفلة).
+PlannedNotification? phraseNotification(
+  ScheduleEngine e,
+  MotivationSettings m,
+  Day d, {
+  List<Goal> goals = const [],
+}) {
+  if (!m.enabled || !phraseDue(d, m.freq)) return null;
+  final mood = d == e.input.today
+      ? moodFor(e, d, goals: goals)
+      : (d == d.weekStart ? PhraseMood.weekStart : PhraseMood.steady);
+  return PlannedNotification(
+    id: notificationId(d, 'phrase'),
+    date: d,
+    minute: m.minute,
+    kind: NotifyKind.suggestions,
+    itemKey: 'phrase',
+    title: 'مُتَّسَع',
+    body: phraseFor(mood, d),
+    suggestion: true,
+  );
 }

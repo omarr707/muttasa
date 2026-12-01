@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
+import '../../core/art/scene.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -53,7 +54,16 @@ class MissedBar extends StatelessWidget {
           padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 10, 10),
           child: Row(
             children: [
-              Icon(Icons.history, size: 20, color: c.amber),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(R.sm),
+                child: const SceneArt(
+                  'x-missed',
+                  width: 56,
+                  height: 40,
+                  background: true,
+                  fit: BoxFit.cover,
+                ),
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

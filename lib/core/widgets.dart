@@ -1047,3 +1047,47 @@ class SmallButton extends StatelessWidget {
     );
   }
 }
+
+/// «أصحى مع الفجر»: قبل أو بعد الفجر بدقائق (خطوة 5).
+class WakeFajrRow extends StatelessWidget {
+  const WakeFajrRow({super.key, required this.offset, required this.onChanged});
+  final int offset;
+  final ValueChanged<int> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final text = offset == 0
+        ? 'مع الأذان'
+        : offset < 0
+        ? 'قبل الفجر بـ ${fmtDuration(-offset)}'
+        : 'بعد الفجر بـ ${fmtDuration(offset)}';
+    Widget b(IconData i, int d) => IconButton(
+      visualDensity: VisualDensity.compact,
+      icon: Icon(i, size: 18, color: c.accent),
+      onPressed: (offset + d).abs() > 120 ? null : () => onChanged(offset + d),
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 6, 4),
+      child: Row(
+        children: [
+          Icon(Icons.wb_twilight, size: 20, color: c.ink2),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'أصحى',
+                  style: T.body.copyWith(fontWeight: FontWeight.w500),
+                ),
+                Text(text, style: T.meta.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
+          b(Icons.remove, -5),
+          b(Icons.add, 5),
+        ],
+      ),
+    );
+  }
+}

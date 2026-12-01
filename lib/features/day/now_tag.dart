@@ -129,13 +129,13 @@ class _NowTagPillState extends State<NowTagPill>
     final pill = Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
       decoration: BoxDecoration(
-        color: quiet ? c.accentSoft : c.accent,
+        color: quiet ? c.nowSoft : c.now,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         text,
         maxLines: 1,
-        style: T.micro.copyWith(color: quiet ? c.accent : c.onAccent),
+        style: T.micro.copyWith(color: quiet ? c.now : Colors.white),
       ),
     );
     return Semantics(
@@ -145,9 +145,7 @@ class _NowTagPillState extends State<NowTagPill>
         builder: (context, child) {
           final v = _a.value;
           return CustomPaint(
-            painter: quiet || v == 0
-                ? null
-                : _PulsePainter(color: c.accent, t: v),
+            painter: quiet || v == 0 ? null : _PulsePainter(color: c.now, t: v),
             child: child,
           );
         },

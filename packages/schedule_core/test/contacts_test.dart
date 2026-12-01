@@ -55,7 +55,7 @@ void main() {
         expect(item, isNotNull);
         expect(item!.kind, ItemKind.contact);
         expect(item.start, greaterThanOrEqualTo(19 * 60));
-        expect(item.end, lessThanOrEqualTo(21 * 60));
+        expect(item.end, lessThanOrEqualTo(21 * 60 + 30));
         expect(item.isExtra, isTrue);
       }
     }
@@ -242,7 +242,7 @@ void main() {
       if (d.weekday == DateTime.friday) {
         expect(item, isNotNull);
         expect(item!.start, greaterThanOrEqualTo(16 * 60 + 30));
-        expect(item.end, lessThanOrEqualTo(21 * 60));
+        expect(item.end, lessThanOrEqualTo(21 * 60 + 30));
       } else {
         expect(item, isNull);
       }

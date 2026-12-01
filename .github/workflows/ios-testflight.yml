@@ -10,7 +10,7 @@ name: iOS → TestFlight
 
 on:
   push:
-    branches: ['claude/project-thread-doubln']
+    branches: ['claude/project-thread-doubln', 'claude/project-thread-f87y25']
     tags: ['ios-*']
   workflow_dispatch:
 

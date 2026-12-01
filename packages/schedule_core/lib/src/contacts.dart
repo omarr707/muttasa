@@ -476,7 +476,7 @@ List<(String, String, String, bool)> familyFeatures(Relation r) => switch (r) {
 
 /// قوالب «رسالة لطيفة»: شكر، شوق، دعاء.
 List<String> kindMessages(Person p) {
-  final first = p.name.split(' ').first;
+  final first = p.name.trim();
   return [
     'يعطيك العافية يا $first على كل شي تسوينه، يومي أحلى فيك',
     'اشتقت لك من الصبح يا $first، الله لا يحرمني منك',
@@ -641,7 +641,7 @@ bool occasionSoon(Person p, Day from, {int days = 7}) {
 
 /// مسودة قصيرة حسب الوقت. لا تُرسل إلا من المستخدم.
 String contactDraft(Person p, int minute) {
-  final first = p.name.split(' ').first;
+  final first = p.name.trim();
   final greet = minute >= 15 * 60 ? 'مسا الخير' : 'صباح الخير';
   return '$greet يا $first، وش أخبارك؟';
 }
@@ -660,7 +660,7 @@ String giftIdea(OccasionKind k, int budget) {
 
 /// قوالب الرسائل حسب العلاقة والوقت والمناسبة. المستخدم يختار ويعدّل.
 List<String> messageTemplates(Person p, int minute, {OccasionKind? occasion}) {
-  final first = p.name.split(' ').first;
+  final first = p.name.trim();
   final greet = minute >= 15 * 60 ? 'مسا الخير' : 'صباح الخير';
   if (occasion != null) {
     return switch (occasion) {
@@ -820,7 +820,7 @@ const defaultOutings = [
     kind: OutingKind.family,
     days: {DateTime.friday},
     windowStart: 16 * 60 + 30,
-    windowEnd: 21 * 60,
+    windowEnd: 21 * 60 + 30,
   ),
   OutingConfig(
     kind: OutingKind.shopping,

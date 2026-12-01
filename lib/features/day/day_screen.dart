@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/hijri.dart';
+import '../../core/art/scene.dart';
+import '../settings/profile_screen.dart';
+import 'ask_duration.dart';
+import 'reward_card.dart';
 import '../../core/theme.dart';
 import '../../core/burst.dart';
 import '../../core/widgets.dart';
@@ -179,6 +183,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: Row(
                   children: [
+                    // الصورة قبل التاريخ: تفتح الملف الشخصي.
+                    const ProfileAvatar(size: 40),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -822,6 +829,18 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final upcoming = plan.items
         .where((i) => i.start > now && !i.isDoneLike)
         .firstOrNull;
+    out.add(
+      const Padding(
+        padding: EdgeInsetsDirectional.only(start: 40),
+        child: AskDurationCards(),
+      ),
+    );
+    out.add(
+      const Padding(
+        padding: EdgeInsetsDirectional.only(start: 40),
+        child: RewardCard(),
+      ),
+    );
     // الصباح: «صحيت؟» جنب «الحين» لأن الشاشة تفتح عنده.
     out.add(
       const Padding(
@@ -829,12 +848,20 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         child: WakeCard(),
       ),
     );
+    // داخل فترة النوم (بعد منتصف الليل أو بعد موعد النوم) نقول «وقت النوم».
+    final sleepSpan = current != null
+        ? null
+        : plan.busy
+              .where((b) => b.kind == BusyKind.sleep)
+              .where((b) => b.span.start <= now && now < b.span.end)
+              .firstOrNull;
     out.add(
       _NowCard(
         now: now,
         current: current,
         frame: frame == current ? null : frame,
         next: upcoming,
+        sleepUntil: sleepSpan?.span.end,
       ),
     );
     out.addAll(build(rest));
@@ -879,98 +906,147 @@ class _NowCard extends StatelessWidget {
     required this.current,
     required this.frame,
     required this.next,
+    this.sleepUntil,
   });
   final int now;
   final PlanItem? current;
   final PlanItem? frame;
   final PlanItem? next;
+
+  /// إذا الحين داخل فترة النوم: متى تنتهي (للنص «وقت النوم الحين»).
+  final int? sleepUntil;
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
     final cur = current;
-    final nx = next;
     final frac = cur == null
         ? 0.0
         : ((now - cur.start) / (cur.end - cur.start).clamp(1, 1440)).clamp(
             0.0,
             1.0,
           );
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final asleep = cur == null && sleepUntil != null;
+    // شريط اليوم: كتل متدرجة في النهار، والقطة النايمة وقت النوم.
+    final bandBg = asleep
+        ? const Color(0xFF151A26)
+        : dark
+        ? const Color(0xFF2E1C29)
+        : const Color(0xFFF6E1E4);
+    final band = {
+      ...(dark || asleep ? SceneVars.bandDark : SceneVars.bandLight),
+      'gapc': bandBg,
+      if (asleep) 'sq': const Color(0xFFF3D9C6),
+    };
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: c.accentSoft,
+          color: bandBg,
           borderRadius: BorderRadius.circular(R.md),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Stack(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.accent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    fmtTime(now),
-                    style: T.label.copyWith(
-                      color: c.onAccent,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    cur == null
-                        ? 'وقت فاضي الحين'
-                        : 'أنت الحين في ${cur.title}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: T.cardTitle.copyWith(fontSize: 14),
-                  ),
-                ),
-                if (cur != null)
-                  Text(
-                    'باقي ${fmtDurShort(cur.end - now)}',
-                    style: T.meta.copyWith(color: c.accent),
-                  ),
-              ],
+            PositionedDirectional(
+              end: 0,
+              top: 0,
+              bottom: 0,
+              width: 96,
+              child: SceneArt(
+                asleep ? 'cat' : 'mass',
+                vars: band,
+                fit: BoxFit.cover,
+                alignment: Alignment.bottomRight,
+              ),
             ),
-            if (cur != null) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: frac,
-                  minHeight: 4,
-                  color: c.accent,
-                  backgroundColor: c.card,
-                ),
+            Padding(
+              // نترك مكان الرسمة على الطرف.
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 88, 10),
+              child: Theme(
+                data: asleep ? buildTheme(Brightness.dark) : Theme.of(context),
+                child: Builder(builder: (context) => _body(context, frac)),
               ),
-            ],
-            if (frame != null || nx != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (frame != null) 'داخل ${frame!.title}',
-                  if (nx != null)
-                    'التالي: ${nx.title} ${fmtTime(nx.start)} · بعد ${fmtDurShort(nx.start - now)}',
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: T.meta.copyWith(color: c.ink2),
-              ),
-            ],
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _body(BuildContext context, double frac) {
+    final c = context.c;
+    final cur = current;
+    final nx = next;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: c.now,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                fmtTime(now),
+                style: T.label.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                cur != null
+                    ? 'أنت الحين في ${cur.title}'
+                    : sleepUntil != null
+                    ? 'وقت النوم الحين'
+                    : 'وقت فاضي الحين',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: T.cardTitle.copyWith(fontSize: 14, color: c.ink),
+              ),
+            ),
+            if (cur != null)
+              Text(
+                'باقي ${fmtDurShort(cur.end - now)}',
+                style: T.meta.copyWith(color: c.now),
+              )
+            else if (sleepUntil != null)
+              Text(
+                'تصحى ${fmtTime(sleepUntil! % 1440)}',
+                style: T.meta.copyWith(color: c.muted),
+              ),
+          ],
+        ),
+        if (cur != null) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: frac,
+              minHeight: 4,
+              color: c.now,
+              backgroundColor: c.card.withValues(alpha: .7),
+            ),
+          ),
+        ],
+        if (frame != null || nx != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            [
+              if (frame != null) 'داخل ${frame!.title}',
+              if (nx != null)
+                'التالي: ${nx.title} ${fmtTime(nx.start)} · بعد ${fmtDurShort(nx.start - now)}',
+            ].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: T.meta.copyWith(color: c.ink2),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1091,98 +1167,92 @@ class _HabitChips extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            if (water.isNotEmpty)
-              chip(
-                icon: Icons.water_drop,
-                label: _waterLabel(ref, date, water),
-                bg: c.waterSoft,
-                fg: c.water,
-                onTap: () => showWaterSheet(context, ref, date),
-                trailing: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: c.water,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.add, size: 16, color: c.card),
+      // تلتف لسطر ثاني بدل ما تنقص («وجبات 1 من 3» كاملة).
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (water.isNotEmpty)
+            chip(
+              icon: Icons.water_drop,
+              label: _waterLabel(ref, date, water),
+              bg: c.waterSoft,
+              fg: c.water,
+              onTap: () => showWaterSheet(context, ref, date),
+              trailing: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: c.water,
+                  shape: BoxShape.circle,
                 ),
+                child: Icon(Icons.add, size: 16, color: c.card),
               ),
-            if (breathe != null) ...[
-              const SizedBox(width: 8),
-              chip(
-                icon: Icons.air,
-                label: breaths.length > 1
-                    ? 'تنفّس ${fmtCount(breaths.where((l) => l.done).length, breaths.length)}'
-                    : 'تنفّس',
-                done: breaths.every((l) => l.done),
-                onTap: () => showBreatheDialog(
-                  context,
-                  ref,
-                  date,
-                  lineKey: breathe.done ? null : breathe.key,
-                ),
+            ),
+          if (breathe != null) ...[
+            chip(
+              icon: Icons.air,
+              label: breaths.length > 1
+                  ? 'تنفّس ${fmtCount(breaths.where((l) => l.done).length, breaths.length)}'
+                  : 'تنفّس',
+              done: breaths.every((l) => l.done),
+              onTap: () => showBreatheDialog(
+                context,
+                ref,
+                date,
+                lineKey: breathe.done ? null : breathe.key,
               ),
-            ],
-            if (stands.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              chip(
-                icon: Icons.accessibility_new,
-                label: standDone > 0 ? 'حركة ${nums(standDone)}' : 'حركة',
-                done: stands.every((l) => l.done),
-                onTap: () => showMoveDialog(
-                  context,
-                  ref,
-                  date,
-                  lineKey: nextStand?.key,
-                  seed: standDone,
-                ),
-              ),
-            ],
-            if (meals.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              chip(
-                icon: Icons.restaurant,
-                label:
-                    'وجبات ${fmtCount(meals.where((i) => i.isDoneLike).length, meals.length)}',
-                done: meals.every((i) => i.isDoneLike),
-                onTap: () {
-                  final next = meals.where((i) => !i.isDoneLike).firstOrNull;
-                  if (next != null) showItemSheet(context, ref, next, date);
-                },
-              ),
-              if (snackOn) const SizedBox(width: 8),
-              if (snackOn)
-                chip(
-                  icon: Icons.add,
-                  label: 'سناك',
-                  fg: c.accent,
-                  onTap: () => showSnackSheet(context, ref, date),
-                ),
-            ],
-            // ترك عادة: «يوم 50» و«جاتني رغبة». العادة الخاصة ما يظهر يومها.
-            if (shownQuit != null) ...[
-              const SizedBox(width: 8),
-              chip(
-                icon: quitIcon(shownQuit.kind),
-                label: nums('يوم ${shownQuit.dayNumber(date)}'),
-                onTap: () => openQuit(context, shownQuit),
-              ),
-            ],
-            if (quits.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              chip(
-                icon: Icons.self_improvement,
-                label: 'جاتني رغبة',
-                onTap: () => urgeFor(context, ref, date),
-              ),
-            ],
+            ),
           ],
-        ),
+          if (stands.isNotEmpty) ...[
+            chip(
+              icon: Icons.accessibility_new,
+              label: standDone > 0 ? 'حركة ${nums(standDone)}' : 'حركة',
+              done: stands.every((l) => l.done),
+              onTap: () => showMoveDialog(
+                context,
+                ref,
+                date,
+                lineKey: nextStand?.key,
+                seed: standDone,
+              ),
+            ),
+          ],
+          if (meals.isNotEmpty) ...[
+            chip(
+              icon: Icons.restaurant,
+              label:
+                  'وجبات ${fmtCount(meals.where((i) => i.isDoneLike).length, meals.length)}',
+              done: meals.every((i) => i.isDoneLike),
+              onTap: () {
+                final next = meals.where((i) => !i.isDoneLike).firstOrNull;
+                if (next != null) showItemSheet(context, ref, next, date);
+              },
+            ),
+            if (snackOn)
+              chip(
+                icon: Icons.add,
+                label: 'سناك',
+                fg: c.accent,
+                onTap: () => showSnackSheet(context, ref, date),
+              ),
+          ],
+          // ترك عادة: «يوم 50» و«جاتني رغبة». العادة الخاصة ما يظهر يومها.
+          if (shownQuit != null) ...[
+            chip(
+              icon: quitIcon(shownQuit.kind),
+              label: nums('يوم ${shownQuit.dayNumber(date)}'),
+              onTap: () => openQuit(context, shownQuit),
+            ),
+          ],
+          if (quits.isNotEmpty) ...[
+            chip(
+              icon: Icons.self_improvement,
+              label: 'جاتني رغبة',
+              onTap: () => urgeFor(context, ref, date),
+            ),
+          ],
+        ],
       ),
     );
   }

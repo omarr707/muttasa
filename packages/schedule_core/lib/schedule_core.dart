@@ -18,6 +18,7 @@ export 'src/progress.dart';
 export 'src/actions.dart';
 export 'src/lighten.dart';
 export 'src/notifications.dart';
+export 'src/motivation.dart';
 export 'src/diff.dart';
 export 'src/goals.dart';
 export 'src/report.dart';

@@ -58,6 +58,7 @@ class PlanItem {
     this.quiet = false,
     this.estimated = false,
     this.companion = false,
+    this.iqamaAt,
   });
 
   /// دوام مرن قبل «وصلت»: الوقت تقديري.
@@ -65,6 +66,9 @@ class PlanItem {
 
   /// مصاحب (استماع…): ما يحجز وقت ويظهر كشريط جانبي.
   final bool companion;
+
+  /// الصلاة: وقت الإقامة (الأذان = start، والنهاية بعد الصلاة).
+  final int? iqamaAt;
 
   /// نشاط اختار المستخدم يخليه إطار (خطواته في [subs]).
   final bool asFrame;
@@ -184,6 +188,7 @@ class PlanItem {
     quiet: quiet,
     estimated: estimated,
     companion: companion,
+    iqamaAt: iqamaAt,
   );
 
   @override

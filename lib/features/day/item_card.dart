@@ -119,6 +119,7 @@ class ItemCard extends ConsumerWidget {
       if (outing && !done && !off) scheduled ? 'مجدولة' : 'مقترحة',
       ?reading,
       fmtRange(i.start, i.end % minutesPerDay),
+      if (i.iqamaAt case final iq?) 'الإقامة ${fmtTime(iq)}',
       if (i.duration >= 10 && i.kind != ItemKind.prayer)
         fmtDurShort(i.duration),
       if (off) statusLabel(i, isToday: isToday, now: now),
@@ -215,6 +216,19 @@ class ItemCard extends ConsumerWidget {
         label: 'تم الادخار',
         primary: true,
         onTap: () => logSavingFromCard(context, ref, i, date),
+      );
+    } else if (canCheck &&
+        i.track == TrackMode.start &&
+        !done &&
+        isToday &&
+        i.end > now &&
+        (i.log?.timerAccumSeconds ?? 0) == 0 &&
+        !running) {
+      // المهام المؤقتة: «ابدأ» ثم «انتهيت»، والتطبيق يسجل المدة الفعلية.
+      action = SmallButton(
+        label: 'ابدأ',
+        primary: true,
+        onTap: () => ctrl.startTimer(date, i),
       );
     } else if (canCheck) {
       action = CheckCircle(
@@ -736,7 +750,16 @@ class _TimerRowState extends ConsumerState<_TimerRow> {
   void initState() {
     super.initState();
     _t = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && widget.item.log?.timerRunning == true) setState(() {});
+      if (!mounted || widget.item.log?.timerRunning != true) return;
+      setState(() {});
+      // خلص الوقت المخطط وهو ما ضغط «انتهيت»: ننهيه ونسأله كم أخذ فعلًا.
+      final l = widget.item.log!;
+      final secs =
+          l.timerAccumSeconds +
+          (DateTime.now().millisecondsSinceEpoch - l.timerStartedAt!) ~/ 1000;
+      if (secs >= widget.item.duration * 60) {
+        ref.read(appDataProvider.notifier).autoEndTimers();
+      }
     });
   }
 
@@ -785,14 +808,14 @@ class _TimerRowState extends ConsumerState<_TimerRow> {
               ),
               const Spacer(),
               SmallButton(
-                label: l.timerRunning ? 'أوقف مؤقتًا' : 'كمّل',
+                label: l.timerRunning ? 'وقفة' : 'كمّل',
                 onTap: () => l.timerRunning
                     ? ctrl.pauseTimer(widget.date, widget.item)
                     : ctrl.startTimer(widget.date, widget.item),
               ),
               const SizedBox(width: 6),
               SmallButton(
-                label: 'أنهِ',
+                label: 'انتهيت',
                 primary: true,
                 onTap: () => ctrl.finishTimer(widget.date, widget.item),
               ),

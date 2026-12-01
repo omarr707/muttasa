@@ -1,7 +1,7 @@
 name: muttasa
 description: "مُتَّسَع — روتينك اليومي. رتّب يومك، وخلّ فيه وقت للناس اللي يهمّونك."
 publish_to: 'none'
-version: 0.10.2+15
+version: 0.12.0+16
 
 environment:
   sdk: ^3.10.0
@@ -35,6 +35,8 @@ dependencies:
   device_calendar_plus: ^0.12.0
   local_auth: ^3.0.2
   audioplayers: ^6.8.1
+  path_drawing: ^1.0.1
+  battery_plus: ^7.1.2
 
 dev_dependencies:
   flutter_test:
@@ -48,6 +50,7 @@ flutter:
   assets:
     - assets/defaults/
     - assets/sounds/
+    - assets/art/
   fonts:
     - family: IBMPlexSansArabic
       fonts:

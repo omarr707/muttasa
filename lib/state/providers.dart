@@ -244,6 +244,12 @@ class AppController extends Notifier<AppData> {
     } else {
       state = state.copyWith(settings: s);
     }
+    // التهيئة تبني روتين جديد: نشيل أي قواعد قديمة (من تهيئة سابقة أو
+    // نسخة تجريبية) حتى ما يغلب دوام قديم الدوام اللي اخترته الحين.
+    final keep = {for (final r in rules) r.id};
+    for (final old in state.rules) {
+      if (!keep.contains(old.id)) await _repo.deleteRule(old.id);
+    }
     for (final r in rules) {
       await _repo.upsertRule(r);
     }
@@ -392,6 +398,9 @@ class AppController extends Notifier<AppData> {
           (int.parse(p.split(':')[0]), int.parse(p.split(':')[1])),
     ];
   }
+
+  /// مفتاح سؤال «كم أخذ فعلًا؟» لعنصر انتهى تلقائيًا.
+  static String askDurationKey(Day d, String key) => 'askdur|${d.key}|$key';
 
   Future<void> setMeta(String key, String value) async {
     await _repo.setMeta(key, value);
@@ -660,6 +669,48 @@ class AppController extends Notifier<AppData> {
         title: i.title,
       ),
     );
+  }
+
+  /// المؤقتات اللي عدّت وقتها المخطط بدون «انتهيت»: تنتهي عند البداية + المدة،
+  /// ونسأل المستخدم بعدين «كم أخذ فعلًا؟».
+  Future<void> autoEndTimers() async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    for (final l in state.logs.values.where((l) => l.timerRunning).toList()) {
+      final planned = (l.plannedEnd ?? 0) - (l.plannedStart ?? 0);
+      if (planned <= 0) continue;
+      final total = l.timerAccumSeconds + (nowMs - l.timerStartedAt!) ~/ 1000;
+      if (total < planned * 60) continue;
+      final secs = planned * 60;
+      final startedMin = DateTime.fromMillisecondsSinceEpoch(l.timerStartedAt!);
+      final endAt =
+          startedMin.hour * 60 +
+          startedMin.minute +
+          (secs - l.timerAccumSeconds) ~/ 60;
+      await _putLog(
+        l.copyWith(
+          status: ItemStatus.done,
+          doneAt: endAt,
+          actualSeconds: secs,
+          clearTimer: true,
+          timerAccumSeconds: secs,
+        ),
+      );
+      await setMeta(askDurationKey(l.date, l.itemKey), l.title ?? '');
+    }
+  }
+
+  /// جواب «كم أخذ فعلًا؟».
+  Future<void> setActualMinutes(Day d, String key, int minutes) async {
+    final l = state.logs[recordKey(d, key)];
+    if (l != null) {
+      await _putLog(
+        l.copyWith(
+          actualSeconds: minutes * 60,
+          timerAccumSeconds: minutes * 60,
+        ),
+      );
+    }
+    await setMeta(askDurationKey(d, key), '');
   }
 
   // --------------------------------------------------------------------------

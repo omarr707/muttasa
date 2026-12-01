@@ -144,9 +144,13 @@ class ScheduleEngine {
   // ---------------------------------------------------------------------------
 
   /// النسخة السارية من كل قاعدة في يوم [d]، غير الموقوفة.
+  late final List<Rule> _rulesByStart = [...input.rules]
+    ..sort((a, b) => a.validFrom.compareTo(b.validFrom));
+
   List<Rule> rulesOn(Day d, {bool includePaused = false}) {
     final byKey = <String, Rule>{};
-    for (final r in input.rules) {
+    // قاعدتين بنفس المفتاح: الأحدث بدايةً تغلب (ما يعتمد على ترتيب التخزين).
+    for (final r in _rulesByStart) {
       if (!r.activeOn(d)) continue;
       if (!includePaused && r.pausedOn(d)) continue;
       byKey[r.key] = r;
@@ -194,6 +198,16 @@ class ScheduleEngine {
     }
     return pr;
   }
+
+  /// وقت الصحيان ليوم: ثابت، أو «مع الفجر» ± دقائق.
+  int wakeOn(Day d) {
+    final off = _p.wakeFajr;
+    if (off == null) return _p.wake;
+    return (prayersFor(d).fajr + off).clamp(0, minutesPerDay - 60);
+  }
+
+  /// وقت نوم مقترح يضمن 7 ساعات (+ ربع ساعة تهدئة) قبل صحيان [d].
+  int suggestedBedtime(Day d) => (wakeOn(d) - 7 * 60 - 15) % minutesPerDay;
 
   int get bedtime {
     final s = _p.sleep;
@@ -309,9 +323,10 @@ class ScheduleEngine {
     final lastTen =
         ctx.ramadan && _season.lastTen && (ctx.hijri?.day ?? 0) >= 21;
     final suhoorLead = _season.suhoorBefore.clamp(30, 60) + (lastTen ? 45 : 15);
-    final wake = ctx.fasting && pr.fajr - suhoorLead < _p.wake
+    final baseWake = wakeOn(d);
+    final wake = ctx.fasting && pr.fajr - suhoorLead < baseWake
         ? (pr.fajr - suhoorLead).clamp(0, minutesPerDay)
-        : _p.wake;
+        : baseWake;
     final bed = bedtimeOn(d);
     final busy = <Busy>[];
     final fixed = <PlanItem>[];
@@ -416,14 +431,22 @@ class ScheduleEngine {
     final prayersRule = _p.islam ? _ruleOfKind<PrayersConfig>(rules) : null;
     if (prayersRule != null) {
       final friday = d.weekday == DateTime.friday;
+      // الكتلة = الأذان + انتظار الإقامة + مدة الصلاة، فما ننتقل للمهمة
+      // التالية مع الأذان.
+      final pm = prayersRule.prayerMinutes;
+      int iq(String n) => prayersRule.iqamaFor(n, _p.country);
       final list = <(String, int, int)>[
-        ('fajr', pr.fajr, pr.fajr + 20),
+        ('fajr', pr.fajr, pr.fajr + iq('fajr') + pm),
         friday
-            ? ('jumuah', pr.dhuhr - 20, pr.dhuhr + 25)
-            : ('dhuhr', pr.dhuhr, pr.dhuhr + 15),
-        ('asr', pr.asr, pr.asr + 12),
-        ('maghrib', pr.maghrib, pr.maghrib + 15),
-        ('isha', pr.isha, pr.isha + 15),
+            ? (
+                'jumuah',
+                pr.dhuhr - 20,
+                pr.dhuhr - 20 + prayersRule.fridayMinutes,
+              )
+            : ('dhuhr', pr.dhuhr, pr.dhuhr + iq('dhuhr') + pm),
+        ('asr', pr.asr, pr.asr + iq('asr') + pm),
+        ('maghrib', pr.maghrib, pr.maghrib + iq('maghrib') + pm),
+        ('isha', pr.isha, pr.isha + iq('isha') + pm),
       ];
       final sun = prayersRule.sunnah.toSet();
       List<SubItem> subsFor(String name) {
@@ -455,6 +478,7 @@ class ScheduleEngine {
             subtitle: atWork
                 ? 'مصلى العمل'
                 : (prayersRule.place.isEmpty ? null : prayersRule.place),
+            iqamaAt: name == 'jumuah' ? null : s + iq(name),
             icon: 'prayer',
             start: s,
             end: e,
@@ -475,8 +499,8 @@ class ScheduleEngine {
             title: 'صلاة التراويح',
             subtitle: _season.taraweehPlace.label,
             icon: 'prayer',
-            start: pr.isha + 20,
-            end: pr.isha + 80,
+            start: pr.isha + iq('isha') + pm,
+            end: pr.isha + iq('isha') + pm + 60,
             fixed: true,
             counted: true,
             track: prayersRule.track,
@@ -1614,6 +1638,7 @@ class ScheduleEngine {
       quiet: i.quiet,
       estimated: i.estimated,
       companion: i.companion,
+      iqamaAt: i.iqamaAt,
     );
   }
 
@@ -1770,7 +1795,8 @@ class ScheduleEngine {
         ? const <WorkPeriod>[]
         : workPeriodsOn(d, work);
     if (s.ramadanSleepMode == RamadanSleep.split) {
-      final after = periods.isEmpty ? 15 * 60 : periods.last.end + 20;
+      // بدون دوام: بعد الظهر بساعة (الجمعة بعد الصلاة).
+      final after = periods.isEmpty ? pr.dhuhr + 60 : periods.last.end + 20;
       out.add(
         _Flex(
           key: 'ramadan:nap',

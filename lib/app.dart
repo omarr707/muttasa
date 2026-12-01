@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'core/art/logo.dart';
+import 'core/art/scene.dart';
 import 'core/theme.dart';
 import 'features/day/now_tag.dart' show scrollToNowProvider;
 import 'router.dart';
@@ -27,9 +30,26 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
   Timer? _debounce;
   StreamSubscription<NotificationTap>? _taps;
 
+  /// وضع توفير البطارية: نوقف حركة الرسومات لحالها.
+  bool _saver = false;
+
+  /// افتتاح الشعار عند تشغيل التطبيق (ما يظهر في الاختبارات).
+  late bool _intro = widget.notifications;
+  bool _introFading = false;
+
+  Future<void> _checkSaver() async {
+    if (!widget.notifications) return;
+    try {
+      final v = await Battery().isInBatterySaveMode;
+      if (mounted && v != _saver) setState(() => _saver = v);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
+    SceneLib.load();
+    _checkSaver();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onOpen());
     if (widget.notifications) {
@@ -57,6 +77,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     if (state == AppLifecycleState.paused) _pausedAt = DateTime.now();
     if (state == AppLifecycleState.resumed) {
       _onOpen();
+      _checkSaver();
       // رجع بعد أكثر من دقيقتين: نمرّر للعنصر الحالي. أقل من كذا: مكانه.
       final away = _pausedAt == null
           ? Duration.zero
@@ -72,6 +93,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     ref.read(clockProvider.notifier).refresh();
     if (!ref.read(appDataProvider).onboarded) return;
     await ref.read(appDataProvider.notifier).closePastDays();
+    await ref.read(appDataProvider.notifier).autoEndTimers();
     if (widget.notifications) {
       await ref.read(appDataProvider.notifier).refreshCalendar();
     }
@@ -88,7 +110,13 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       final today = ref.read(todayProvider);
       final now = ref.read(nowMinuteProvider);
       NotificationService.instance.reschedule(
-        notificationWindow(engine, s, today, now),
+        notificationWindow(
+          engine,
+          s,
+          today,
+          now,
+          goals: ref.read(appDataProvider).goals,
+        ),
       );
     });
   }
@@ -143,15 +171,91 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
         final mq = MediaQuery.of(context);
         final system = mq.textScaler.scale(10) / 10;
         final scale = s.fontSize.factor * system.clamp(.85, 1.1);
-        return MediaQuery(
-          data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+        // «تقليل الحركة»: من الجوال، أو من الإعدادات، أو مع توفير البطارية.
+        final still = mq.disableAnimations || !s.motion || _saver;
+        Widget app = MediaQuery(
+          data: mq.copyWith(
+            textScaler: TextScaler.linear(scale),
+            disableAnimations: still,
+          ),
           child: child!,
         );
+        if (_intro) {
+          app = Stack(
+            children: [
+              app,
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: _introFading,
+                  child: AnimatedOpacity(
+                    opacity: _introFading ? 0 : 1,
+                    duration: const Duration(milliseconds: 280),
+                    onEnd: () => setState(() => _intro = false),
+                    child: _IntroSplash(
+                      onDone: () =>
+                          Future.delayed(const Duration(milliseconds: 250), () {
+                            if (mounted) setState(() => _introFading = true);
+                          }),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return app;
       },
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router,
+    );
+  }
+}
+
+/// الافتتاح: المربعات تتجمع من الزوايا، ثم «الحين» المرجاني، ثم الاسم.
+class _IntroSplash extends StatefulWidget {
+  const _IntroSplash({required this.onDone});
+  final VoidCallback onDone;
+  @override
+  State<_IntroSplash> createState() => _IntroSplashState();
+}
+
+class _IntroSplashState extends State<_IntroSplash> {
+  bool _name = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (mounted) setState(() => _name = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return ColoredBox(
+      color: c.page,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LogoMark(
+              size: 112,
+              center: c.coral,
+              motion: LogoMotion.intro,
+              onDone: widget.onDone,
+            ),
+            const SizedBox(height: 14),
+            AnimatedOpacity(
+              opacity: _name ? 1 : 0,
+              duration: const Duration(milliseconds: 400),
+              child: const Wordmark(height: 44),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

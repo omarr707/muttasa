@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
+import '../../core/art/logo.dart';
+import '../../core/art/scene.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
@@ -172,6 +174,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Country? _country;
   City? _city;
   int _wake = 4 * 60 + 45;
+
+  /// «مع الفجر» (الافتراضي): دقائق قبل/بعد الفجر. null = وقت ثابت.
+  int? _wakeFajr = -20;
   int _sleep = 22 * 60 + 30;
   _Work _work = _Work.fixed;
   int _workFrom = 7 * 60 + 30;
@@ -359,17 +364,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       child: Column(
         children: [
           const Spacer(),
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: c.accentSoft,
-              borderRadius: BorderRadius.circular(R.lg),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(R.lg),
+            child: const SceneArt(
+              'nook',
+              height: 190,
+              background: true,
+              fit: BoxFit.cover,
+              alignment: Alignment.bottomCenter,
             ),
-            child: Icon(Icons.wb_twilight, size: 36, color: c.accent),
           ),
           const SizedBox(height: 20),
-          Text('مُتَّسَع', style: T.brand.copyWith(fontSize: 30, height: 1.3)),
+          LogoMark(size: 56, center: c.coral),
+          const SizedBox(height: 8),
+          const Wordmark(height: 44),
           const SizedBox(height: 10),
           Text(
             'تختار كيف تبغى تعيش يومك، والتطبيق يحوّل اختياراتك إلى جدول قابل للتنفيذ، ويبيّن لك مدى التزامك مع الوقت.',
@@ -720,11 +728,33 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       title: 'كيف يمشي يومك؟',
       subtitle: 'نبني الجدول حول نومك ودوامك، وتقدر تغيّره بعدين.',
       children: [
+        Text('متى تصحى؟', style: T.label.copyWith(color: c.muted)),
+        const SizedBox(height: 8),
+        Segmented<bool>(
+          values: const [true, false],
+          labels: const ['مع الفجر', 'وقت ثابت'],
+          selected: _wakeFajr != null,
+          onChanged: (v) => setState(() => _wakeFajr = v ? -20 : null),
+        ),
+        const SizedBox(height: 8),
         SettingsGroup(
           children: [
-            timeRow('أصحى', Icons.alarm, _wake, (t) => _wake = t),
+            if (_wakeFajr case final off?)
+              WakeFajrRow(
+                offset: off,
+                onChanged: (v) => setState(() => _wakeFajr = v),
+              )
+            else
+              timeRow('أصحى', Icons.alarm, _wake, (t) => _wake = t),
             timeRow('أنام', Icons.bedtime_outlined, _sleep, (t) => _sleep = t),
           ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _wakeFajr != null
+              ? 'وقت صحيانك يتحرك مع الفجر في مدينتك كل يوم. في الصيف يبكّر الفجر، فنقترح عليك وقت نوم يكمل لك 7 ساعات.'
+              : 'نقترح تنام ${fmtTime((_wake - 7 * 60 - 15) % minutesPerDay)} عشان تكمل 7 ساعات نوم.',
+          style: T.meta.copyWith(color: c.muted),
         ),
         const SizedBox(height: 16),
         Text('عندك دوام؟', style: T.label.copyWith(color: c.muted)),
@@ -1241,6 +1271,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       calcMethod: co.method,
       wake: _wake,
       sleep: _sleep,
+      wakeFajr: _wakeFajr,
       joinedAt: now,
       weekend: co.weekend,
       currency: co.currency,

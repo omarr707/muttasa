@@ -435,14 +435,19 @@ class _JournalPageState extends ConsumerState<JournalPage> {
 
 /// ألوان الإطار ثابتة (داكن هادي في الوضعين).
 class _Night {
-  static const bg = Color(0xFF1B2335);
-  static const card = Color(0xFF242E44);
-  static const ink = Color(0xFFEEF1F7);
-  static const muted = Color(0xFFA3AEC6);
-  static const line = Color(0xFF34405A);
-  static const accent = Color(0xFFA9C2EE);
-  static const warn = Color(0xFFF0C27A);
-  static const good = Color(0xFF7FD39A);
+  static const bg = Color(0xFF1E1526);
+  static const deep = Color(0xFF140E1B);
+  static const card = Color(0xFF2A1F33);
+  static const ink = Color(0xFFF6E9DE);
+  static const muted = Color(0xFFA595A0);
+  static const line = Color(0xFF3A2C44);
+  static const accent = Color(0xFFE3A6BD);
+  static const moon = Color(0xFFF3D9C6);
+  static const onAccent = Color(0xFF2A1222);
+
+  /// مرجاني: أقل من 7 ساعات.
+  static const warn = Color(0xFFF2826A);
+  static const good = Color(0xFF6FCB95);
 }
 
 /// آخر سطر في يومي: إطار داكن فيه رسمة شخص نايم، وساعات النوم، ومؤشر يمشي
@@ -553,10 +558,14 @@ class SleepFrame extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
-          color: _Night.bg,
+          color: sleeping ? _Night.deep : _Night.bg,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: inSleep || near ? _Night.accent : _Night.line,
+            color: sleeping
+                ? _Night.moon.withValues(alpha: .5)
+                : inSleep || near
+                ? _Night.accent
+                : _Night.line,
             width: inSleep || near ? 2 : 1,
           ),
         ),
@@ -565,21 +574,53 @@ class SleepFrame extends ConsumerWidget {
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.bedtime_outlined,
+                Icon(
+                  sleeping ? Icons.bedtime : Icons.bedtime_outlined,
                   size: 18,
-                  color: _Night.accent,
+                  color: sleeping ? _Night.moon : _Night.accent,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    'وقت النوم',
-                    style: T.cardTitle.copyWith(
-                      color: _Night.ink,
-                      fontSize: 14,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sleeping
+                            ? 'نايم من ${fmtTime(startAbs % minutesPerDay)}'
+                            : 'وقت النوم',
+                        style: T.cardTitle.copyWith(
+                          color: _Night.ink,
+                          fontSize: 14,
+                        ),
+                      ),
+                      if (sleeping)
+                        Text(
+                          'تصبح على خير',
+                          style: T.micro.copyWith(
+                            color: _Night.muted,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+                if (woke && log!.minutes < 7 * 60)
+                  Container(
+                    margin: const EdgeInsetsDirectional.only(end: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _Night.warn.withValues(alpha: .18),
+                      border: Border.all(color: _Night.warn),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'أقل من ${nums(7)}',
+                      style: T.micro.copyWith(color: _Night.warn),
+                    ),
+                  ),
                 if (inSleep || near)
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -596,7 +637,7 @@ class SleepFrame extends ConsumerWidget {
                           : inSleep
                           ? 'الحين · باقي ${fmtDurShort(wakeAbs - nowAbs)}'
                           : 'بعد ${fmtDurShort(bed - nowAbs)}',
-                      style: T.micro.copyWith(color: const Color(0xFF0E1A33)),
+                      style: T.micro.copyWith(color: _Night.onAccent),
                     ),
                   ),
                 if (score != null)
@@ -753,7 +794,7 @@ class SleepFrame extends ConsumerWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'أقل من ${nums(7)} ساعات الليلة. تقدّم النوم شوي؟',
+                      'أقل من ${nums(7)} ساعات الليلة. نم ${fmtTime((nextWake - 7 * 60 - 15) % minutesPerDay)} عشان تكمل ${nums(7)} ساعات',
                       style: T.micro.copyWith(
                         color: _Night.warn,
                         fontWeight: FontWeight.w400,
@@ -763,30 +804,30 @@ class SleepFrame extends ConsumerWidget {
                 ],
               ),
             ],
-            if (canStart || canEnd) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 38,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _Night.accent,
-                    foregroundColor: const Color(0xFF0E1A33),
-                  ),
-                  onPressed: canEnd
-                      ? () => endSleep(context, ref, date, plannedBed: bed)
-                      : () => startSleep(ref, date),
-                  icon: Icon(
-                    canEnd ? Icons.wb_sunny_outlined : Icons.bedtime,
-                    size: 18,
-                  ),
-                  label: Text(canEnd ? 'صحيت' : 'نمت'),
-                ),
-              ),
-            ],
-            if (!inSleep && !after) ...[
+            // قبل النوم: «نمت» وجنبه «راجع يومك» و«تدوين» في صف واحد.
+            if (canStart || (!inSleep && !after && !sleeping)) ...[
               const SizedBox(height: 10),
               Row(
                 children: [
+                  if (canStart) ...[
+                    Expanded(
+                      flex: 13,
+                      child: SizedBox(
+                        height: 36,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _Night.accent,
+                            foregroundColor: _Night.onAccent,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: () => startSleep(ref, date),
+                          icon: const Icon(Icons.bedtime, size: 17),
+                          label: const Text('نمت'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   btn(
                     Icons.fact_check_outlined,
                     pending == 0
@@ -802,6 +843,39 @@ class SleepFrame extends ConsumerWidget {
                       journalDone ? 'دوّنت' : 'تدوين',
                       journalDone,
                       () => showJournalSheet(context, ref, date),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+            // بعد «نمت»: شكل الليل، والزر يصير «صحيت» مع تراجع صغير.
+            if (canEnd) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 38,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _Night.ink,
+                          foregroundColor: const Color(0xFF3B1A30),
+                        ),
+                        onPressed: () =>
+                            endSleep(context, ref, date, plannedBed: bed),
+                        icon: const Icon(Icons.wb_sunny_outlined, size: 18),
+                        label: const Text('صحيت'),
+                      ),
+                    ),
+                  ),
+                  if (sleeping) ...[
+                    const SizedBox(width: 6),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: _Night.muted,
+                      ),
+                      onPressed: () => undoSleep(ref, date),
+                      child: const Text('تراجع'),
                     ),
                   ],
                 ],

@@ -136,6 +136,10 @@ Future<void> startSleep(WidgetRef ref, Day night) async {
   await saveSleepLog(ref, night, SleepLog(start: DateTime.now()));
 }
 
+/// تراجع عن «نمت» (ضغطها بالغلط).
+Future<void> undoSleep(WidgetRef ref, Day night) =>
+    ref.read(appDataProvider.notifier).setMeta(_key(night), '');
+
 /// «صحيت»: يخلص النوم الحين. لو ما ضغط «نمت» نسأله متى نام تقريبًا.
 Future<void> endSleep(
   BuildContext context,
