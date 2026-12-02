@@ -1,6 +1,7 @@
 @Tags(['screens'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -477,7 +478,9 @@ void main() {
       matchesGoldenFile('goldens/night_entry.png'),
     );
     final el = tester.element(find.byType(Scaffold).first);
-    ProviderScope.containerOf(el).read(routerProvider).push('/night');
+    unawaited(
+      ProviderScope.containerOf(el).read(routerProvider).push('/night'),
+    );
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
