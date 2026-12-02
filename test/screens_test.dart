@@ -410,6 +410,44 @@ void main() {
     );
   });
 
+  testWidgets('الصيام والاستماع: شريط أفقي', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        rules: [
+          ...d.rules,
+          const Rule(
+            id: 'fasting',
+            key: 'fasting',
+            validFrom: Day(2026, 11, 1),
+            config: FastingConfig(firstMeal: 13 * 60),
+          ),
+          const Rule(
+            id: 'habit:podcast',
+            key: 'habit:podcast',
+            validFrom: Day(2026, 11, 1),
+            config: FlexConfig(
+              kind: RuleKind.habit,
+              title: 'بودكاست فنجان الطويل',
+              icon: 'headphones',
+              duration: 40,
+              windows: [Window.morning],
+              preferred: 10 * 60,
+              companion: true,
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/rails_strip.png'),
+    );
+  });
+
   testWidgets('تقدّمي', (tester) async {
     await pumpApp(tester);
     await expectLater(

@@ -372,6 +372,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                       if (!date.isAfter(today)) ...[
                         const SizedBox(height: 8),
                         _HabitChips(date: date, plan: plan),
+                        if (plan.rails.isNotEmpty)
+                          RailStrip(
+                            rails: plan.rails,
+                            now: isToday ? now : null,
+                          ),
                       ],
                       SeasonCards(date: date, plan: plan),
                       WorkArriveCard(date: date, plan: plan),
@@ -763,17 +768,6 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       );
     }
 
-    // الأشرطة الجانبية: مسار على الطرف الثاني، بعيد عن الساعات.
-    final rails = _filter == _Filter.all ? plan.rails : const <SideRail>[];
-    (int, int) spanOf((int, Object) x) {
-      final o = x.$2;
-      if (o is PlanItem) {
-        return (o.start, o.end > o.start ? o.end : o.start + 1);
-      }
-      if (o is SideRail) return (o.start, o.start + 1);
-      return (x.$1, x.$1 + 1);
-    }
-
     List<Widget> build(List<(int, Object)> list) {
       final out = <Widget>[];
       for (var k = 0; k < list.length; k++) {
@@ -786,59 +780,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 )
               : row(e),
         );
-        if (rails.isEmpty) {
-          out.add(w);
-          continue;
-        }
-        RailSeg? seg(RailKind kind) {
-          final (s0, e0) = spanOf(list[k]);
-          final rl = railOver(rails, kind, s0, e0);
-          if (rl == null) return null;
-          bool covers(int j) {
-            if (j < 0 || j >= list.length) return false;
-            final (ss, ee) = spanOf(list[j]);
-            return railOver(rails, kind, ss, ee) == rl;
-          }
-
-          // الإطار الطويل: نرسم الجزء اللي يغطيه الشريط من ارتفاعه بس.
-          final long = e0 - s0 > 60;
-          final from = long && rl.start > s0
-              ? (rl.start - s0) / (e0 - s0)
-              : 0.0;
-          final to = long && rl.end < e0 ? (rl.end - s0) / (e0 - s0) : 1.0;
-          final first = from > 0 || !covers(k - 1);
-          // الاسم في أول جزء، أو اللي بعده لو الأول سطر قصير.
-          final prevIsFirstLine =
-              covers(k - 1) && !covers(k - 2) && list[k - 1].$2 is! PlanItem;
-          return RailSeg(
-            rl,
-            label: first || prevIsFirstLine,
-            first: first,
-            last: to < 1 || !covers(k + 1),
-            from: from,
-            to: to,
-          );
-        }
-
-        out.add(
-          Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: railLaneWidth),
-                child: w,
-              ),
-              PositionedDirectional(
-                end: 0,
-                top: 0,
-                bottom: 0,
-                child: RailLane(
-                  fast: seg(RailKind.fast),
-                  listen: seg(RailKind.listen),
-                ),
-              ),
-            ],
-          ),
-        );
+        out.add(w);
       }
       return out;
     }
