@@ -405,8 +405,12 @@ void main() {
           status: ItemStatus.postponed,
         ),
       };
-      final base = dayProgress(ScheduleEngine(input()).day(thu));
-      final p = dayProgress(ScheduleEngine(input(logs: logs)).day(thu));
+      // الصلاة والوجبة هنا «أتابعها»، مو تنبيه فقط.
+      const all = AppSettings(remindOnly: {});
+      final base = dayProgress(ScheduleEngine(input(settings: all)).day(thu));
+      final p = dayProgress(
+        ScheduleEngine(input(logs: logs, settings: all)).day(thu),
+      );
       expect(p.done, 1);
       expect(p.total, base.total - 2);
     });
@@ -449,10 +453,9 @@ void main() {
     test('«أعد ترتيب يومي» ينقل المتأخر غير المسجّل بعد الآن', () {
       final plan = ScheduleEngine(input(now: 10 * 60)).day(thu);
       final r = rearrangeDay(plan, 10 * 60);
-      expect(
-        r.moves.keys,
-        containsAll(['adhkar:morning', 'quran:wird', 'meal:breakfast']),
-      );
+      expect(r.moves.keys, containsAll(['adhkar:morning', 'quran:wird']));
+      // الوجبة تنبيه فقط: اللي فات منها ما يتنقل.
+      expect(r.moves.keys, isNot(contains('meal:breakfast')));
       for (final m in r.moves.values) {
         expect(m, greaterThanOrEqualTo(10 * 60 + 5));
       }

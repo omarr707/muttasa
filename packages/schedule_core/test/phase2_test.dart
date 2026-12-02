@@ -253,8 +253,14 @@ void main() {
           );
         }
       }
+      // متابعة الصلاة مشغّلة (الافتراضي تنبيه فقط).
       final e = ScheduleEngine(
-        input(profile: profile, logs: logs, today: today),
+        input(
+          profile: profile,
+          logs: logs,
+          today: today,
+          settings: const AppSettings(remindOnly: {}),
+        ),
       );
       final r = e.monthReport(2026, 11);
       expect(r.from, const Day(2026, 11, 10));

@@ -250,7 +250,17 @@ class AppSettings {
     this.motion = true,
     this.motivation = const MotivationSettings(),
     this.rewards = const RewardSettings(),
+    this.remindOnly = const {'prayer', 'meal'},
+    this.focus = const {},
   });
+
+  /// تنبيه فقط: يذكّر بدون «تمّ» وما يدخل في الإنجاز (الصلوات والوجبات افتراضيًا).
+  /// يطابق نوع العنصر ([ItemKind.name]) أو مفتاح قاعدته.
+  final Set<String> remindOnly;
+
+  /// اللي يدخل حلقة الإنجاز (3 إلى 5 يختارها المستخدم). فاضية = كل المحسوب.
+  /// يطابق مفتاح القاعدة أو التصنيف أو النوع.
+  final Set<String> focus;
 
   /// العبارات التحفيزية.
   final MotivationSettings motivation;
@@ -338,7 +348,11 @@ class AppSettings {
     bool? motion,
     MotivationSettings? motivation,
     RewardSettings? rewards,
+    Set<String>? remindOnly,
+    Set<String>? focus,
   }) => AppSettings(
+    remindOnly: remindOnly ?? this.remindOnly,
+    focus: focus ?? this.focus,
     motivation: motivation ?? this.motivation,
     rewards: rewards ?? this.rewards,
     journal: journal ?? this.journal,
@@ -390,9 +404,17 @@ class AppSettings {
     'motion': motion,
     'motivation': motivation.toJson(),
     'rewards': rewards.toJson(),
+    'remindOnly': remindOnly.toList(),
+    'focus': focus.toList(),
   };
 
   factory AppSettings.fromJson(Map<String, Object?> j) => AppSettings(
+    remindOnly: j['remindOnly'] is List
+        ? {...(j['remindOnly'] as List).cast<String>()}
+        : const {'prayer', 'meal'},
+    focus: j['focus'] is List
+        ? {...(j['focus'] as List).cast<String>()}
+        : const {},
     journal: (j['journal'] as bool?) ?? true,
     sounds: (j['sounds'] as bool?) ?? true,
     haptics: (j['haptics'] as bool?) ?? true,

@@ -10,6 +10,7 @@ import '../../core/widgets.dart';
 import '../../services/contact_actions.dart';
 import '../../state/providers.dart';
 import '../goals/amount_sheet.dart';
+import 'ask_row.dart';
 import 'breathe_sheet.dart';
 import 'fun.dart';
 import 'health_sheet.dart';
@@ -49,6 +50,9 @@ class ItemCard extends ConsumerWidget {
     final now = ref.watch(nowMinuteProvider);
     final compact = ref.watch(
       appDataProvider.select((d) => d.settings.compact),
+    );
+    final remind = ref.watch(
+      appDataProvider.select((d) => isRemindOnly(d.settings, item)),
     );
     final isToday = date == today;
     final isFuture = date.isAfter(today);
@@ -141,6 +145,7 @@ class ItemCard extends ConsumerWidget {
     final canCheck =
         !isFuture &&
         !off &&
+        !remind &&
         i.track != TrackMode.auto &&
         (done || !upcoming || !i.fixed);
     final contact =
@@ -239,11 +244,6 @@ class ItemCard extends ConsumerWidget {
         label: done ? 'ألغِ إنجاز ${i.title}' : 'تمّت ${i.title}',
         onTap: confirm,
       );
-    } else if (i.fixed && upcoming && !done) {
-      action = Padding(
-        padding: const EdgeInsets.all(7),
-        child: Icon(Icons.lock_outline, size: 16, color: c.muted),
-      );
     }
 
     final fun = isFun(i) && !done;
@@ -260,8 +260,9 @@ class ItemCard extends ConsumerWidget {
 
     var border = c.line;
     var borderW = 1.0;
+    // «الحين»: إطار مرجاني على العنصر الجاري، رئيسي أو فرعي.
     if ((isNow || running || tag?.state == NowState.magnet) && !done) {
-      border = c.accent;
+      border = isNow ? c.now : c.accent;
       borderW = 2;
     }
     if (highlight) {
@@ -270,6 +271,11 @@ class ItemCard extends ConsumerWidget {
     }
 
     final draftLine = _isDraft(i) && !done && !isFuture;
+    // البطاقة تسأل في وقتها، وتسأل بلطف بعده إذا ما رد عليها.
+    final simple = action is CheckCircle && i.track != TrackMode.start;
+    final late = isToday && pending && i.end <= now && i.counted;
+    final ask = simple && pending && !done && (isNow || late);
+    final remindNow = remind && isNow && i.kind == ItemKind.meal;
 
     return Semantics(
       label: '${i.title}، ${fmtRange(i.start, i.end % minutesPerDay)}',
@@ -344,7 +350,7 @@ class ItemCard extends ConsumerWidget {
                                       child: Text(
                                         meta,
                                         // فكرة الهدية تنكتب كاملة في سطرين.
-                                        maxLines: i.icon == 'gift' ? 3 : 1,
+                                        maxLines: i.icon == 'gift' ? 3 : 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: T.meta.copyWith(color: c.muted),
                                       ),
@@ -368,6 +374,8 @@ class ItemCard extends ConsumerWidget {
                     ),
                   ),
                 ),
+                if (ask) AskRow(item: i, date: date, late: late && !isNow),
+                if (remindNow) RemindLine(text: askQuestion(i, late: false)),
                 if (draftLine)
                   _DraftLine(
                     text: i.subtitle!,
@@ -388,6 +396,7 @@ class ItemCard extends ConsumerWidget {
                 if (i.subs.isNotEmpty)
                   _Subs(item: i, date: date, enabled: !isFuture),
                 if (i.kind == ItemKind.meal &&
+                    !remind &&
                     !isFuture &&
                     !off &&
                     (!isToday || now >= i.start - 30))
@@ -921,10 +930,6 @@ class _WorkCard extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(7),
-                    child: Icon(Icons.lock_outline, size: 16, color: c.muted),
                   ),
                 ],
               ),

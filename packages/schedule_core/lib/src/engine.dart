@@ -1341,7 +1341,7 @@ class ScheduleEngine {
     final plan = DayPlan(
       rails: rails,
       date: d,
-      items: withStatus,
+      items: [for (final i in withStatus) _tracking(i)],
       lines: lines,
       conflicts: conflicts,
       unplaced: unplaced,
@@ -1355,6 +1355,24 @@ class ScheduleEngine {
     );
     if (!withWeekly) _baseCache[d] = plan;
     return plan;
+  }
+
+  /// التنبيه فقط والحلقة المختارة: يقرر وش يسأل «تمّ» ووش يدخل الإنجاز.
+  PlanItem _tracking(PlanItem i) {
+    final st = input.settings;
+    final rk = i.ruleKey;
+    if (st.remindOnly.contains(i.kind.name) ||
+        (rk != null && st.remindOnly.contains(rk))) {
+      return i.copyWith(counted: false);
+    }
+    final inFocus =
+        st.focus.contains(i.category) ||
+        st.focus.contains(i.kind.name) ||
+        (rk != null && st.focus.contains(rk));
+    if (st.focus.isNotEmpty && i.counted && !inFocus) {
+      return i.copyWith(counted: false);
+    }
+    return i;
   }
 
   bool _conflictPair(PlanItem a, PlanItem b) {

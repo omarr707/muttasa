@@ -280,7 +280,7 @@ class ParentFrame extends ConsumerWidget {
       label: '${i.title}، ${fmtRange(i.start, i.end % minutesPerDay)}',
       child: CustomPaint(
         foregroundPainter: dashed
-            ? _DashedBorder(color: inside ? c.accent : c.lineStrong)
+            ? _DashedBorder(color: inside ? c.now : c.lineStrong)
             : null,
         child: Material(
           color: c.card,
@@ -289,7 +289,7 @@ class ParentFrame extends ConsumerWidget {
             side: dashed
                 ? BorderSide.none
                 : BorderSide(
-                    color: inside ? c.accent : c.line,
+                    color: inside ? c.now : c.line,
                     width: inside ? 2 : 1,
                   ),
           ),
@@ -365,15 +365,6 @@ class ParentFrame extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      if (i.fixed)
-                        Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.lock_outline,
-                            size: 16,
-                            color: c.muted,
-                          ),
-                        ),
                       if (!isVirtualFrame(i))
                         IconButton(
                           tooltip: 'تفاصيل ${i.title}',
@@ -800,11 +791,6 @@ class _ChildRow extends ConsumerWidget {
                 ],
               ),
             ),
-            if (i.fixed && !done && tag == null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Icon(Icons.lock_outline, size: 14, color: c.muted),
-              ),
           ],
         ),
       ),
