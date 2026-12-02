@@ -102,15 +102,41 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     }
   }
 
+  /// الإشعار يفتح الشي نفسه: الماء والحركة والتنفّس والتدوين والنوم
+  /// بنافذتها، وأي عنصر ثاني بورقته بعد ما نمرّر له.
+  bool _openFromNotification(String key) {
+    final date = ref.read(selectedDayProvider);
+    final plan = ref.read(dayPlanProvider(date));
+    if (key.startsWith('water#')) {
+      showWaterSheet(context, ref, date);
+      return true;
+    }
+    if (key.startsWith('stand#')) {
+      showMoveDialog(context, ref, date, lineKey: key);
+      return true;
+    }
+    if (key.startsWith('breathe#')) {
+      showBreatheDialog(context, ref, date, lineKey: key);
+      return true;
+    }
+    if (key == 'journal' || key == 'sleep') {
+      unawaited(context.push('/night'));
+      return true;
+    }
+    final item = plan.byKey(key);
+    if (item == null) return false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showItemSheet(context, ref, item, date);
+    });
+    return false;
+  }
+
   /// يمرّر للعنصر [key] (عنصر الإشعار)، أو للعنصر اللي عليه «الحين»
   /// بحيث يكون في ثلث الشاشة الأعلى.
   void _scrollTo(String? key, {int tries = 0}) {
     if (!mounted) return;
     final today = ref.read(todayProvider);
-    if (key != null && key.startsWith('water#')) {
-      showWaterSheet(context, ref, ref.read(selectedDayProvider));
-      return;
-    }
+    if (key != null && tries == 0 && _openFromNotification(key)) return;
     final k =
         key ??
         (ref.read(selectedDayProvider) == today

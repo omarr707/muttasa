@@ -142,8 +142,10 @@ NotificationPlan planNotifications(
                   ? 'بعد ${fmtDuration(s.leadMinutes)}: ${i.title}'
                   : i.title),
         body: body,
+        // تنبيه فقط (الصلوات والوجبات افتراضيًا): بدون «تمّ».
         actionable:
-            i.track == TrackMode.confirm || i.track == TrackMode.autocount,
+            i.counted &&
+            (i.track == TrackMode.confirm || i.track == TrackMode.autocount),
         contact: i.kind == ItemKind.contact && i.personId != null,
         suggestion: i.isExtra || i.key.startsWith('outing:'),
       ),

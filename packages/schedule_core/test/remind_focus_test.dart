@@ -56,4 +56,12 @@ void main() {
     expect(back.focus, {'walk', 'quran'});
     expect(AppSettings.fromJson(const {}).remindOnly, {'prayer', 'meal'});
   });
+
+  test('تنبيه الصلاة بدون «تمّ» إذا هي تنبيه فقط', () {
+    final plan = ScheduleEngine(input()).day(thu);
+    final n = planNotifications(plan, const AppSettings(), today: thu, now: 0);
+    final prayer = n.send.where((x) => x.itemKey.startsWith('prayer:'));
+    expect(prayer, isNotEmpty);
+    expect(prayer.every((x) => !x.actionable), isTrue);
+  });
 }
