@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'features/day/day_screen.dart';
 import 'features/goals/goals_screen.dart';
 import 'features/lists/task_lists.dart';
+import 'features/night/night_page.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/settings/profile_screen.dart';
 import 'features/routine/routine_screen.dart';
@@ -36,6 +37,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
+      GoRoute(path: '/night', builder: (_, _) => const NightPage()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
         branches: [

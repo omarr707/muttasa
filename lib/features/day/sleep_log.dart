@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
@@ -319,8 +321,10 @@ class WakeCard extends ConsumerWidget {
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
               ),
-              onPressed: () =>
-                  endSleep(context, ref, night, plannedBed: last.bedtime),
+              onPressed: () async {
+                await endSleep(context, ref, night, plannedBed: last.bedtime);
+                if (context.mounted) unawaited(context.push('/night'));
+              },
               child: const Text('صحيت'),
             ),
           ],

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/hijri.dart';
@@ -31,7 +34,7 @@ import 'move_sheet.dart';
 import 'now_tag.dart';
 import 'outing_slot.dart';
 import 'sleep_log.dart' show WakeCard;
-import 'night.dart';
+import '../night/night_page.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
 import 'stats_view.dart';
@@ -69,9 +72,28 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final d = ref.read(selectedDayProvider);
+      if (_openNightIfAsleep()) return;
       if (shouldShowFriday(ref, d)) showFridaySheet(context, ref, d);
       _scrollTo(widget.focusKey);
     });
+    _life = AppLifecycleListener(onResume: _openNightIfAsleep);
+  }
+
+  late final AppLifecycleListener _life;
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  /// فتح التطبيق وهو نايم: شاشة النوم مباشرة («صحيت»).
+  bool _openNightIfAsleep() {
+    if (!mounted || widget.focusKey != null || !isAsleep(ref)) return false;
+    final loc = GoRouter.of(context).state.matchedLocation;
+    if (loc == '/night') return false;
+    unawaited(context.push('/night'));
+    return true;
   }
 
   @override
@@ -373,7 +395,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
                   child: Column(
                     children: [
-                      SleepFrame(plan: plan),
+                      NightEntry(plan: plan),
                       const SizedBox(height: 12),
                       TextButton(
                         onPressed: () => ref

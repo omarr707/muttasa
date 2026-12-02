@@ -13,6 +13,7 @@ import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/router.dart';
 import 'package:muttasa/state/providers.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -23,6 +24,11 @@ class FixedClock extends Clock {
 
   @override
   void refresh() {}
+}
+
+class EveningClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 22, 10);
 }
 
 class FridayClock extends FixedClock {
@@ -401,6 +407,35 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/day_timeline2.png'),
+    );
+  });
+
+  testWidgets('صفحة الليل: المساء ثم النوم', (tester) async {
+    await pumpApp(tester, clock: EveningClock.new);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -6000));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_entry.png'),
+    );
+    final el = tester.element(find.byType(Scaffold).first);
+    ProviderScope.containerOf(el).read(routerProvider).push('/night');
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_evening.png'),
+    );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_evening2.png'),
+    );
+    await tester.tap(find.text('نمت'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_sleeping.png'),
     );
   });
 
