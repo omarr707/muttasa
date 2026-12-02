@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/day/day_screen.dart';
-import 'features/goals/goals_screen.dart';
 import 'features/lists/task_lists.dart';
 import 'features/night/night_page.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'features/progress/progress_screen.dart';
 import 'features/settings/profile_screen.dart';
 import 'features/routine/routine_screen.dart';
 import 'features/settings/settings_screen.dart';
@@ -38,6 +38,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
       GoRoute(path: '/night', builder: (_, _) => const NightPage()),
+      GoRoute(path: '/lists', builder: (_, _) => const MyListsScreen()),
+      GoRoute(path: '/goals', redirect: (_, _) => '/progress'),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
         branches: [
@@ -60,12 +62,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/lists', builder: (_, _) => const MyListsScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: '/goals', builder: (_, _) => const GoalsScreen()),
+              GoRoute(
+                path: '/progress',
+                builder: (_, _) => const ProgressScreen(),
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -82,7 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-/// خمسة تبويبات سفلية: يومي · روتيني · مهامي · أهدافي · الإعدادات.
+/// أربعة تبويبات سفلية: يومي · روتيني · تقدّمي · الإعدادات.
 class _Shell extends StatelessWidget {
   const _Shell({required this.shell});
   final StatefulNavigationShell shell;
@@ -107,14 +107,9 @@ class _Shell extends StatelessWidget {
           label: 'روتيني',
         ),
         NavigationDestination(
-          icon: Icon(Icons.checklist_outlined),
-          selectedIcon: Icon(Icons.checklist),
-          label: 'مهامي',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.track_changes_outlined),
-          selectedIcon: Icon(Icons.track_changes),
-          label: 'أهدافي',
+          icon: Icon(Icons.insights_outlined),
+          selectedIcon: Icon(Icons.insights),
+          label: 'تقدّمي',
         ),
         NavigationDestination(
           icon: Icon(Icons.settings_outlined),

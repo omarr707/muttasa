@@ -7,7 +7,9 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/library.dart';
 import '../../state/providers.dart';
+import '../settings/contacts_screens.dart' show ContactsSettingsPage;
 import '../settings/season_screens.dart';
+import '../settings/settings_screen.dart' show pushPage;
 import 'labels.dart';
 import 'preview.dart';
 import 'rule_editors.dart';
@@ -116,6 +118,10 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         expand: true,
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
+      const SectionTitle('ناسي'),
+      _PeopleTile(),
+      const SectionTitle('وش نتابع؟'),
+      _TrackingGroup(rules: habitRules),
     ];
   }
 
@@ -654,3 +660,160 @@ ClassConfig _commitmentPreset(CommitmentType t, Set<int> weekend) {
     ),
   };
 }
+
+/// «ناسي»: الأشخاص وتكرار التواصل معهم (كانت في الإعدادات).
+class _PeopleTile extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final people = ref.watch(appDataProvider.select((d) => d.people));
+    final on = ref.watch(appDataProvider.select((d) => d.contacts.enabled));
+    return SettingsGroup(
+      children: [
+        SettingsRow(
+          icon: Icons.forum_outlined,
+          title: 'التواصل مع الناس',
+          subtitle: !on
+              ? 'متوقف'
+              : people.isEmpty
+              ? 'ما أضفت أحد بعد'
+              : people.map((p) => p.name).take(3).join('، '),
+          onTap: () => pushPage(context, const ContactsSettingsPage()),
+        ),
+      ],
+    );
+  }
+}
+
+/// المتابعة: الصلوات والوجبات تنبيه فقط افتراضيًا، ونسبة إنجازك تحسب
+/// اللي اخترته يهمك (3 إلى 5 أشياء) أو كل شي.
+class _TrackingGroup extends ConsumerWidget {
+  const _TrackingGroup({required this.rules});
+  final List<Rule> rules;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appDataProvider.select((d) => d.settings));
+    final ctrl = ref.read(appDataProvider.notifier);
+    void flip(String k, bool track) {
+      final next = {...s.remindOnly};
+      track ? next.remove(k) : next.add(k);
+      ctrl.updateSettings(s.copyWith(remindOnly: next));
+    }
+
+    final names = [
+      for (final r in rules)
+        if (s.focus.contains(r.key)) ruleTitle(r.config),
+    ];
+    return SettingsGroup(
+      children: [
+        SettingsRow(
+          icon: Icons.mosque_outlined,
+          title: 'سجّل الصلوات',
+          subtitle: s.remindOnly.contains('prayer')
+              ? 'تنبيه فقط، ما تدخل في نسبتك'
+              : 'تسأل «صليت؟» وتدخل في نسبتك',
+          toggle: !s.remindOnly.contains('prayer'),
+          onToggle: (v) => flip('prayer', v),
+        ),
+        SettingsRow(
+          icon: Icons.restaurant_outlined,
+          title: 'سجّل الوجبات',
+          subtitle: s.remindOnly.contains('meal')
+              ? 'تنبيه فقط'
+              : 'تسأل «أكلت؟» وتدخل في نسبتك',
+          toggle: !s.remindOnly.contains('meal'),
+          onToggle: (v) => flip('meal', v),
+        ),
+        SettingsRow(
+          icon: Icons.center_focus_strong_outlined,
+          title: 'اللي يهمني',
+          subtitle: s.focus.isEmpty
+              ? 'نسبتك تحسب كل شي'
+              : 'نسبتك تحسب: ${names.join('، ')}',
+          onTap: () => _pickFocus(context, ref, rules),
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> _pickFocus(
+  BuildContext context,
+  WidgetRef ref,
+  List<Rule> rules,
+) => showModalBottomSheet<void>(
+  useRootNavigator: true,
+  context: context,
+  isScrollControlled: true,
+  builder: (ctx) => Consumer(
+    builder: (ctx, ref, _) {
+      final c = ctx.c;
+      final s = ref.watch(appDataProvider.select((d) => d.settings));
+      final pickable = rules
+          .where(
+            (r) =>
+                r.kind != RuleKind.reminders &&
+                !(r.kind == RuleKind.prayers &&
+                    s.remindOnly.contains('prayer')) &&
+                !(r.kind == RuleKind.meal && s.remindOnly.contains('meal')),
+          )
+          .toList();
+      void toggle(String k) {
+        final next = {...s.focus};
+        if (!next.remove(k)) {
+          if (next.length >= 5) return;
+          next.add(k);
+        }
+        ref
+            .read(appDataProvider.notifier)
+            .updateSettings(s.copyWith(focus: next));
+      }
+
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHeader('وش أكثر شي يهمك؟'),
+              Text(
+                'اختر من ${nums(3)} إلى ${nums(5)}. نسبتك تحسبها هي بس، والباقي يبقى في جدولك بدون ضغط.',
+                style: TextStyle(color: c.ink2),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final r in pickable)
+                    FilterChip(
+                      label: Text(ruleTitle(r.config)),
+                      selected: s.focus.contains(r.key),
+                      onSelected: (_) => toggle(r.key),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed: () => ref
+                        .read(appDataProvider.notifier)
+                        .updateSettings(s.copyWith(focus: const {})),
+                    child: const Text('احسب كل شي'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('تمام'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  ),
+);

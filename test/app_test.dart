@@ -223,20 +223,21 @@ void main() {
     expect(data.people.single.name, 'أمي');
     expect(data.people.single.method, ContactMethod.call);
 
-    // الإعدادات تبويب رابع، والتواصل داخلها.
-    await tester.tap(find.text('الإعدادات'));
+    // «روتيني» فيه «ناسي» (التواصل) و«وش نتابع؟».
+    await tester.tap(find.text('روتيني'));
     await tester.pumpAndSettle();
-    expect(find.text('التواصل مع الناس'), findsOneWidget);
+    expect(find.text('التزاماتي'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('التواصل مع الناس'), 300);
     await tester.tap(find.text('التواصل مع الناس'));
     await tester.pumpAndSettle();
     expect(find.text('أقصى عدد اقتراحات في اليوم'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
+    expect(find.text('سجّل الصلوات'), findsOneWidget);
 
-    // «روتيني» و«أهدافي» تفتح.
-    await tester.tap(find.text('روتيني'));
+    // «تقدّمي ← أهدافي» تفتح.
+    await tester.tap(find.text('تقدّمي'));
     await tester.pumpAndSettle();
-    expect(find.text('التزاماتي'), findsOneWidget);
     await tester.tap(find.text('أهدافي'));
     await tester.pumpAndSettle();
     expect(find.text('ترك عادة'), findsOneWidget);
@@ -254,8 +255,10 @@ void main() {
           .first,
     );
     expect(find.text('المشي'), findsOneWidget);
-    // «مهامي» تبويب مستقل، ومعها «مهام متفرقة».
-    await tester.tap(find.text('مهامي').last);
+    // القوائم صارت داخل يومي، ومعها «مهام متفرقة».
+    await tester.tap(find.text('يومي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قوائمي'));
     await tester.pumpAndSettle();
     expect(find.text('مهام متفرقة'), findsOneWidget);
   });

@@ -10,11 +10,9 @@ import '../../services/backup.dart';
 import '../../services/location.dart';
 import '../../services/notifications.dart';
 import '../../state/providers.dart';
-import '../day/night.dart' show JournalPage;
 import '../routine/labels.dart';
 import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
-import 'contacts_screens.dart';
 import 'outings_screen.dart';
 import 'season_screens.dart';
 
@@ -116,18 +114,8 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
             SettingsGroup(
-              title: 'الأقسام',
+              title: 'الإضافات',
               children: [
-                SettingsRow(
-                  icon: Icons.forum_outlined,
-                  title: 'التواصل مع الناس',
-                  subtitle: !contacts.enabled
-                      ? 'متوقف'
-                      : (data.people.isEmpty
-                            ? 'مفعّل · ما أضفت أحد بعد'
-                            : 'مفعّل · ${peopleCount(data.people.length)}'),
-                  onTap: () => pushPage(context, const ContactsSettingsPage()),
-                ),
                 SettingsRow(
                   icon: Icons.local_cafe_outlined,
                   title: 'الطلعات والتسوق',
@@ -145,12 +133,6 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 for (final k in const ['health', 'mother'])
                   _PackRow(packKey: k),
-                SettingsRow(
-                  icon: Icons.edit_note,
-                  title: 'دفتري',
-                  subtitle: 'اللي كتبته في التدوين',
-                  onTap: () => pushPage(context, const JournalPage()),
-                ),
                 SettingsRow(
                   icon: Icons.track_changes,
                   title: 'الأهداف',
@@ -221,7 +203,7 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'مُتَّسَع ${nums('0.10.2')}',
+                'مُتَّسَع ${nums('0.14.0')}',
                 style: T.micro.copyWith(color: context.c.muted),
               ),
             ),

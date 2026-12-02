@@ -37,10 +37,7 @@ import 'sleep_log.dart' show WakeCard;
 import '../night/night_page.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
-import 'stats_view.dart';
 import 'water_sheet.dart';
-
-enum _Tab { timeline, stats }
 
 enum _Filter { all, done }
 
@@ -53,7 +50,6 @@ class DayScreen extends ConsumerStatefulWidget {
 }
 
 class _DayScreenState extends ConsumerState<DayScreen> {
-  _Tab _tab = _Tab.timeline;
   _Filter _filter = _Filter.all;
   bool _showPast = false;
   final Map<String, bool> _frameOpen = {};
@@ -109,7 +105,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   /// يمرّر للعنصر [key] (عنصر الإشعار)، أو للعنصر اللي عليه «الحين»
   /// بحيث يكون في ثلث الشاشة الأعلى.
   void _scrollTo(String? key, {int tries = 0}) {
-    if (!mounted || _tab != _Tab.timeline) return;
+    if (!mounted) return;
     final today = ref.read(todayProvider);
     if (key != null && key.startsWith('water#')) {
       showWaterSheet(context, ref, ref.read(selectedDayProvider));
@@ -190,12 +186,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      floatingActionButton: _tab == _Tab.stats
-          ? null
-          : _Fabs(
-              onAdd: () => showAddSheet(context, ref, date),
-              onRearrange: null,
-            ),
+      floatingActionButton: _Fabs(
+        onAdd: () => showAddSheet(context, ref, date),
+        onRearrange: null,
+      ),
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
@@ -268,7 +262,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                       label: isToday
                           ? 'إنجازك'
                           : 'إنجاز ${arabicWeekdays[date.weekday]}',
-                      onTap: () => setState(() => _tab = _Tab.stats),
+                      onTap: () => context.go('/progress'),
                     ),
                   ],
                 ),
@@ -289,30 +283,31 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   ),
                   child: Row(
                     children: [
-                      UnderlineTabs<_Tab>(
-                        values: _Tab.values,
-                        labels: const ['الجدول', 'الإحصائيات'],
-                        selected: _tab,
-                        onChanged: (t) => setState(() => _tab = t),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: c.ink2,
+                          textStyle: T.label.copyWith(fontSize: 12.5),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => context.push('/lists'),
+                        icon: const Icon(Icons.checklist, size: 18),
+                        label: const Text('قوائمي'),
                       ),
                       const Spacer(),
-                      if (_tab == _Tab.timeline)
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            foregroundColor: _grid ? c.accent : c.ink2,
-                            textStyle: T.label.copyWith(fontSize: 12.5),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: () => setState(() => _grid = !_grid),
-                          icon: Icon(
-                            _grid
-                                ? Icons.view_agenda_outlined
-                                : Icons.grid_view,
-                            size: 18,
-                          ),
-                          label: Text(_grid ? 'قائمة' : 'ساعات'),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: _grid ? c.accent : c.ink2,
+                          textStyle: T.label.copyWith(fontSize: 12.5),
+                          visualDensity: VisualDensity.compact,
                         ),
-                      if (_tab == _Tab.timeline && !_grid)
+                        onPressed: () => setState(() => _grid = !_grid),
+                        icon: Icon(
+                          _grid ? Icons.view_agenda_outlined : Icons.grid_view,
+                          size: 18,
+                        ),
+                        label: Text(_grid ? 'قائمة' : 'ساعات'),
+                      ),
+                      if (!_grid)
                         TextButton.icon(
                           style: TextButton.styleFrom(
                             foregroundColor: c.ink2,
@@ -334,9 +329,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 ),
               ),
             ),
-            if (_tab == _Tab.stats)
-              SliverToBoxAdapter(child: StatsView(date: date))
-            else ...[
+            ...[
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

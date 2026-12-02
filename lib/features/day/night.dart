@@ -254,7 +254,10 @@ class _JournalSheetState extends ConsumerState<_JournalSheet> {
 
 /// «دفتري»: ذكرياتك بالأسبوع والشهر. تقدر تقفلها بالبصمة.
 class JournalPage extends ConsumerStatefulWidget {
-  const JournalPage({super.key});
+  const JournalPage({super.key, this.embedded = false});
+
+  /// داخل «تقدّمي»: بدون شريط علوي، والقفل يطلب البصمة بزر.
+  final bool embedded;
   @override
   ConsumerState<JournalPage> createState() => _JournalPageState();
 }
@@ -269,6 +272,8 @@ class _JournalPageState extends ConsumerState<JournalPage> {
     final locked = ref.read(appDataProvider).meta['journal.lock'] == '1';
     if (!locked) {
       _open = true;
+    } else if (widget.embedded) {
+      _open = false;
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final ok = await unlockPrivate(context);
@@ -298,24 +303,42 @@ class _JournalPageState extends ConsumerState<JournalPage> {
       meta,
       _tryDay(meta[bestOfWeekKey(today.weekStart)] ?? '') ?? today.prev,
     );
+    final lockBtn = IconButton(
+      tooltip: locked ? 'إلغاء القفل' : 'قفل بالبصمة',
+      icon: Icon(locked ? Icons.lock : Icons.lock_open_outlined),
+      onPressed: () => ref
+          .read(appDataProvider.notifier)
+          .setMeta('journal.lock', locked ? '0' : '1'),
+    );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('دفتري'),
-        actions: [
-          IconButton(
-            tooltip: locked ? 'إلغاء القفل' : 'قفل بالبصمة',
-            icon: Icon(locked ? Icons.lock : Icons.lock_open_outlined),
-            onPressed: () => ref
-                .read(appDataProvider.notifier)
-                .setMeta('journal.lock', locked ? '0' : '1'),
-          ),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(title: const Text('دفتري'), actions: [lockBtn]),
       body: _open != true
-          ? const SizedBox.shrink()
+          ? (widget.embedded
+                ? Center(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        final ok = await unlockPrivate(context);
+                        if (ok && mounted) setState(() => _open = true);
+                      },
+                      icon: const Icon(Icons.lock_outline),
+                      label: const Text('افتح دفتري'),
+                    ),
+                  )
+                : const SizedBox.shrink())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (widget.embedded)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      onPressed: lockBtn.onPressed,
+                      icon: lockBtn.icon,
+                      label: Text(locked ? 'مقفل بالبصمة' : 'قفل بالبصمة'),
+                    ),
+                  ),
                 Segmented<int>(
                   values: const [0, 1, 2],
                   labels: const ['الأسبوع', 'الشهر', 'الكل'],

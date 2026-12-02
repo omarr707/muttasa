@@ -410,6 +410,26 @@ void main() {
     );
   });
 
+  testWidgets('تقدّمي', (tester) async {
+    await pumpApp(tester);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/v14_day_top.png'),
+    );
+    await tester.tap(find.text('تقدّمي'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/progress_stats.png'),
+    );
+    await tester.tap(find.text('دفتري').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/progress_journal.png'),
+    );
+  });
+
   testWidgets('صفحة الليل: المساء ثم النوم', (tester) async {
     await pumpApp(tester, clock: EveningClock.new);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -6000));

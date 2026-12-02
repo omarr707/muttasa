@@ -283,19 +283,12 @@ class _MyListsScreenState extends ConsumerState<MyListsScreen> {
       ...lists.where((l) => l.isMisc),
     ];
     return Scaffold(
+      appBar: AppBar(title: const Text('قوائمي')),
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
           children: [
-            const Text(
-              'مهامي',
-              style: TextStyle(
-                fontFamily: fontDisplay,
-                fontWeight: FontWeight.w600,
-                fontSize: 19,
-              ),
-            ),
             Text(
               'قوائم بعلامة صح وتكلفة. المهمة بدون وقت تبقى هنا، واللي لها وقت تدخل يومك.',
               style: TextStyle(color: c.ink2),

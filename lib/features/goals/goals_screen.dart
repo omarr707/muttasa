@@ -16,7 +16,10 @@ import 'quit_screens.dart';
 
 /// «أهدافي»: تبويبين فوق: الأهداف (بالنتيجة والموعد)، والعادات (وترك عادة).
 class GoalsScreen extends ConsumerStatefulWidget {
-  const GoalsScreen({super.key});
+  const GoalsScreen({super.key, this.embedded = false});
+
+  /// داخل «تقدّمي»: بدون العنوان الكبير.
+  final bool embedded;
 
   @override
   ConsumerState<GoalsScreen> createState() => _GoalsScreenState();
@@ -47,14 +50,15 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: [
-            const Text(
-              'أهدافي',
-              style: TextStyle(
-                fontFamily: fontDisplay,
-                fontWeight: FontWeight.w600,
-                fontSize: 19,
+            if (!widget.embedded)
+              const Text(
+                'أهدافي',
+                style: TextStyle(
+                  fontFamily: fontDisplay,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 19,
+                ),
               ),
-            ),
             Text(
               'الهدف نتيجة لها موعد، والعادات هي اللي توصلك له. نقارن وين وصلت بوين المفروض تكون اليوم.',
               style: TextStyle(color: c.ink2),
