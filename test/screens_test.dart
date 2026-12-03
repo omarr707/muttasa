@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -489,6 +490,43 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/same_time.png'),
+    );
+  });
+
+  testWidgets('قائمة الدوام داخل الإطار', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        meta: {
+          ...d.meta,
+          'lists': jsonEncode([
+            {
+              'id': 'w1',
+              'title': 'مهام الدوام',
+              'repeat': 'work',
+              'last': '2026-11-26',
+              'entries': [
+                {
+                  'id': '1',
+                  't': 'رد على إيميل المورد',
+                  'd': true,
+                  'on': '2026-11-26',
+                },
+                {'id': '2', 't': 'تقرير المبيعات', 'f': '2026-11-22', 'n': 3},
+                {'id': '3', 't': 'اجتماع التخطيط', 'f': '2026-11-25', 'n': 1},
+                {'id': '4', 't': 'تحديث العرض'},
+              ],
+            },
+          ]),
+        },
+      ),
+    );
+    await tester.tap(find.text('مهام الدوام'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/work_list.png'),
     );
   });
 

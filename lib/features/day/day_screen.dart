@@ -23,7 +23,8 @@ import 'friend_line.dart';
 import 'friday_sheet.dart';
 import 'meals.dart';
 import 'rails.dart';
-import '../lists/task_lists.dart' show DueListsCard;
+import '../lists/task_lists.dart'
+    show DueListsCard, LinkedListsBlock, rollLinkedLists;
 import 'season_card.dart';
 import 'item_card.dart';
 import 'hour_grid.dart';
@@ -70,6 +71,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (!mounted) return;
       final d = ref.read(selectedDayProvider);
       unawaited(autoWake(ref));
+      unawaited(rollLinkedLists(ref, ref.read(todayProvider)));
       if (_openNightIfAsleep()) return;
       if (shouldShowFriday(ref, d)) showFridaySheet(context, ref, d);
       _scrollTo(widget.focusKey);
@@ -77,6 +79,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     _life = AppLifecycleListener(
       onResume: () {
         unawaited(autoWake(ref));
+        unawaited(rollLinkedLists(ref, ref.read(todayProvider)));
         _openNightIfAsleep();
       },
     );
@@ -390,6 +393,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                       SeasonCards(date: date, plan: plan),
                       WorkArriveCard(date: date, plan: plan),
                       DueListsCard(date: date),
+                      LinkedListsBlock(date: date, work: false),
                       // اليوم: «راجع» في سطر الرفيق. الأيام الماضية: الشريط.
                       if (missed.isNotEmpty && !isToday) ...[
                         const SizedBox(height: 8),

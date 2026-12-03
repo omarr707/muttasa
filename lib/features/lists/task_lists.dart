@@ -20,7 +20,12 @@ import '../../state/providers.dart';
 enum ListRepeat {
   none('بدون تكرار'),
   monthly('كل شهر'),
-  payday('يوم الراتب');
+  payday('يوم الراتب'),
+  work('كل يوم دوام'),
+  day('ليوم معيّن');
+
+  /// مربوطة بيوم دوام أو يوم معيّن: الباقي ينتقل لليوم الجاي.
+  bool get linked => this == work || this == day;
 
   const ListRepeat(this.label);
   final String label;
@@ -34,11 +39,25 @@ class ListEntry {
     this.done = false,
     this.date,
     this.start,
+    this.from,
+    this.carries = 0,
+    this.doneOn,
+    this.until,
   });
   final String id;
   final String title;
   final int? cost;
   final bool done;
+
+  /// أول يوم طلعت فيه (للوسم «من الأحد»)، وكم مرة انتقلت.
+  final Day? from;
+  final int carries;
+
+  /// يوم التنفيذ (للمنفّذ والتقرير).
+  final Day? doneOn;
+
+  /// مؤجلة لين هالتاريخ.
+  final Day? until;
 
   /// لها وقت = تدخل الجدول (مهمة لمرة وحدة بمفتاح [oneOffId]).
   final Day? date;
@@ -55,14 +74,27 @@ class ListEntry {
     Day? date,
     int? start,
     bool clearTime = false,
-  }) => ListEntry(
-    id: id,
-    title: title ?? this.title,
-    cost: clearCost ? null : (cost ?? this.cost),
-    done: done ?? this.done,
-    date: clearTime ? null : (date ?? this.date),
-    start: clearTime ? null : (start ?? this.start),
-  );
+    Day? from,
+    int? carries,
+    Day? until,
+    bool clearUntil = false,
+  }) {
+    final d = done ?? this.done;
+    return ListEntry(
+      id: id,
+      title: title ?? this.title,
+      cost: clearCost ? null : (cost ?? this.cost),
+      done: d,
+      date: clearTime ? null : (date ?? this.date),
+      start: clearTime ? null : (start ?? this.start),
+      from: from ?? this.from,
+      carries: carries ?? this.carries,
+      doneOn: !d
+          ? null
+          : (this.done ? doneOn : Day.fromDateTime(DateTime.now())),
+      until: clearUntil ? null : (until ?? this.until),
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -71,6 +103,10 @@ class ListEntry {
     if (done) 'd': true,
     if (date != null) 'day': date!.key,
     if (start != null) 's': start,
+    if (from != null) 'f': from!.key,
+    if (carries > 0) 'n': carries,
+    if (doneOn != null) 'on': doneOn!.key,
+    if (until != null) 'u': until!.key,
   };
   factory ListEntry.fromJson(Map<String, Object?> j) => ListEntry(
     id: j['id']! as String,
@@ -79,6 +115,10 @@ class ListEntry {
     done: (j['d'] as bool?) ?? false,
     date: j['day'] == null ? null : Day.parse(j['day']! as String),
     start: j['s'] as int?,
+    from: j['f'] == null ? null : Day.parse(j['f']! as String),
+    carries: (j['n'] as int?) ?? 0,
+    doneOn: j['on'] == null ? null : Day.parse(j['on']! as String),
+    until: j['u'] == null ? null : Day.parse(j['u']! as String),
   );
 }
 
@@ -91,11 +131,19 @@ class TaskList {
     this.monthDay = 1,
     this.entries = const [],
     this.period,
+    this.on,
+    this.lastDay,
   });
   final String id;
   final String title;
   final String icon;
   final ListRepeat repeat;
+
+  /// «ليوم معيّن»: اليوم.
+  final Day? on;
+
+  /// آخر يوم انتقلت فيه المهام الباقية.
+  final Day? lastDay;
 
   /// للتكرار الشهري: يوم الشهر.
   final int monthDay;
@@ -121,6 +169,8 @@ class TaskList {
     int? monthDay,
     List<ListEntry>? entries,
     String? period,
+    Day? on,
+    Day? lastDay,
   }) => TaskList(
     id: id,
     title: title ?? this.title,
@@ -129,6 +179,8 @@ class TaskList {
     monthDay: monthDay ?? this.monthDay,
     entries: entries ?? this.entries,
     period: period ?? this.period,
+    on: on ?? this.on,
+    lastDay: lastDay ?? this.lastDay,
   );
 
   Map<String, Object?> toJson() => {
@@ -139,18 +191,22 @@ class TaskList {
     'monthDay': monthDay,
     'entries': [for (final e in entries) e.toJson()],
     if (period != null) 'period': period,
+    if (on != null) 'on': on!.key,
+    if (lastDay != null) 'last': lastDay!.key,
   };
   factory TaskList.fromJson(Map<String, Object?> j) => TaskList(
     id: j['id']! as String,
     title: j['title']! as String,
     icon: (j['icon'] as String?) ?? 'list',
-    repeat: ListRepeat.values.byName((j['repeat'] as String?) ?? 'none'),
+    repeat: ListRepeat.values.asNameMap()[j['repeat']] ?? ListRepeat.none,
     monthDay: (j['monthDay'] as int?) ?? 1,
     entries: [
       for (final x in (j['entries'] as List?) ?? const [])
         ListEntry.fromJson((x as Map).cast<String, Object?>()),
     ],
     period: j['period'] as String?,
+    on: j['on'] == null ? null : Day.parse(j['on']! as String),
+    lastDay: j['last'] == null ? null : Day.parse(j['last']! as String),
   );
 
   /// نص للمشاركة.
@@ -199,7 +255,7 @@ int _payDay(WidgetRef ref) {
 
 /// يوم استحقاق القائمة في شهر [d] (الشهر الأقصر يأخذ آخر يوم).
 Day? dueDayOf(TaskList l, Day d, int payDay) {
-  if (l.repeat == ListRepeat.none) return null;
+  if (l.repeat == ListRepeat.none || l.repeat.linked) return null;
   final want = l.repeat == ListRepeat.payday ? payDay : l.monthDay;
   final last = DateTime.utc(d.year, d.month + 1, 0).day;
   return Day(d.year, d.month, want.clamp(1, last));
@@ -413,11 +469,11 @@ Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
               onSelected: (i) => set(() => icon = i),
             ),
             const FieldLabel('التكرار'),
-            Segmented<ListRepeat>(
+            ChoiceChips<ListRepeat>(
               values: ListRepeat.values,
-              labels: [for (final r in ListRepeat.values) r.label],
-              selected: repeat,
-              onChanged: (r) => set(() => repeat = r),
+              label: (r) => r.label,
+              selected: (r) => r == repeat,
+              onSelected: (r) => set(() => repeat = r),
             ),
             const SizedBox(height: 16),
             PrimaryButton(
@@ -439,6 +495,7 @@ Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
     repeat: repeat,
     monthDay: ref.read(todayProvider).day,
     period: _periodOf(ref.read(todayProvider)),
+    on: repeat == ListRepeat.day ? ref.read(todayProvider) : null,
   );
   await saveList(ref, l);
   if (context.mounted) await openTaskList(context, l.id);
@@ -467,6 +524,9 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   final _focus = <String, FocusNode>{};
   Timer? _save;
   bool _deleted = false;
+
+  /// للمربوطة: الباقي / المنفّذ / التقرير.
+  int _tab = 0;
   late final ProviderContainer _container = ProviderScope.containerOf(
     context,
     listen: false,
@@ -643,15 +703,17 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                 ),
               if (!_l.isMisc) ...[
                 const FieldLabel('التكرار'),
-                Segmented<ListRepeat>(
+                ChoiceChips<ListRepeat>(
                   values: ListRepeat.values,
-                  labels: [for (final r in ListRepeat.values) r.label],
-                  selected: repeat,
-                  onChanged: (r) => set(() => repeat = r),
+                  label: (r) => r.label,
+                  selected: (r) => r == repeat,
+                  onSelected: (r) => set(() => repeat = r),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'المتكررة تنمسح علاماتها في يومها كل شهر، والمهام تبقى.',
+                  repeat.linked
+                      ? 'تطلع لك في ${repeat == ListRepeat.work ? 'إطار الدوام' : 'يومي'}، واللي ما خلص ينتقل لليوم الجاي.'
+                      : 'المتكررة تنمسح علاماتها في يومها كل شهر، والمهام تبقى.',
                   style: T.meta.copyWith(color: ctx.c.muted),
                 ),
               ],
@@ -710,6 +772,9 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
             title: title.isEmpty ? _l.title : title,
             repeat: repeat,
             monthDay: _l.repeat == repeat ? null : ref.read(todayProvider).day,
+            on: repeat == ListRepeat.day && _l.repeat != repeat
+                ? ref.read(todayProvider)
+                : null,
           ),
         );
     }
@@ -748,52 +813,81 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
-            if (due != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Icon(Icons.repeat, size: 16, color: c.muted),
-                    const SizedBox(width: 6),
-                    Text(
-                      nums(
-                        '${_l.repeat.label} · ${due.day}. تطلع لك بطاقتها في يومي.',
+            if (_l.repeat.linked) ...[
+              SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 0, label: Text('الباقي')),
+                  ButtonSegment(value: 1, label: Text('المنفّذ')),
+                  ButtonSegment(value: 2, label: Text('التقرير')),
+                ],
+                selected: {_tab},
+                onSelectionChanged: (v) => setState(() => _tab = v.first),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (_l.repeat.linked && _tab == 1)
+              ListDoneView(list: _l)
+            else if (_l.repeat.linked && _tab == 2)
+              ListReportView(list: _l, today: ref.watch(todayProvider))
+            else ...[
+              if (_l.repeat.linked)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    _l.repeat == ListRepeat.work
+                        ? 'تطلع لك داخل إطار الدوام، واللي ما خلص ينتقل ليوم الدوام الجاي.'
+                        : 'تطلع لك في يومي، واللي ما خلص ينتقل لليوم الجاي.',
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                ),
+              if (due != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Icon(Icons.repeat, size: 16, color: c.muted),
+                      const SizedBox(width: 6),
+                      Text(
+                        nums(
+                          '${_l.repeat.label} · ${due.day}. تطلع لك بطاقتها في يومي.',
+                        ),
+                        style: T.meta.copyWith(color: c.muted),
                       ),
-                      style: T.meta.copyWith(color: c.muted),
-                    ),
+                    ],
+                  ),
+                ),
+              Container(
+                decoration: BoxDecoration(
+                  color: c.card,
+                  border: Border.all(color: c.line),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  children: [
+                    for (final e in _l.entries)
+                      if (!_l.repeat.linked || !e.done)
+                        _row(
+                          c,
+                          e,
+                          logs[recordKey(
+                                    e.date ?? const Day(2000, 1, 1),
+                                    'once:${e.oneOffId}',
+                                  )]
+                                  ?.status ==
+                              ItemStatus.done,
+                        ),
                   ],
                 ),
               ),
-            Container(
-              decoration: BoxDecoration(
-                color: c.card,
-                border: Border.all(color: c.line),
-                borderRadius: BorderRadius.circular(14),
+              const SizedBox(height: 6),
+              Text(
+                'اكتب مهمة واضغط Enter ينزل سطر جديد. التكلفة اختيارية.',
+                style: T.meta.copyWith(color: c.muted),
               ),
-              child: Column(
-                children: [
-                  for (final e in _l.entries)
-                    _row(
-                      c,
-                      e,
-                      logs[recordKey(
-                                e.date ?? const Day(2000, 1, 1),
-                                'once:${e.oneOffId}',
-                              )]
-                              ?.status ==
-                          ItemStatus.done,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'اكتب مهمة واضغط Enter ينزل سطر جديد. التكلفة اختيارية.',
-              style: T.meta.copyWith(color: c.muted),
-            ),
-            if (_l.hasCost) ...[
-              const SizedBox(height: 14),
-              _Totals(list: _l, currency: currency),
+              if (_l.hasCost) ...[
+                const SizedBox(height: 14),
+                _Totals(list: _l, currency: currency),
+              ],
             ],
           ],
         ),
@@ -999,6 +1093,439 @@ class DueListsCard extends ConsumerWidget {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// القوائم المربوطة: بالدوام أو بيوم معيّن. الباقي ينتقل لليوم الجاي بوسم
+// «من الأحد»، وبعد 3 مرات نسأل: نخليها / أجّلها / شيلها.
+// ---------------------------------------------------------------------------
+
+/// هل القائمة تطلع في [d]؟ ([work] = اليوم يوم دوام).
+bool listShowsOn(TaskList l, Day d, {required bool work}) => switch (l.repeat) {
+  ListRepeat.work => work,
+  ListRepeat.day => l.on != null && !d.isBefore(l.on!),
+  _ => false,
+};
+
+/// المهام اللي تطلع في [d]: الباقي (غير المؤجل) + اللي خلص اليوم.
+List<ListEntry> entriesOn(TaskList l, Day d) => [
+  for (final e in l.real)
+    if (e.done ? e.doneOn == d : (e.until == null || !d.isBefore(e.until!))) e,
+];
+
+/// أول فتح في يوم جديد: الباقي ينتقل (ويزيد عدّاده).
+Future<void> rollLinkedLists(WidgetRef ref, Day today) async {
+  final plan = ref.read(dayPlanProvider(today));
+  final work = !plan.workOff && plan.items.any((i) => i.kind == ItemKind.work);
+  final lists = ref.read(taskListsProvider);
+  var changed = false;
+  final out = [
+    for (final l in lists)
+      if (!l.repeat.linked ||
+          l.lastDay == today ||
+          !listShowsOn(l, today, work: work))
+        l
+      else
+        () {
+          changed = true;
+          return l.copyWith(
+            lastDay: today,
+            entries: [
+              for (final e in l.entries)
+                if (e.done || e.title.trim().isEmpty)
+                  e
+                else if (e.until != null && today.isBefore(e.until!))
+                  e
+                else
+                  e.copyWith(
+                    from: e.from ?? l.lastDay ?? today,
+                    carries: l.lastDay == null ? e.carries : e.carries + 1,
+                    clearUntil: true,
+                  ),
+            ],
+          );
+        }(),
+  ];
+  if (changed) await saveLists(ref, out);
+}
+
+/// القوائم المربوطة داخل إطار الدوام (أو بطاقة في يومي لليوم المعيّن).
+class LinkedListsBlock extends ConsumerStatefulWidget {
+  const LinkedListsBlock({super.key, required this.date, required this.work});
+  final Day date;
+
+  /// true = قوائم الدوام (داخل الإطار)، false = قوائم اليوم المعيّن.
+  final bool work;
+
+  @override
+  ConsumerState<LinkedListsBlock> createState() => _LinkedListsBlockState();
+}
+
+class _LinkedListsBlockState extends ConsumerState<LinkedListsBlock> {
+  final _open = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final today = ref.watch(todayProvider);
+    if (widget.date != today) return const SizedBox.shrink();
+    final lists = [
+      for (final l in ref.watch(taskListsProvider))
+        if (widget.work
+            ? l.repeat == ListRepeat.work
+            : l.repeat == ListRepeat.day && listShowsOn(l, today, work: false))
+          l,
+    ];
+    final shown = [
+      for (final l in lists)
+        if (entriesOn(l, today).isNotEmpty) l,
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    Future<void> put(TaskList l, ListEntry e, {bool remove = false}) =>
+        saveList(
+          ref,
+          l.copyWith(
+            entries: [
+              for (final x in l.entries)
+                if (x.id != e.id) x else if (!remove) e,
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final l in shown)
+          Builder(
+            builder: (context) {
+              final es = entriesOn(l, today);
+              final done = es.where((e) => e.done).length;
+              final open = _open.contains(l.id);
+              return Container(
+                margin: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 8),
+                decoration: BoxDecoration(
+                  color: c.sunk,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    InkWell(
+                      onTap: () => setState(
+                        () => open ? _open.remove(l.id) : _open.add(l.id),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.checklist, size: 17, color: c.accent),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                l.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: T.label.copyWith(color: c.ink),
+                              ),
+                            ),
+                            Text(
+                              fmtCount(done, es.length),
+                              style: T.micro.copyWith(color: c.ink2),
+                            ),
+                            Icon(
+                              open ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                              color: c.muted,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (open) ...[
+                      for (final e in es) _entry(c, l, e, put),
+                      TextButton(
+                        onPressed: () => openTaskList(context, l.id),
+                        child: const Text('افتح القائمة'),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _entry(
+    MColors c,
+    TaskList l,
+    ListEntry e,
+    Future<void> Function(TaskList, ListEntry, {bool remove}) put,
+  ) {
+    final today = ref.read(todayProvider);
+    final carried = e.from != null && e.from != today && !e.done;
+    final ask = !e.done && e.carries >= 3;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(2, 0, 10, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Checkbox(
+                value: e.done,
+                visualDensity: VisualDensity.compact,
+                activeColor: c.good,
+                onChanged: (v) => put(l, e.copyWith(done: v ?? false)),
+              ),
+              Expanded(
+                child: Text(
+                  e.title.trim(),
+                  style: T.body.copyWith(
+                    fontSize: 14,
+                    color: e.done ? c.muted : c.ink,
+                    decoration: e.done ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+              if (carried)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.amberSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'من ${arabicWeekdays[e.from!.weekday]}',
+                    style: T.micro.copyWith(color: c.ink),
+                  ),
+                ),
+            ],
+          ),
+          if (ask)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 40, bottom: 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'انتقلت ${nums(e.carries)} مرات.',
+                    style: T.micro.copyWith(
+                      color: c.muted,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                  SmallButton(
+                    label: 'نخليها',
+                    onTap: () => put(l, e.copyWith(carries: 0)),
+                  ),
+                  SmallButton(
+                    label: 'أجّلها لتاريخ',
+                    onTap: () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        firstDate: DateTime.now().add(const Duration(days: 1)),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                        initialDate: DateTime.now().add(
+                          const Duration(days: 7),
+                        ),
+                      );
+                      if (d == null) return;
+                      await put(
+                        l,
+                        e.copyWith(until: Day.fromDateTime(d), carries: 0),
+                      );
+                    },
+                  ),
+                  SmallButton(
+                    label: 'شيلها',
+                    onTap: () => put(l, e, remove: true),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «المنفّذ»: المهام اللي خلصت، الأحدث أول.
+class ListDoneView extends StatelessWidget {
+  const ListDoneView({super.key, required this.list});
+  final TaskList list;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final done = list.real.where((e) => e.done).toList()
+      ..sort(
+        (a, b) => (b.doneOn ?? const Day(2000, 1, 1)).compareTo(
+          a.doneOn ?? const Day(2000, 1, 1),
+        ),
+      );
+    if (done.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          'ما خلّصت شي من القائمة للحين.',
+          textAlign: TextAlign.center,
+          style: T.body.copyWith(color: c.muted),
+        ),
+      );
+    }
+    Day? last;
+    final rows = <Widget>[];
+    for (final e in done) {
+      if (e.doneOn != last) {
+        last = e.doneOn;
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 4),
+            child: Text(
+              last == null ? 'قبل' : fmtDayLong(last),
+              style: T.meta.copyWith(color: c.muted),
+            ),
+          ),
+        );
+      }
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Icon(Icons.check_circle, size: 18, color: c.good),
+              const SizedBox(width: 8),
+              Expanded(child: Text(e.title.trim(), style: T.body)),
+              if (e.carries > 0)
+                Text(
+                  'انتقلت ${nums(e.carries)}',
+                  style: T.micro.copyWith(color: c.muted),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+}
+
+/// «التقرير»: المنفّذ بالأيام، كم انتقل، وأكثر مهمة تأجلت.
+class ListReportView extends StatelessWidget {
+  const ListReportView({super.key, required this.list, required this.today});
+  final TaskList list;
+  final Day today;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final real = list.real;
+    final days = [for (var k = 6; k >= 0; k--) today.add(-k)];
+    final perDay = [
+      for (final d in days) real.where((e) => e.done && e.doneOn == d).length,
+    ];
+    final top = perDay.fold(1, (a, b) => b > a ? b : a);
+    final carried = real.where((e) => !e.done && e.carries > 0).length;
+    final worst = real
+        .where((e) => !e.done && e.carries > 0)
+        .fold<ListEntry?>(
+          null,
+          (m, e) => m == null || e.carries > m.carries ? e : m,
+        );
+    Widget stat(String v, String l) => Expanded(
+      child: Column(
+        children: [
+          Text(v, style: T.cardTitle.copyWith(fontFamily: fontDisplay)),
+          Text(
+            l,
+            style: T.micro.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            stat(nums('${real.where((e) => e.done).length}'), 'منفّذة'),
+            stat(nums('${real.where((e) => !e.done).length}'), 'باقية'),
+            stat(nums('$carried'), 'انتقلت'),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text('آخر 7 أيام', style: T.meta.copyWith(color: c.muted)),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 90,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (k, d) in days.indexed)
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (perDay[k] > 0)
+                        Text(
+                          nums('${perDay[k]}'),
+                          style: T.micro.copyWith(color: c.ink2),
+                        ),
+                      Container(
+                        height: 4 + 50 * perDay[k] / top,
+                        margin: const EdgeInsets.symmetric(horizontal: 6),
+                        decoration: BoxDecoration(
+                          color: perDay[k] > 0 ? c.accent : c.line,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        arabicWeekdayLetters[d.weekday] ?? '',
+                        style: T.micro.copyWith(color: c.muted),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (worst != null) ...[
+          const SizedBox(height: 16),
+          MCard(
+            child: Row(
+              children: [
+                Icon(Icons.update, color: c.amber),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'أكثر مهمة تأجلت: «${worst.title.trim()}» '
+                    '(${nums('${worst.carries}')} مرات)',
+                    style: T.body,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

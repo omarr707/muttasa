@@ -7,6 +7,7 @@ import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../lists/task_lists.dart' show LinkedListsBlock;
 import 'item_card.dart';
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
@@ -424,6 +425,8 @@ class ParentFrame extends ConsumerWidget {
                   ),
                 ),
               ],
+              if (i.kind == ItemKind.work)
+                LinkedListsBlock(date: date, work: true),
               for (final cp in companionsOf(
                 ref.watch(dayPlanProvider(date)),
                 i,
