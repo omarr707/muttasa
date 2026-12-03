@@ -527,6 +527,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     }
     final nestedKeys = {
       for (final l in children.values) ...l.map((i) => i.key),
+      // الاستماع داخل بطاقة اللي يصاحبه.
+      ...hostedCompanions(plan),
     };
     final items = plan.items
         .where((i) => _filter == _Filter.all || i.isDoneLike)
@@ -589,9 +591,18 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               SnackEntry(m, t, k),
           ]
         : const <SnackEntry>[];
+    // الصيام: علامة البداية والنهاية على الخط نفسه (والخط يتلوّن بينهم).
     final railMarks = _filter == _Filter.all
-        ? plan.rails.toList()
-        : const <SideRail>[];
+        ? [
+            for (final r in plan.rails.where(
+              (r) => r.kind == RailKind.fast,
+            )) ...[
+              if (r.start > plan.wake) FastMark(r),
+              if (r.end < plan.bedtime.clamp(0, minutesPerDay))
+                FastMark(r, end: true),
+            ],
+          ]
+        : const <FastMark>[];
 
     if (items.isEmpty &&
         lines.isEmpty &&
@@ -630,7 +641,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               sn.minute,
           sn,
         ),
-      for (final rm in railMarks) (rm.start, rm),
+      for (final rm in railMarks) (rm.minute, rm),
       if (fridayGroup != null) (fridayGroup.start, fridayGroup),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
 
@@ -643,7 +654,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         PlanItem? frameAt(int m, Object o) =>
             o is _FridayGroup ||
                 o is SnackEntry ||
-                o is SideRail ||
+                o is FastMark ||
                 (o is PlanItem && isContainer(o))
             ? null
             : frames.where((f) => m >= f.start && m < f.end).firstOrNull;
@@ -704,11 +715,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ],
         );
       }
-      if (e is SideRail) {
+      if (e is FastMark) {
         return Row(
           children: [
-            timeCol(e.start, top: 8),
-            Expanded(child: RailMarkTile(rail: e)),
+            timeCol(e.minute, top: 8),
+            Expanded(child: RailMarkTile(mark: e)),
           ],
         );
       }
@@ -781,6 +792,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       for (var k = 0; k < list.length; k++) {
         final e = list[k].$2;
         final w = _onRail(
+          fast: fastAt(plan, list[k].$1) != null,
           e is PlanItem
               ? KeyedSubtree(
                   key: _rowKeys.putIfAbsent(e.key, GlobalKey.new),
@@ -802,7 +814,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (o is _FridayGroup) return o.end <= now;
       if (o is QuitAltEntry) return o.line.minute < now;
       if (o is SnackEntry) return o.minute < now - 60;
-      if (o is SideRail) return o.end <= now;
+      if (o is FastMark) return o.minute <= now;
       return (o as ReminderLine).minute < now;
     }
 
@@ -868,15 +880,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 }
 
 /// الخط الزمني النحيف خلف الصف: خط رفيع تمرّ عليه نقاط الحالة.
-Widget _onRail(Widget row) => Builder(
+/// وقت الصيام: الخط نفسه كهرماني وأعرض.
+Widget _onRail(Widget row, {bool fast = false}) => Builder(
   builder: (context) => Stack(
     children: [
       PositionedDirectional(
-        start: 4,
+        start: fast ? 3 : 4,
         top: 0,
         bottom: 0,
-        width: 2,
-        child: ColoredBox(color: context.c.line),
+        width: fast ? 4 : 2,
+        child: ColoredBox(color: fast ? context.c.amber : context.c.line),
       ),
       row,
     ],

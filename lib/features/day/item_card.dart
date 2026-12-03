@@ -20,6 +20,7 @@ import 'message_sheet.dart';
 import 'move_sheet.dart';
 import 'night.dart' show showJournalSheet;
 import 'now_tag.dart';
+import 'rails.dart' show CompanionLine, companionsOf;
 import 'water_sheet.dart';
 
 /// بطاقة المهمة من دليل التصميم: مربع أيقونة، عنوان بسطر، وصف بسطر، وإجراء واحد.
@@ -392,6 +393,14 @@ class ItemCard extends ConsumerWidget {
                     minHeight: 3,
                     backgroundColor: c.nowSoft,
                     color: c.now,
+                  ),
+                for (final cp in companionsOf(
+                  ref.watch(dayPlanProvider(date)),
+                  i,
+                ))
+                  CompanionLine(
+                    item: cp,
+                    onTap: () => showItemSheet(context, ref, cp, date),
                   ),
                 if (ask) AskRow(item: i, date: date, late: late && !isNow),
                 if (remindNow) RemindLine(text: askQuestion(i, late: false)),

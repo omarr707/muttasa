@@ -379,25 +379,17 @@ class WakeCard extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: MCard(
-        child: Stack(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PositionedDirectional(
-              end: -6,
-              top: -6,
-              child: Icon(
-                Icons.wb_sunny_rounded,
-                size: 44,
-                color: c.accent.withValues(alpha: .22),
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            Row(
               children: [
-                Text(hello, style: T.cardTitle),
-                const SizedBox(height: 2),
-                ...lines,
+                Expanded(child: Text(hello, style: T.cardTitle)),
+                Icon(Icons.wb_sunny_rounded, size: 26, color: c.amber),
               ],
             ),
+            const SizedBox(height: 2),
+            ...lines,
           ],
         ),
       ),

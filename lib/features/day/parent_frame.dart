@@ -9,6 +9,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'item_card.dart';
 import 'now_tag.dart';
+import 'rails.dart' show CompanionLine, companionsOf;
 import 'item_sheet.dart';
 
 /// هل العنصر «أب» يحتوي ما يقع داخل وقته؟ الدوام والتزاماتي (الجامعة والنادي)
@@ -423,6 +424,14 @@ class ParentFrame extends ConsumerWidget {
                   ),
                 ),
               ],
+              for (final cp in companionsOf(
+                ref.watch(dayPlanProvider(date)),
+                i,
+              ))
+                CompanionLine(
+                  item: cp,
+                  onTap: () => showItemSheet(context, ref, cp, date),
+                ),
               if (!open && summary.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),

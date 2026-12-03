@@ -20,38 +20,52 @@ void showRailInfo(BuildContext context, SideRail r) {
   );
 }
 
-/// سطر بداية الصيام داخل الجدول (عشان الشريط يكون له مكان).
-class RailMarkTile extends StatelessWidget {
-  const RailMarkTile({super.key, required this.rail});
+/// علامة على الخط الزمني: «يبدأ صيامك…» أو «ينتهي صيامك… · وقت الأكل».
+class FastMark {
+  const FastMark(this.rail, {this.end = false});
   final SideRail rail;
+  final bool end;
+  int get minute => end ? rail.end : rail.start;
+}
+
+class RailMarkTile extends StatelessWidget {
+  const RailMarkTile({super.key, required this.mark});
+  final FastMark mark;
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final text = mark.end
+        ? 'ينتهي صيامك ${fmtTime(mark.minute % minutesPerDay)} · وقت الأكل'
+        : 'يبدأ صيامك ${fmtTime(mark.minute % minutesPerDay)}';
     return InkWell(
-      onTap: () => showRailInfo(context, rail),
+      onTap: () => showRailInfo(context, mark.rail),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Row(
           children: [
-            Icon(
-              rail.kind == RailKind.fast
-                  ? Icons.hourglass_bottom
-                  : Icons.headphones_outlined,
-              size: 15,
-              color: railFg(c, rail.kind),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                nums(
-                  rail.kind == RailKind.fast
-                      ? (rail.detail ?? 'صيام متقطع')
-                      : 'استماع: ${rail.title} · ${fmtRange(rail.start, rail.end)}',
-                ),
-                style: T.meta.copyWith(color: c.ink2),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: c.amberSoft,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: c.amber),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    mark.end ? Icons.restaurant_outlined : Icons.hourglass_top,
+                    size: 14,
+                    color: c.amber,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(nums(text), style: T.micro.copyWith(color: c.ink)),
+                ],
               ),
             ),
+            const SizedBox(width: 6),
+            Expanded(child: Container(height: 1.5, color: c.amber)),
           ],
         ),
       ),
@@ -72,9 +86,11 @@ class RailStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final n = now;
+    // «صايم · باقي» فوق الجدول وقت الصيام فقط؛ الاستماع داخل بطاقته.
     final shown = [
       for (final r in rails)
-        if (n == null || r.end > n) r,
+        if (r.kind == RailKind.fast && n != null && r.start <= n && n < r.end)
+          r,
     ];
     if (shown.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -126,6 +142,87 @@ class RailStrip extends StatelessWidget {
               Text(nums(label), style: T.label.copyWith(color: c.ink)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// الاستماع (المصاحب): يعيش داخل البطاقة اللي يصاحبها، مو عمود ولا بطاقة.
+// ---------------------------------------------------------------------------
+
+/// العنصر اللي يصاحبه [c]: أضيق عنصر غير مصاحب يبدأ المصاحب داخله.
+PlanItem? hostOf(DayPlan plan, PlanItem c) {
+  PlanItem? best;
+  for (final i in plan.items) {
+    if (i.companion || i.key == c.key || i.end <= i.start) continue;
+    if (i.start <= c.start && c.start < i.end) {
+      if (best == null || i.duration < best.duration) best = i;
+    }
+  }
+  return best;
+}
+
+/// المصاحبات اللي مضيفها [host].
+List<PlanItem> companionsOf(DayPlan plan, PlanItem host) => [
+  for (final c in plan.items)
+    if (c.companion && hostOf(plan, c)?.key == host.key) c,
+];
+
+/// مفاتيح المصاحبات اللي لها مضيف (ما تنعرض بطاقة لحالها).
+Set<String> hostedCompanions(DayPlan plan) => {
+  for (final c in plan.items)
+    if (c.companion && hostOf(plan, c) != null) c.key,
+};
+
+/// هل الدقيقة داخل صيام؟
+SideRail? fastAt(DayPlan plan, int m) => plan.rails
+    .where((r) => r.kind == RailKind.fast && r.start <= m && m < r.end)
+    .firstOrNull;
+
+/// سطر أزرق داخل البطاقة: «معه: بودكاست …».
+class CompanionLine extends StatelessWidget {
+  const CompanionLine({super.key, required this.item, this.onTap});
+  final PlanItem item;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final done = item.isDoneLike;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 6),
+        decoration: BoxDecoration(
+          color: c.waterSoft,
+          borderRadius: BorderRadius.circular(8),
+          border: BorderDirectional(
+            start: BorderSide(color: c.water, width: 3),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.headphones_outlined, size: 15, color: c.water),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                nums(
+                  'معه: ${item.title} · ${fmtRange(item.start, item.end % minutesPerDay)}',
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: T.micro.copyWith(
+                  color: c.ink,
+                  fontWeight: FontWeight.w400,
+                  decoration: done ? TextDecoration.lineThrough : null,
+                ),
+              ),
+            ),
+            if (done) Icon(Icons.check, size: 15, color: c.good),
+          ],
         ),
       ),
     );

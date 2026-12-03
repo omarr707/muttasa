@@ -447,6 +447,12 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/rails_strip.png'),
     );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/rails_timeline.png'),
+    );
   });
 
   testWidgets('سجل الماء بعرض الشاشة', (tester) async {
