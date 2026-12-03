@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -12,11 +13,21 @@ import 'app.dart';
 import 'data/database.dart';
 import 'data/defaults.dart';
 import 'data/repository.dart';
+import 'services/background.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final overrides = await boot();
+  await NotificationService.instance.init();
+  await registerBackgroundRefresh();
+
+  runApp(ProviderScope(overrides: overrides, child: const MuttasaApp()));
+}
+
+/// يجهّز المنطقة الزمنية وقاعدة البيانات (للتطبيق ولمهمة الخلفية).
+Future<List<Override>> boot() async {
   tzdata.initializeTimeZones();
   try {
     final local = await FlutterTimezone.getLocalTimezone();
@@ -30,18 +41,11 @@ Future<void> main() async {
   final deviceId = await _deviceId(db);
   final repo = Repository(db, deviceId);
   final data = await repo.loadAll();
-  await NotificationService.instance.init();
-
-  runApp(
-    ProviderScope(
-      overrides: [
-        repositoryProvider.overrideWithValue(repo),
-        defaultsProvider.overrideWithValue(defaults),
-        initialDataProvider.overrideWithValue(data),
-      ],
-      child: const MuttasaApp(),
-    ),
-  );
+  return [
+    repositoryProvider.overrideWithValue(repo),
+    defaultsProvider.overrideWithValue(defaults),
+    initialDataProvider.overrideWithValue(data),
+  ];
 }
 
 /// المفتاح يُولّد عشوائيًا ويُحفظ في Keychain أو Keystore.

@@ -229,31 +229,59 @@ class NotificationService {
   }
 }
 
-/// يجمع خطط التنبيه للأيام القادمة: أسبوع على أندرويد، وثلاثة أيام على iOS
-/// (حد ٦٤ تنبيهًا معلّقًا). كل فتح للتطبيق يعيد الجدولة من جديد.
+/// يجمع خطط التنبيه للأيام القادمة. أندرويد: أسبوع كامل (والخلفية تجدد
+/// كل كم ساعة). iOS (حد 64 معلّقًا): كل شي ليومين، والصلاة والمواعيد لعشرة
+/// أيام، وآخر تنبيه «افتح مُتَّسَع» عشان ما تنقطع.
 List<PlannedNotification> notificationWindow(
   ScheduleEngine engine,
   AppSettings s,
   Day today,
   int now, {
   List<Goal> goals = const [],
-}) => [
-  for (
-    var k = 0;
-    k < (defaultTargetPlatform == TargetPlatform.iOS ? 3 : 7);
-    k++
-  )
-    ...planNotifications(
-      engine.day(today.add(k)),
-      s,
-      today: today,
-      now: now,
-      // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
-      extra: [
-        ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
-      ],
-    ).send,
-];
+  bool? ios,
+}) {
+  final isIos = ios ?? defaultTargetPlatform == TargetPlatform.iOS;
+  List<PlannedNotification> dayOf(int k) => planNotifications(
+    engine.day(today.add(k)),
+    s,
+    today: today,
+    now: now,
+    // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
+    extra: [
+      ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
+    ],
+  ).send;
+  if (!isIos) return [for (var k = 0; k < 7; k++) ...dayOf(k)];
+
+  const cap = 60;
+  final out = <PlannedNotification>[for (var k = 0; k < 2; k++) ...dayOf(k)];
+  var lastDay = today.add(1);
+  for (var k = 2; k < 10 && out.length < cap - 1; k++) {
+    final key = [
+      for (final n in dayOf(k))
+        if (n.kind == NotifyKind.prayer || n.kind == NotifyKind.appointments) n,
+    ];
+    if (out.length + key.length > cap - 1) break;
+    out.addAll(key);
+    lastDay = today.add(k);
+  }
+  out.sort((a, b) => a.when.compareTo(b.when));
+  final kept = out.take(cap - 1).toList();
+  if (kept.isNotEmpty) lastDay = kept.last.date;
+  // آخر يوم مغطّى، الساعة 8 مساءً: نذكّره يفتح التطبيق.
+  kept.add(
+    PlannedNotification(
+      id: notificationId(lastDay, 'open-app'),
+      date: lastDay,
+      minute: 20 * 60,
+      kind: NotifyKind.appointments,
+      itemKey: 'open-app',
+      title: 'افتح مُتَّسَع',
+      body: 'افتح مُتَّسَع عشان نكمّل تنبيهاتك للأيام الجاية.',
+    ),
+  );
+  return kept;
+}
 
 /// شاشة مساعدة: هل الإذن مطلوب؟
 Future<bool?> askNotificationPermission(

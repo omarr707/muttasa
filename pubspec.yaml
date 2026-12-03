@@ -37,6 +37,7 @@ dependencies:
   audioplayers: ^6.8.1
   path_drawing: ^1.0.1
   battery_plus: ^7.1.2
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:
