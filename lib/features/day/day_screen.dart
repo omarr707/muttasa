@@ -37,6 +37,7 @@ import 'outing_slot.dart';
 import 'sleep_log.dart' show WakeCard;
 import '../night/night_page.dart';
 import 'conflict_sheet.dart';
+import 'welcome_back.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
 import 'water_sheet.dart';
@@ -67,13 +68,17 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final d = ref.read(selectedDayProvider);
       unawaited(autoWake(ref));
       unawaited(rollLinkedLists(ref, ref.read(todayProvider)));
       if (_openNightIfAsleep()) return;
-      if (shouldShowFriday(ref, d)) showFridaySheet(context, ref, d);
+      if (await maybeWelcomeBack(context, ref)) return;
+      if (!mounted) return;
+      if (shouldShowFriday(ref, d)) {
+        unawaited(showFridaySheet(context, ref, d));
+      }
       _scrollTo(widget.focusKey);
     });
     _life = AppLifecycleListener(

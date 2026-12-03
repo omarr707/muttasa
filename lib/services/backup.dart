@@ -36,6 +36,50 @@ class BackupService {
     );
   }
 
+  // -------------------------------------------------------------------------
+  // النسخ التلقائي: نسخة كل يوم داخل ملفات التطبيق (آخر 7)، وتدخل في نسخ
+  // الجهاز (iCloud أو Google). تسترجعها من «بياناتك».
+  // -------------------------------------------------------------------------
+
+  static Future<Directory> _autoDir() async {
+    final base = await getApplicationDocumentsDirectory();
+    final d = Directory(p.join(base.path, 'auto-backup'));
+    if (!d.existsSync()) await d.create(recursive: true);
+    return d;
+  }
+
+  /// يكتب نسخة اليوم إذا ما انكتبت، ويخلي آخر 7.
+  static Future<void> autoBackup(Map<String, Object?> json, Day today) async {
+    try {
+      final dir = await _autoDir();
+      final file = File(p.join(dir.path, 'muttasa-${today.key}.json'));
+      await file.writeAsString(jsonEncode(json));
+      final all = await autoBackups();
+      for (final f in all.skip(7)) {
+        await f.delete();
+      }
+    } catch (_) {
+      // النسخ التلقائي ما يوقف التطبيق.
+    }
+  }
+
+  /// النسخ التلقائية، الأحدث أول.
+  static Future<List<File>> autoBackups() async {
+    final dir = await _autoDir();
+    final files =
+        dir
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.json'))
+            .toList()
+          ..sort((a, b) => b.path.compareTo(a.path));
+    return files;
+  }
+
+  static Future<AppData> readFile(File f) async => Repository.parseBackup(
+    (jsonDecode(await f.readAsString()) as Map).cast<String, Object?>(),
+  );
+
   /// ملخص يُعرض قبل الاستبدال.
   static String summary(AppData d) {
     final days = d.logs.values.map((l) => l.date).toSet();

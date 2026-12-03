@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -905,6 +907,12 @@ class DataPage extends ConsumerWidget {
               subtitle: 'نعرض ملخصها قبل الاستبدال',
               onTap: () => importBackup(context, ref),
             ),
+            SettingsRow(
+              icon: Icons.history,
+              title: 'النسخ التلقائية',
+              subtitle: 'نسخة كل يوم على جهازك، آخر 7 أيام',
+              onTap: () => restoreAuto(context, ref),
+            ),
           ],
         ),
         const SettingsGroup(
@@ -1136,6 +1144,68 @@ Future<void> importBackup(BuildContext context, WidgetRef ref) async {
     if (context.mounted) toast(context, e.message);
   } catch (_) {
     if (context.mounted) toast(context, 'تعذّر قراءة الملف');
+  }
+}
+
+/// يختار نسخة تلقائية ويعرض ملخصها قبل الاستبدال.
+Future<void> restoreAuto(BuildContext context, WidgetRef ref) async {
+  final files = await BackupService.autoBackups();
+  if (!context.mounted) return;
+  if (files.isEmpty) {
+    toast(context, 'ما فيه نسخ تلقائية للحين');
+    return;
+  }
+  final f = await showModalBottomSheet<File>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          const SheetHeader('النسخ التلقائية'),
+          for (final f in files)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history),
+              title: Text(
+                nums(
+                  RegExp(r'(\d{4}-\d{2}-\d{2})').firstMatch(f.path)?.group(1) ??
+                      '',
+                ),
+              ),
+              onTap: () => Navigator.pop(ctx, f),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (f == null || !context.mounted) return;
+  try {
+    final d = await BackupService.readFile(f);
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('نستبدل بياناتك بهذه النسخة؟'),
+        content: Text(BackupService.summary(d)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استبدل'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(appDataProvider.notifier).importBackup(d);
+    if (context.mounted) toast(context, 'استرجعنا النسخة');
+  } catch (_) {
+    if (context.mounted) toast(context, 'تعذّر قراءة النسخة');
   }
 }
 

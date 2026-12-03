@@ -12,6 +12,7 @@ import 'core/theme.dart';
 import 'features/day/now_tag.dart' show scrollToNowProvider;
 import 'router.dart';
 import 'services/contact_actions.dart';
+import 'services/backup.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart';
 
@@ -94,6 +95,15 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     if (!ref.read(appDataProvider).onboarded) return;
     await ref.read(appDataProvider.notifier).closePastDays();
     await ref.read(appDataProvider.notifier).autoEndTimers();
+    if (widget.notifications) {
+      // نسخة تلقائية يومية على الجهاز.
+      unawaited(
+        BackupService.autoBackup(
+          ref.read(appDataProvider.notifier).exportBackup(),
+          ref.read(todayProvider),
+        ),
+      );
+    }
     if (widget.notifications) {
       await ref.read(appDataProvider.notifier).refreshCalendar();
     }
