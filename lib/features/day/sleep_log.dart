@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
@@ -148,9 +147,15 @@ Future<void> endSleep(
   WidgetRef ref,
   Day night, {
   required int plannedBed,
+  bool assumeStart = false,
 }) async {
   final meta = ref.read(appDataProvider).meta;
   var log = sleepLogOf(meta, night) ?? const SleepLog();
+  if (log.start == null && assumeStart) {
+    // النوم التلقائي: نام في موعده.
+    final base = DateTime(night.year, night.month, night.day);
+    log = log.copyWith(start: base.add(Duration(minutes: plannedBed)));
+  }
   if (log.start == null) {
     final m = await pickTime(
       context,
@@ -242,74 +247,103 @@ class WakeCard extends ConsumerWidget {
     final now = ref.watch(nowMinuteProvider);
     final night = today.prev;
     final meta = ref.watch(appDataProvider.select((d) => d.meta));
+    final name = ref.watch(
+      appDataProvider.select((d) => d.profile?.name ?? ''),
+    );
     final plan = ref.watch(dayPlanProvider(today));
     final last = ref.watch(dayPlanProvider(night));
     final log = sleepLogOf(meta, night);
     final skipKey = 'sleep.skip.${night.key}';
     if (meta[skipKey] != null) return const SizedBox.shrink();
-    // من الصحيان المخطط بساعة قبل، لين الظهر (أو 4 ساعات بعد الصحيان).
-    final from = plan.wake - 60;
-    final to = (plan.wake + 240).clamp(12 * 60, 16 * 60);
-    if (now < from || now > to) return const SizedBox.shrink();
+    // من الصحيان المخطط بساعة قبل، لين الظهر.
+    if (now < plan.wake - 60 || now >= 14 * 60) return const SizedBox.shrink();
+    if (log?.sleeping ?? false) return const SizedBox.shrink();
+    final hello = name.isEmpty ? 'صباح الخير' : 'صباح الخير يا $name';
+
+    // أول شي في يومك من الحين.
+    final first =
+        plan.items
+            .where(
+              (i) =>
+                  !i.partner &&
+                  i.end > now &&
+                  i.status != ItemStatus.done &&
+                  i.status != ItemStatus.auto,
+            )
+            .toList()
+          ..sort((a, b) => a.start.compareTo(b.start));
+    final next = first.isEmpty ? null : first.first;
+
+    final lines = <Widget>[];
     if (log?.complete ?? false) {
-      if (log!.feel != null) return const SizedBox.shrink();
+      final mins = log!.minutes;
+      final prev = <int>[
+        for (var k = 1; k <= 7; k++)
+          if (sleepLogOf(meta, night.add(-k)) case final l? when l.complete)
+            l.minutes,
+      ];
+      String vs = '';
+      if (prev.length >= 3) {
+        final avg = prev.fold(0, (a, b) => a + b) ~/ prev.length;
+        final d = mins - avg;
+        vs = d.abs() < 15
+            ? ' · مثل متوسطك'
+            : d < 0
+            ? ' · أقل من متوسطك بـ ${fmtDurShort(-d)}'
+            : ' · أكثر من متوسطك بـ ${fmtDurShort(d)}';
+      }
       final s = sleepScore(meta, night, log, plannedBed: last.bedtime);
-      return Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: MCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.wb_twilight, size: 18, color: c.accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'نمت ${fmtDurShort(log.minutes)}',
-                      style: T.cardTitle,
-                    ),
-                  ),
-                  _ScorePill(score: s.score),
-                ],
+      lines.add(
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'صحيت ${fmtTime(_bedMinute(night, log.end!) % minutesPerDay)}'
+                ' · نمت ${fmtDurShort(mins)}$vs',
+                style: T.micro.copyWith(
+                  color: c.muted,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
-              const SizedBox(height: 8),
-              FeelPicker(
-                night: night,
-                ink: c.ink,
-                muted: c.muted,
-                bg: c.card,
-                line: c.line,
-                accent: c.accent,
-              ),
-            ],
-          ),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () => editWake(context, ref, night),
+              child: const Text('عدّل'),
+            ),
+          ],
         ),
       );
-    }
-    final sleeping = log?.sleeping ?? false;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: MCard(
-        child: Row(
+      if (log.feel == null) {
+        lines.add(
+          FeelPicker(
+            night: night,
+            ink: c.ink,
+            muted: c.muted,
+            bg: c.card,
+            line: c.line,
+            accent: c.accent,
+          ),
+        );
+      } else {
+        lines.add(
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _ScorePill(score: s.score),
+          ),
+        );
+      }
+    } else {
+      lines.add(
+        Row(
           children: [
-            Icon(Icons.wb_sunny_outlined, size: 20, color: c.accent),
-            const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('صباح الخير', style: T.cardTitle),
-                  Text(
-                    sleeping
-                        ? 'نمت ${fmtTime(_bedMinute(night, log!.start!) % minutesPerDay)}. صحيت؟'
-                        : 'سجّل صحيانك ونحسب نومك الفعلي.',
-                    style: T.micro.copyWith(
-                      color: c.muted,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ],
+              child: Text(
+                'سجّل صحيانك ونحسب نومك الفعلي.',
+                style: T.micro.copyWith(
+                  color: c.muted,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
             ),
             TextButton(
@@ -321,17 +355,70 @@ class WakeCard extends ConsumerWidget {
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
               ),
-              onPressed: () async {
-                await endSleep(context, ref, night, plannedBed: last.bedtime);
-                if (context.mounted) unawaited(context.push('/night'));
-              },
+              onPressed: () =>
+                  endSleep(context, ref, night, plannedBed: last.bedtime),
               child: const Text('صحيت'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (next != null) {
+      lines.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            next.start <= now
+                ? 'أول يومك: ${next.title} · الحين'
+                : 'أول يومك: ${next.title} · ${fmtTime(next.start)}',
+            style: T.micro.copyWith(color: c.ink),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: MCard(
+        child: Stack(
+          children: [
+            PositionedDirectional(
+              end: -6,
+              top: -6,
+              child: Icon(
+                Icons.wb_sunny_rounded,
+                size: 44,
+                color: c.accent.withValues(alpha: .22),
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(hello, style: T.cardTitle),
+                const SizedBox(height: 2),
+                ...lines,
+              ],
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// «عدّل» وقت الصحيان (النوم التلقائي يفترض موعدك).
+Future<void> editWake(BuildContext context, WidgetRef ref, Day night) async {
+  final log = sleepLogOf(ref.read(appDataProvider).meta, night);
+  if (log == null || !log.complete) return;
+  final m = await pickTime(
+    context,
+    initial: _bedMinute(night, log.end!) % minutesPerDay,
+    title: 'متى صحيت؟',
+  );
+  if (m == null) return;
+  final base = DateTime(night.year, night.month, night.day);
+  final end = base.add(Duration(minutes: minutesPerDay + m));
+  if (!end.isAfter(log.start!)) return;
+  await saveSleepLog(ref, night, log.copyWith(end: end));
 }
 
 class _ScorePill extends StatelessWidget {

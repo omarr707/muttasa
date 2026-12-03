@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -8,6 +9,8 @@ import '../../services/fx.dart';
 import '../../state/providers.dart';
 import '../day/day_screen.dart' show endedFilter;
 import '../day/night.dart' show journalOf, journalQuestionFor, saveJournal;
+import '../day/light_day_sheet.dart'
+    show reviewDayOf, reviewDoneKey, showWeeklyReview;
 import '../day/sleep_log.dart';
 
 // ---------------------------------------------------------------------------
@@ -34,52 +37,100 @@ class NightInk {
 
 enum NightMode { evening, sleeping, morning }
 
-/// أي ليلة وأي حالة الحين.
-({Day night, NightMode mode}) nightStateOf(
+/// «لسّا صاحي»: ما ندخل وضع النوم التلقائي لهالليلة.
+String awakeKey(Day night) => 'sleep.awake.${night.key}';
+
+/// أي ليلة وأي حالة الحين. [auto] = وضع النوم دخل لحاله بموعد النوم
+/// (ما ضغط «نمت»).
+({Day night, NightMode mode, bool auto}) nightStateOf(
   WidgetRef ref, {
   bool listen = true,
 }) {
-  final today = listen ? ref.watch(todayProvider) : ref.read(todayProvider);
-  final now = listen
-      ? ref.watch(nowMinuteProvider)
-      : ref.read(nowMinuteProvider);
-  final meta = listen
-      ? ref.watch(appDataProvider.select((d) => d.meta))
-      : ref.read(appDataProvider).meta;
+  V get<V>(ProviderListenable<V> p) => listen ? ref.watch(p) : ref.read(p);
+  final today = get(todayProvider);
+  final now = get(nowMinuteProvider);
+  final meta = get(appDataProvider.select((d) => d.meta));
   final prev = sleepLogOf(meta, today.prev);
   final cur = sleepLogOf(meta, today);
-  if (cur?.sleeping ?? false) return (night: today, mode: NightMode.sleeping);
+  if (cur?.sleeping ?? false) {
+    return (night: today, mode: NightMode.sleeping, auto: false);
+  }
   if (prev?.sleeping ?? false) {
-    return (night: today.prev, mode: NightMode.sleeping);
+    return (night: today.prev, mode: NightMode.sleeping, auto: false);
+  }
+  // النوم التلقائي: داخل [موعد النوم، الصحيان) وما سجّل شي ولا قال «لسّا صاحي».
+  bool autoAsleep(Day n, SleepLog? log) {
+    if (log != null || meta[awakeKey(n)] != null) return false;
+    final bed = get(dayPlanProvider(n)).bedtime;
+    final wakeAbs = minutesPerDay + get(dayPlanProvider(n.next)).wake;
+    final nowAbs = n == today ? now : now + minutesPerDay;
+    return nowAbs >= bed && nowAbs < wakeAbs;
+  }
+
+  if (autoAsleep(today.prev, prev)) {
+    return (night: today.prev, mode: NightMode.sleeping, auto: true);
+  }
+  if (autoAsleep(today, cur)) {
+    return (night: today, mode: NightMode.sleeping, auto: true);
   }
   if ((prev?.complete ?? false) && now < 14 * 60) {
-    return (night: today.prev, mode: NightMode.morning);
+    return (night: today.prev, mode: NightMode.morning, auto: false);
   }
-  // بعد منتصف الليل وقبل الصحيان: الليلة هي ليلة أمس.
-  final wake =
-      (listen
-              ? ref.watch(dayPlanProvider(today))
-              : ref.read(dayPlanProvider(today)))
-          .wake;
+  // بعد منتصف الليل وقبل الصحيان (قال «لسّا صاحي»): الليلة ليلة أمس.
+  final wake = get(dayPlanProvider(today)).wake;
   if (prev == null && now < wake - 60) {
-    return (night: today.prev, mode: NightMode.evening);
+    return (night: today.prev, mode: NightMode.evening, auto: false);
   }
-  return (night: today, mode: NightMode.evening);
+  return (night: today, mode: NightMode.evening, auto: false);
 }
 
 /// هل لازم نفتح شاشة النوم مباشرة؟ (فتح التطبيق وهو نايم).
 bool isAsleep(WidgetRef ref) =>
     nightStateOf(ref, listen: false).mode == NightMode.sleeping;
 
+/// أول فتح بعد وقت الصحيان: إذا كان في النوم التلقائي نسجّل الليلة
+/// (من موعد النوم لموعد الصحيان) ويقدر يعدّلها من «صباح الخير».
+Future<void> autoWake(WidgetRef ref) async {
+  final today = ref.read(todayProvider);
+  final now = ref.read(nowMinuteProvider);
+  final night = today.prev;
+  final meta = ref.read(appDataProvider).meta;
+  if (sleepLogOf(meta, night) != null || meta[awakeKey(night)] != null) {
+    return;
+  }
+  final wake = ref.read(dayPlanProvider(today)).wake;
+  if (now < wake || now >= 14 * 60) return;
+  final bed = ref.read(dayPlanProvider(night)).bedtime;
+  final base = DateTime(night.year, night.month, night.day);
+  await saveSleepLog(
+    ref,
+    night,
+    SleepLog(
+      start: base.add(Duration(minutes: bed)),
+      end: base.add(Duration(minutes: minutesPerDay + wake)),
+    ),
+  );
+}
+
 class NightPage extends ConsumerWidget {
-  const NightPage({super.key});
+  const NightPage({super.key, this.evening = false});
+
+  /// من بطاقة «النوم»: صفحة المساء دايم (التقييم والتدوين).
+  final bool evening;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = nightStateOf(ref);
+    var s = nightStateOf(ref);
+    if (evening && s.mode == NightMode.morning) {
+      s = (
+        night: ref.watch(todayProvider),
+        mode: NightMode.evening,
+        auto: false,
+      );
+    }
     final body = switch (s.mode) {
       NightMode.evening => _Evening(night: s.night),
-      NightMode.sleeping => _Sleeping(night: s.night),
+      NightMode.sleeping => _Sleeping(night: s.night, auto: s.auto),
       NightMode.morning => _Morning(night: s.night),
     };
     return Theme(
@@ -571,8 +622,9 @@ class _Line extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _Sleeping extends ConsumerWidget {
-  const _Sleeping({required this.night});
+  const _Sleeping({required this.night, this.auto = false});
   final Day night;
+  final bool auto;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -601,44 +653,85 @@ class _Sleeping extends ConsumerWidget {
           const Spacer(),
           const Icon(Icons.bedtime, size: 64, color: NightInk.moon),
           const SizedBox(height: 16),
-          Text('تصبح على خير', textAlign: TextAlign.center, style: _h),
+          Text(
+            auto ? 'وقت النوم' : 'تصبح على خير',
+            textAlign: TextAlign.center,
+            style: _h,
+          ),
           const SizedBox(height: 6),
           Text(
-            'نايم من ${fmtTime(startAbs % minutesPerDay)} · تصحى ${fmtTime(next.wake)}',
+            auto
+                ? 'دخلنا وضع النوم ${fmtTime(startAbs % minutesPerDay)} تلقائي · تصحى ${fmtTime(next.wake)}'
+                : 'نايم من ${fmtTime(startAbs % minutesPerDay)} · تصحى ${fmtTime(next.wake)}',
             textAlign: TextAlign.center,
             style: _sub,
           ),
-          if (slept > 0)
+          if (slept > 0 && !auto)
             Text(
               'نمت ${fmtDurShort(slept)} لين الحين · باقي ${fmtDurShort(left)}',
               textAlign: TextAlign.center,
               style: _sub,
             ),
           const Spacer(),
-          SizedBox(
-            height: 52,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: NightInk.ink,
-                foregroundColor: const Color(0xFF3B1A30),
-                textStyle: T.cardTitle,
-              ),
-              onPressed: () =>
-                  endSleep(context, ref, night, plannedBed: plan.bedtime),
-              icon: const Icon(Icons.wb_sunny_outlined),
-              label: Text(
-                ramadan && suhoor != null && nowAbs < wakeAbs - 60
-                    ? 'صحيت للسحور'
-                    : 'صحيت',
+          if (auto) ...[
+            SizedBox(
+              height: 52,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: NightInk.accent,
+                  foregroundColor: NightInk.onAccent,
+                  textStyle: T.cardTitle,
+                ),
+                onPressed: () => ref
+                    .read(appDataProvider.notifier)
+                    .setMeta(awakeKey(night), '1'),
+                child: const Text('لسّا صاحي'),
               ),
             ),
+            const SizedBox(height: 8),
+          ],
+          SizedBox(
+            height: 52,
+            child: auto
+                ? OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: NightInk.ink,
+                      side: const BorderSide(color: NightInk.line),
+                      textStyle: T.cardTitle,
+                    ),
+                    onPressed: () => endSleep(
+                      context,
+                      ref,
+                      night,
+                      plannedBed: plan.bedtime,
+                      assumeStart: true,
+                    ),
+                    icon: const Icon(Icons.wb_sunny_outlined),
+                    label: const Text('صحيت'),
+                  )
+                : FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: NightInk.ink,
+                      foregroundColor: const Color(0xFF3B1A30),
+                      textStyle: T.cardTitle,
+                    ),
+                    onPressed: () =>
+                        endSleep(context, ref, night, plannedBed: plan.bedtime),
+                    icon: const Icon(Icons.wb_sunny_outlined),
+                    label: Text(
+                      ramadan && suhoor != null && nowAbs < wakeAbs - 60
+                          ? 'صحيت للسحور'
+                          : 'صحيت',
+                    ),
+                  ),
           ),
           const SizedBox(height: 6),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: NightInk.muted),
-            onPressed: () => undoSleep(ref, night),
-            child: const Text('ضغطت «نمت» بالغلط'),
-          ),
+          if (!auto)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: NightInk.muted),
+              onPressed: () => undoSleep(ref, night),
+              child: const Text('ضغطت «نمت» بالغلط'),
+            ),
         ],
       ),
     );
@@ -759,27 +852,39 @@ class NightEntry extends ConsumerWidget {
     if (plan.bedtime >= minutesPerDay || date != today) {
       return const SizedBox.shrink();
     }
-    final s = nightStateOf(ref);
+    final meta = ref.watch(appDataProvider.select((d) => d.meta));
     final next = ref.watch(dayPlanProvider(date.next));
     final len = minutesPerDay + next.wake - plan.bedtime;
     final lastEnd = plan.items
         .where((i) => !i.partner && i.end <= plan.bedtime)
         .fold<int>(0, (m, i) => i.end > m ? i.end : m);
-    final active =
-        s.mode == NightMode.sleeping ||
-        now >= lastEnd ||
-        plan.bedtime - now <= 60;
-    final (title, sub, cta) = switch (s.mode) {
-      NightMode.sleeping => ('نايم', 'صحيت؟', 'صحيت'),
-      NightMode.morning => ('صباح الخير', 'كيف صحيت؟', 'افتح'),
-      NightMode.evening => (
-        'ليلتك',
-        'تنام ${fmtTime(plan.bedtime)} · ${fmtDurShort(len)} نوم',
-        active ? 'جهّز ليلتك' : 'افتح',
-      ),
-    };
+    final active = now >= lastEnd || plan.bedtime - now <= 60;
+    final rated = (meta['day.rate.${date.key}'] ?? '').isNotEmpty;
+    final wrote = (meta['journal.d.${date.key}'] ?? '').isNotEmpty;
+    // آخر الأسبوع: زر المراجعة (بعد أول أسبوع).
+    final joined = ref.read(appDataProvider).profile?.joinedAt;
+    final usedWeek =
+        joined != null &&
+        !Day(joined.year, joined.month, joined.day).add(7).isAfter(today);
+    final review =
+        usedWeek &&
+        today.weekday == reviewDayOf(ref) &&
+        meta[reviewDoneKey(today)] == null;
+    Widget check(String t, bool done) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          done ? Icons.check_circle : Icons.radio_button_unchecked,
+          size: 14,
+          color: done ? NightInk.accent : NightInk.muted,
+        ),
+        const SizedBox(width: 4),
+        Text(t, style: T.micro.copyWith(color: NightInk.ink)),
+      ],
+    );
     return Material(
       color: NightInk.bg,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
@@ -788,50 +893,86 @@ class NightEntry extends ConsumerWidget {
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => context.push('/night'),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          child: Row(
-            children: [
-              const Icon(Icons.bedtime_outlined, color: NightInk.moon),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: T.cardTitle.copyWith(color: NightInk.ink),
-                    ),
-                    Text(
-                      sub,
-                      style: T.micro.copyWith(
-                        color: NightInk.muted,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ),
+        onTap: () => context.push('/night?evening=1'),
+        child: Stack(
+          children: [
+            const PositionedDirectional(
+              end: 8,
+              top: 6,
+              child: Icon(
+                Icons.nightlight_round,
+                size: 40,
+                color: NightInk.moon,
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: active ? NightInk.accent : NightInk.card,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  cta,
-                  style: T.micro.copyWith(
-                    color: active ? NightInk.onAccent : NightInk.ink,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'النوم',
+                    style: T.cardTitle.copyWith(color: NightInk.ink),
                   ),
-                ),
+                  Text(
+                    'تنام ${fmtTime(plan.bedtime)} · تصحى ${fmtTime(next.wake)}'
+                    ' · ${fmtDurShort(len)}',
+                    style: T.micro.copyWith(
+                      color: NightInk.muted,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'قيّم يومك واكتب سطر قبل ما تنام.',
+                    style: T.micro.copyWith(
+                      color: NightInk.muted,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 14,
+                    children: [
+                      check('قيّمت يومك', rated),
+                      check('كتبت سطر', wrote),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (review) ...[
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: NightInk.ink,
+                            side: const BorderSide(color: NightInk.line),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => showWeeklyReview(context, ref),
+                          child: const Text('مراجعة الأسبوع'),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      const Spacer(),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: active
+                              ? NightInk.accent
+                              : NightInk.card,
+                          foregroundColor: active
+                              ? NightInk.onAccent
+                              : NightInk.ink,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => context.push('/night?evening=1'),
+                        child: const Text('جهّز ليلتك'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

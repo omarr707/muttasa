@@ -68,11 +68,17 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final d = ref.read(selectedDayProvider);
+      unawaited(autoWake(ref));
       if (_openNightIfAsleep()) return;
       if (shouldShowFriday(ref, d)) showFridaySheet(context, ref, d);
       _scrollTo(widget.focusKey);
     });
-    _life = AppLifecycleListener(onResume: _openNightIfAsleep);
+    _life = AppLifecycleListener(
+      onResume: () {
+        unawaited(autoWake(ref));
+        _openNightIfAsleep();
+      },
+    );
   }
 
   late final AppLifecycleListener _life;
@@ -362,6 +368,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // «صباح الخير» أول شي في اليوم (لين الظهر).
+                      if (isToday) const WakeCard(),
                       if (isToday)
                         FriendLine(
                           plan: plan,
@@ -835,13 +843,6 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       const Padding(
         padding: EdgeInsetsDirectional.only(start: 18),
         child: RewardCard(),
-      ),
-    );
-    // الصباح: «صحيت؟» جنب «الحين» لأن الشاشة تفتح عنده.
-    out.add(
-      const Padding(
-        padding: EdgeInsetsDirectional.only(start: 18),
-        child: WakeCard(),
       ),
     );
     // داخل فترة النوم (بعد منتصف الليل أو بعد موعد النوم) نقول «وقت النوم».
@@ -1840,81 +1841,3 @@ bool Function(PlanItem) endedFilter(WidgetRef ref, Day date) {
   final now = ref.watch(nowMinuteProvider);
   return (i) => i.end > i.start && i.end <= now;
 }
-
-/// مراجعة سريعة لما انتهى وقته ولم يُسجّل (الفائت فقط، لا المستقبل).
-Future<void> showReviewSheet(BuildContext context, WidgetRef ref, Day date) =>
-    showModalBottomSheet<void>(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Consumer(
-        builder: (ctx, ref, _) {
-          final c = ctx.c;
-          final plan = ref.watch(dayPlanProvider(date));
-          final ended = endedFilter(ref, date);
-          final pending = plan.items
-              .where(
-                (i) =>
-                    i.counted &&
-                    ended(i) &&
-                    (i.status == ItemStatus.pending ||
-                        i.status == ItemStatus.missed),
-              )
-              .toList();
-          final ctrl = ref.read(appDataProvider.notifier);
-          return SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * .75,
-              ),
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                children: [
-                  const SheetHeader('راجع يومك'),
-                  const SizedBox(height: 8),
-                  if (pending.isEmpty)
-                    Text('سجلت كل شي ✓', style: TextStyle(color: c.good)),
-                  for (final i in pending)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  i.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: T.cardTitle,
-                                ),
-                                Text(
-                                  fmtRange(i.start, i.end),
-                                  style: T.meta.copyWith(color: c.muted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          SmallButton(
-                            label: 'تمّت',
-                            icon: Icons.check,
-                            onTap: () => ctrl.markDone(date, i),
-                          ),
-                          const SizedBox(width: 6),
-                          SmallButton(
-                            label: 'لا',
-                            onTap: () =>
-                                ctrl.setStatus(date, i, ItemStatus.notDone),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );

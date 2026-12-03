@@ -37,7 +37,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
-      GoRoute(path: '/night', builder: (_, _) => const NightPage()),
+      GoRoute(
+        path: '/night',
+        builder: (_, s) =>
+            NightPage(evening: s.uri.queryParameters['evening'] == '1'),
+      ),
       GoRoute(path: '/lists', builder: (_, _) => const MyListsScreen()),
       GoRoute(path: '/goals', redirect: (_, _) => '/progress'),
       StatefulShellRoute.indexedStack(
