@@ -73,6 +73,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       final d = ref.read(selectedDayProvider);
       unawaited(autoWake(ref));
       unawaited(rollLinkedLists(ref, ref.read(todayProvider)));
+      unawaited(ref.read(appDataProvider.notifier).enableLoveTouchOnce());
       if (_openNightIfAsleep()) return;
       if (await maybeWelcomeBack(context, ref)) return;
       if (!mounted) return;

@@ -31,6 +31,7 @@ IconData iconFor(String name) => switch (name) {
   'call' => Icons.call_outlined,
   'message' => Icons.chat_outlined,
   'gift' => Icons.redeem_outlined,
+  'love' => Icons.local_florist_outlined,
   'contacts' => Icons.forum_outlined,
   'ghusl' => Icons.shower_outlined,
   'early' => Icons.directions_walk,

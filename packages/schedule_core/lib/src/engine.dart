@@ -2264,6 +2264,63 @@ class ScheduleEngine {
         );
       }
     }
+    // «لفتة حب»: مرتين بالأسبوع (الأحد والأربعاء)، تتنقل بين الأفكار.
+    for (final p in input.people.where(
+      (p) => p.relation.spouse && p.features.contains('loveTouch'),
+    )) {
+      final sunday = d.weekday == DateTime.sunday;
+      if (!sunday && d.weekday != DateTime.wednesday) continue;
+      final all = loveTouches(p);
+      final week = d.difference(p.addedAt).abs() ~/ 7;
+      final pool = [
+        for (final t in all)
+          if ((t.$3 == LoveSlot.home) == sunday) t,
+      ];
+      final t = pool[week % pool.length];
+      final end = bed.clamp(0, minutesPerDay);
+      // آخر الدوام = طريق البيت؛ بدون دوام: العصر.
+      final workEnds = [
+        for (final b in busy)
+          if (b.kind == BusyKind.work && b.key != 'work#tail') b.span.end,
+      ];
+      final workEnd = workEnds.isEmpty
+          ? null
+          : workEnds.reduce((a, b) => a > b ? a : b);
+      final call = t.$3 == LoveSlot.call;
+      final (Span span, int pref) = switch (t.$3) {
+        LoveSlot.home =>
+          workEnd != null && workEnd < end
+              ? (Span(workEnd, end), workEnd)
+              : (
+                  Span((16 * 60).clamp(wake, end), end),
+                  (17 * 60).clamp(wake, end),
+                ),
+        LoveSlot.call => (
+          Span((12 * 60).clamp(wake, end), end),
+          (13 * 60).clamp(wake, end),
+        ),
+        LoveSlot.night => (
+          Span((20 * 60).clamp(wake, end), end),
+          (end - 45).clamp(wake, end),
+        ),
+      };
+      final f = _Flex(
+        key: 'loveTouch:${p.id}',
+        kind: ItemKind.contact,
+        title: t.$1,
+        subtitle: t.$2,
+        icon: call ? 'call' : 'love',
+        duration: call ? 5 : 10,
+        window: Window.any,
+        span: span,
+        preferred: pref,
+        track: TrackMode.confirm,
+        category: 'contacts',
+        isExtra: true,
+        personId: p.id,
+      );
+      out.add(call ? atWork(f) : f);
+    }
     if (c.occasions) {
       for (final p in input.people) {
         for (final o in p.occasions.where(

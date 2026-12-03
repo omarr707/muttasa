@@ -150,7 +150,10 @@ class ItemCard extends ConsumerWidget {
         i.track != TrackMode.auto &&
         (done || !upcoming || !i.fixed);
     final contact =
-        i.kind == ItemKind.contact && i.icon != 'gift' && i.icon != 'visit';
+        i.kind == ItemKind.contact &&
+        i.icon != 'gift' &&
+        i.icon != 'visit' &&
+        i.icon != 'love';
     if (outing && !scheduled && !done && !off) {
       action = SmallButton(
         label: 'ثبّتها',

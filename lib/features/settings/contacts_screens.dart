@@ -774,6 +774,12 @@ class OccasionsPage extends ConsumerWidget {
             'رسالة لطيفة إلى ${p.name}',
             'مرة بالأسبوع · مسودة جاهزة يوم الاثنين',
           ),
+        if (p.features.contains('loveTouch'))
+          (
+            Icons.local_florist_outlined,
+            'لفتة حب ل${p.name}',
+            'الأحد في طريقك للبيت · الأربعاء اتصال أو ورقة',
+          ),
       ],
       for (final o in data.contacts.outings.where((o) => o.enabled))
         (

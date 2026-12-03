@@ -12,7 +12,7 @@ import '../../services/crash_log.dart';
 /// بريد الدعم. فاضي = نرسل عن طريق المشاركة (واتساب، بريد…).
 const supportEmail = '';
 
-const appVersion = '0.15.0';
+const appVersion = '0.15.1';
 
 /// «أرسل ملاحظة»: نوعها، نصها، ومعها آخر الأعطال إذا وافق.
 Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {

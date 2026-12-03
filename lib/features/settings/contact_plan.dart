@@ -427,6 +427,7 @@ class ContactPlanFields extends StatelessWidget {
     'anniversary' => Icons.favorite_outline,
     'usTime' => Icons.local_cafe_outlined,
     'kindMsg' => Icons.edit_note,
+    'loveTouch' => Icons.local_florist_outlined,
     'outing' => Icons.family_restroom,
     'birthday' => Icons.cake_outlined,
     'visit' => Icons.home_outlined,
