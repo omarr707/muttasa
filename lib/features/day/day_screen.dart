@@ -35,6 +35,7 @@ import 'now_tag.dart';
 import 'outing_slot.dart';
 import 'sleep_log.dart' show WakeCard;
 import '../night/night_page.dart';
+import 'conflict_sheet.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
 import 'water_sheet.dart';
@@ -1475,7 +1476,7 @@ class _Banners extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final banners = <Widget>[];
-    final conflicts = plan.conflicts;
+    final conflicts = visibleConflicts(ref, plan);
     if (conflicts.length == 1) {
       final cf = conflicts.single;
       final target = cf.a.kind == ItemKind.work ? cf.b : cf.a;
@@ -1483,9 +1484,9 @@ class _Banners extends ConsumerWidget {
         _Banner(
           icon: Icons.warning_amber_rounded,
           title: '«${cf.a.title}» و«${cf.b.title}» متداخلين',
-          body: '${fmtRange(target.start, target.end)} · عدّل واحد منهم.',
+          body: '${fmtRange(target.start, target.end)} · مين أولى؟',
           action: 'عدّل',
-          onTap: () => showItemSheet(context, ref, target, date),
+          onTap: () => showConflictFix(context, ref, date, cf),
         ),
       );
     } else if (conflicts.length > 1) {
@@ -1593,6 +1594,7 @@ Future<void> _showConflicts(
     builder: (ctx, ref, _) {
       final c = ctx.c;
       final plan = ref.watch(dayPlanProvider(date));
+      final conflicts = visibleConflicts(ref, plan);
       return SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -1603,7 +1605,7 @@ Future<void> _showConflicts(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
               const SheetHeader('التعارضات'),
-              if (plan.conflicts.isNotEmpty)
+              if (conflicts.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: PillButton(
@@ -1611,19 +1613,18 @@ Future<void> _showConflicts(
                     icon: Icons.swap_vert,
                     expand: true,
                     onPressed: () {
-                      final cf = plan.conflicts.first;
+                      final cf = conflicts.first;
                       final target = isMovable(cf.b) ? cf.b : cf.a;
                       Navigator.pop(ctx);
                       showReorderSheet(context, ref, date, around: target);
                     },
                   ),
                 ),
-              if (plan.conflicts.isEmpty)
+              if (conflicts.isEmpty)
                 Text('ما فيه تعارض الحين ✓', style: TextStyle(color: c.good)),
-              for (final cf in plan.conflicts)
+              for (final cf in conflicts)
                 Builder(
                   builder: (_) {
-                    final target = isMovable(cf.b) ? cf.b : cf.a;
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(
@@ -1646,8 +1647,8 @@ Future<void> _showConflicts(
                             ),
                           ),
                           SmallButton(
-                            label: 'انقل',
-                            onTap: () => moveItemFlow(ctx, ref, target, date),
+                            label: 'عدّل',
+                            onTap: () => showConflictFix(ctx, ref, date, cf),
                           ),
                         ],
                       ),
