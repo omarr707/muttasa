@@ -828,11 +828,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     // الحين: أدق عنصر حالي (ابن داخل الدوام قبل الدوام نفسه).
     final live = plan.items
         .where((i) => !missedKeys.contains(i.key))
-        .where((i) => i.start <= now && i.end > now)
+        .where((i) => i.start <= now && i.end > now && !i.isDoneLike)
         .toList();
     final current =
         live.where((i) => !isContainer(i)).firstOrNull ?? live.firstOrNull;
-    final frame = live.where(isContainer).firstOrNull;
     out.add(
       const Padding(
         padding: EdgeInsetsDirectional.only(start: 18),
@@ -853,8 +852,15 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               .where((b) => b.span.start <= now && now < b.span.end)
               .firstOrNull;
     // «أنت هنا» بين البطاقات الرئيسية (وداخل الإطار له خطه).
-    if (sleepSpan == null && (frame == null || frame != current)) {
-      out.add(HereLine(now: now));
+    // «أنت هنا» خط بين العناصر فقط؛ داخل عنصر جاري تكون في بطاقته.
+    if (sleepSpan == null && current == null) {
+      final next = rest
+          .map((e) => e.$2)
+          .whereType<PlanItem>()
+          .where((i) => i.start > now)
+          .map((i) => i.start)
+          .fold<int?>(null, (m, v) => m == null || v < m ? v : m);
+      out.add(HereLine(now: now, free: next == null ? null : next - now));
     }
     out.addAll(build(rest));
     return out;

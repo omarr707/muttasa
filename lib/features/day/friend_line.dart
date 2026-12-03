@@ -131,8 +131,11 @@ class FriendLine extends StatelessWidget {
 
 /// «أنت هنا»: خط مرجاني بنقطة بين البطاقات الرئيسية، عليه الساعة.
 class HereLine extends StatelessWidget {
-  const HereLine({super.key, required this.now});
+  const HereLine({super.key, required this.now, this.free});
   final int now;
+
+  /// دقائق فاضية لين العنصر الجاي.
+  final int? free;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -168,7 +171,9 @@ class HereLine extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              'أنت هنا ${fmtTime(now)}',
+              free != null && free! >= 5
+                  ? 'أنت هنا ${fmtTime(now)} · فاضي ${fmtDuration(free!)}'
+                  : 'أنت هنا ${fmtTime(now)}',
               style: T.micro.copyWith(
                 color: Colors.white,
                 fontWeight: FontWeight.w700,

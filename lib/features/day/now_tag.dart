@@ -123,7 +123,7 @@ class _NowTagPillState extends State<NowTagPill>
     final t = widget.target;
     final inside = t.state == NowState.inside;
     final text = switch (t.state) {
-      NowState.inside => 'الحين · باقي ${fmtDuration(t.minutes)}',
+      NowState.inside => 'أنت هنا · باقي ${fmtDuration(t.minutes)}',
       _ => 'بعد ${fmtDuration(t.minutes)}',
     };
     // حبة وحدة بسيطة بدون حلقات: نقطة صغيرة تخفت وتظهر بدل النبض.

@@ -258,7 +258,11 @@ class ParentFrame extends ConsumerWidget {
     }
     rows.sort((a, b) => a.$1.compareTo(b.$1));
     // «أنت هنا»: خط ينبض في مكان الوقت الحالي بين الأبناء.
-    if (inside) {
+    // إذا فيه ابن جاري، «أنت هنا» داخل بطاقته؛ الخط بين الأبناء فقط.
+    final liveChild = items.any(
+      (x) => x.start <= now && now < x.end && !x.isDoneLike,
+    );
+    if (inside && !liveChild) {
       final at = rows.indexWhere((r) => r.$1 > now);
       rows.insert(at < 0 ? rows.length : at, (now, _NowRow(minute: now)));
     }

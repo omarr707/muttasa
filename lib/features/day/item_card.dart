@@ -361,11 +361,23 @@ class ItemCard extends ConsumerWidget {
                             ),
                           ),
                           // في الإطار الضيق (مع الأشرطة الجانبية) نشيل شارة الوقت.
-                          if (tag != null && box.maxWidth >= 240) ...[
+                          // «أنت هنا» في ركن البطاقة فوق زرها.
+                          if (tag != null &&
+                              (tag.state == NowState.inside ||
+                                  box.maxWidth >= 240)) ...[
                             const SizedBox(width: 6),
-                            NowTagPill(target: tag),
-                          ],
-                          if (action != null) ...[
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                NowTagPill(target: tag),
+                                if (action != null) ...[
+                                  const SizedBox(height: 6),
+                                  action,
+                                ],
+                              ],
+                            ),
+                          ] else if (action != null) ...[
                             const SizedBox(width: 6),
                             action,
                           ],
@@ -374,6 +386,13 @@ class ItemCard extends ConsumerWidget {
                     ),
                   ),
                 ),
+                if (tag?.state == NowState.inside && i.end > i.start)
+                  LinearProgressIndicator(
+                    value: ((now - i.start) / (i.end - i.start)).clamp(0, 1),
+                    minHeight: 3,
+                    backgroundColor: c.nowSoft,
+                    color: c.now,
+                  ),
                 if (ask) AskRow(item: i, date: date, late: late && !isNow),
                 if (remindNow) RemindLine(text: askQuestion(i, late: false)),
                 if (draftLine)
