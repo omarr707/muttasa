@@ -666,10 +666,14 @@ class _Morning extends ConsumerWidget {
     final log = sleepLogOf(meta, night);
     if (log == null || !log.complete) return const SizedBox.shrink();
     final s = sleepScore(meta, night, log, plannedBed: last.bedtime);
-    final first = plan.items
-        .where((i) => i.end > now && !i.isClosed && !i.partner)
-        .take(3)
-        .toList();
+    // الحين وبعده بالترتيب: اللي شغّال يكتب جنبه «الحين».
+    final first =
+        plan.items
+            .where(
+              (i) => i.end > now && !i.isClosed && !i.partner && !i.companion,
+            )
+            .toList()
+          ..sort((a, b) => a.start.compareTo(b.start));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -710,7 +714,12 @@ class _Morning extends ConsumerWidget {
             title: 'أول يومك',
             child: Column(
               children: [
-                for (final i in first) _Line(null, i.title, fmtTime(i.start)),
+                for (final i in first.take(3))
+                  _Line(
+                    null,
+                    i.title,
+                    i.start <= now ? 'الحين' : fmtTime(i.start),
+                  ),
               ],
             ),
           ),

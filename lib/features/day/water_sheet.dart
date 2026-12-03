@@ -151,12 +151,46 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
     final filled = (drank / goal * 8).floor().clamp(0, 8);
     final known = _amounts.any((a) => a.$2 == _ml);
 
-    Widget amount(String label, int ml, IconData icon) => ChoiceChip(
-      avatar: Icon(icon, size: 16),
-      label: Text('$label ${nums(ml)}'),
-      selected: _ml == ml,
-      showCheckmark: false,
-      onSelected: (_) => setState(() => _ml = ml),
+    // خيارات الكمية: عمودين متساويين بعرض الورقة.
+    Widget tile(String label, IconData icon, bool on, VoidCallback onTap) =>
+        Material(
+          color: on ? c.accentSoft : c.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: on ? c.accent : c.line),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: SizedBox(
+              height: 46,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 18, color: on ? c.accent : c.water),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.body.copyWith(
+                        color: c.ink,
+                        fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    Widget amount(String label, int ml, IconData icon) => tile(
+      '$label ${nums(ml)}',
+      icon,
+      _ml == ml,
+      () => setState(() => _ml = ml),
     );
 
     return SafeArea(
@@ -223,19 +257,39 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
             const SizedBox(height: 16),
             Text('كم شربت؟', style: T.label.copyWith(color: c.muted)),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final a in _amounts) amount(a.$1, a.$2, a.$3),
-                ChoiceChip(
-                  avatar: const Icon(Icons.edit_outlined, size: 16),
-                  label: Text(known ? 'كمية أخرى' : '${nums(_ml)} مل'),
-                  selected: !known,
-                  showCheckmark: false,
-                  onSelected: (_) => _other(),
+            for (var k = 0; k < _amounts.length; k += 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: amount(
+                        _amounts[k].$1,
+                        _amounts[k].$2,
+                        _amounts[k].$3,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: k + 1 < _amounts.length
+                          ? amount(
+                              _amounts[k + 1].$1,
+                              _amounts[k + 1].$2,
+                              _amounts[k + 1].$3,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+            SizedBox(
+              width: double.infinity,
+              child: tile(
+                known ? 'كمية أخرى' : '${nums(_ml)} مل',
+                Icons.edit_outlined,
+                !known,
+                _other,
+              ),
             ),
             const SizedBox(height: 16),
             PrimaryButton(

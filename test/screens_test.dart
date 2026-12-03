@@ -449,6 +449,18 @@ void main() {
     );
   });
 
+  testWidgets('سجل الماء بعرض الشاشة', (tester) async {
+    await pumpApp(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining(' من 8').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/water_sheet_v15.png'),
+    );
+  });
+
   testWidgets('تقدّمي', (tester) async {
     await pumpApp(tester);
     await expectLater(

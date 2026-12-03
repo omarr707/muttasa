@@ -1429,7 +1429,15 @@ class _Banners extends ConsumerWidget {
       }
     }
     // المراجعة الأسبوعية في اليوم اللي يختاره المستخدم.
+    // ما تطلع إلا بعد أسبوع كامل من أول استخدام.
+    final joined = ref.read(appDataProvider).profile!.joinedAt;
+    final usedWeek = !Day(
+      joined.year,
+      joined.month,
+      joined.day,
+    ).add(7).isAfter(today);
     if (date == today &&
+        usedWeek &&
         today.weekday == reviewDayOf(ref) &&
         ref.watch(
               appDataProvider.select((d) => d.meta[reviewDoneKey(today)]),
