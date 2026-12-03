@@ -16,43 +16,71 @@ import 'item_sheet.dart';
 enum _Extra { list, fun, outings, habit, fasting }
 
 class _Tile {
-  const _Tile(
-    this.title,
-    this.icon, {
-    this.kind,
-    this.extra,
-    this.isNew = false,
-  });
+  const _Tile(this.title, this.icon, this.desc, {this.kind, this.extra});
   final String title;
   final IconData icon;
+
+  /// وصف قصير تحت الاسم.
+  final String desc;
   final OneOffKind? kind;
   final _Extra? extra;
-  final bool isNew;
 }
 
-const _today = [
-  _Tile('مهمة', Icons.task_alt, kind: OneOffKind.task),
-  _Tile('قائمة مهام', Icons.checklist, extra: _Extra.list, isNew: true),
-  _Tile('حدث', Icons.event_outlined, kind: OneOffKind.event),
-  _Tile('تذكير قصير', Icons.notifications_none, kind: OneOffKind.reminder),
-  _Tile('فترة', Icons.timelapse, kind: OneOffKind.period),
-  _Tile('تواصل', Icons.call_outlined, kind: OneOffKind.contact),
-  _Tile('جلسة لعادة', Icons.menu_book_outlined, kind: OneOffKind.habitSession),
+/// الثلاثة الكبار فوق.
+const _big = [
+  _Tile('مهمة', Icons.task_alt, 'شي تخلّصه', kind: OneOffKind.task),
+  _Tile('حدث', Icons.event_outlined, 'بوقت محدد', kind: OneOffKind.event),
+  _Tile('عادة', Icons.auto_stories_outlined, 'تتكرر', extra: _Extra.habit),
 ];
 
-const _repeat = [
-  _Tile('عادة', Icons.auto_stories_outlined, extra: _Extra.habit),
-  _Tile('ترفيه', Icons.sports_esports_outlined, extra: _Extra.fun),
-  _Tile('طلعة أو نشاط', Icons.local_mall_outlined, extra: _Extra.outings),
+/// الباقي صفوف بوصف قصير.
+const _rows = [
+  _Tile(
+    'قائمة مهام',
+    Icons.checklist,
+    'مجموعة مهام لدوامك أو ليوم معيّن',
+    extra: _Extra.list,
+  ),
+  _Tile(
+    'تذكير قصير',
+    Icons.notifications_none,
+    'تنبيه بس، بدون وقت محجوز',
+    kind: OneOffKind.reminder,
+  ),
+  _Tile('فترة', Icons.timelapse, 'وقت تحجزه لشي طويل', kind: OneOffKind.period),
+  _Tile(
+    'تواصل',
+    Icons.call_outlined,
+    'اتصال أو رسالة لشخص',
+    kind: OneOffKind.contact,
+  ),
+  _Tile(
+    'جلسة لعادة',
+    Icons.menu_book_outlined,
+    'جلسة وحدة اليوم لعادة عندك',
+    kind: OneOffKind.habitSession,
+  ),
+  _Tile(
+    'ترفيه',
+    Icons.sports_esports_outlined,
+    'لعبة، فيلم، وقت لك',
+    extra: _Extra.fun,
+  ),
+  _Tile(
+    'طلعة أو نشاط',
+    Icons.local_mall_outlined,
+    'طلعة عائلية أو مع الربع',
+    extra: _Extra.outings,
+  ),
   _Tile(
     'صيام أو استماع',
-    Icons.view_column_outlined,
+    Icons.hourglass_bottom,
+    'صيام متقطع، أو بودكاست مع نشاط',
     extra: _Extra.fasting,
-    isNew: true,
   ),
 ];
 
-/// «+ إضافة»: قسمين، لليوم ومتكرر.
+/// «+ إضافة»: ثلاثة كبار، والباقي صفوف بوصف.
 Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
   final picked = await showModalBottomSheet<_Tile>(
     useRootNavigator: true,
@@ -60,59 +88,70 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     isScrollControlled: true,
     builder: (ctx) {
       final c = ctx.c;
-      Widget grid(List<_Tile> ts) => GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 3.4,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
-          for (final t in ts)
-            Material(
-              color: t.isNew ? c.accentSoft : c.card,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: t.isNew ? c.accent : c.line),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => Navigator.pop(ctx, t),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Row(
-                    children: [
-                      Icon(t.icon, size: 19, color: t.isNew ? c.accent : c.ink),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          t.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w500,
-                            fontSize: 13,
-                            color: t.isNew ? c.accent : c.ink,
-                          ),
-                        ),
-                      ),
-                    ],
+      Widget big(_Tile t) => Expanded(
+        child: Material(
+          color: c.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: c.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.pop(ctx, t),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Column(
+                children: [
+                  Icon(t.icon, size: 26, color: c.accent),
+                  const SizedBox(height: 6),
+                  Text(t.title, style: T.cardTitle),
+                  Text(
+                    t.desc,
+                    style: T.micro.copyWith(
+                      color: c.muted,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
-        ],
+          ),
+        ),
       );
-      Widget label(String t) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 6),
-        child: Text(t, style: T.meta.copyWith(color: c.muted)),
+      Widget row(_Tile t) => InkWell(
+        onTap: () => Navigator.pop(ctx, t),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          child: Row(
+            children: [
+              Icon(t.icon, size: 21, color: c.ink2),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t.title, style: T.body.copyWith(color: c.ink)),
+                    Text(
+                      t.desc,
+                      style: T.micro.copyWith(
+                        color: c.muted,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_left, size: 20, color: c.muted),
+            ],
+          ),
+        ),
       );
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
                 'وش تبغى تضيف؟',
@@ -122,10 +161,20 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                   fontSize: 17,
                 ),
               ),
-              label('لليوم'),
-              grid(_today),
-              label('متكرر'),
-              grid(_repeat),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final (k, t) in _big.indexed) ...[
+                    if (k > 0) const SizedBox(width: 8),
+                    big(t),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final (k, t) in _rows.indexed) ...[
+                if (k > 0) Divider(height: 1, color: c.line),
+                row(t),
+              ],
             ],
           ),
         ),

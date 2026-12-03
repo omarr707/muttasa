@@ -462,20 +462,20 @@ void main() {
       data: d.copyWith(
         oneOffs: [
           ...d.oneOffs,
-          OneOff(
+          const OneOff(
             id: 'a',
             kind: OneOffKind.event,
             title: 'اجتماع الفريق',
-            date: const Day(2026, 11, 26),
+            date: Day(2026, 11, 26),
             start: 17 * 60,
             duration: 60,
             icon: 'work',
           ),
-          OneOff(
+          const OneOff(
             id: 'b',
             kind: OneOffKind.event,
             title: 'مكالمة العميل',
-            date: const Day(2026, 11, 26),
+            date: Day(2026, 11, 26),
             start: 17 * 60 + 30,
             duration: 30,
             icon: 'call',
