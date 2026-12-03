@@ -455,6 +455,43 @@ void main() {
     );
   });
 
+  testWidgets('في نفس الوقت: بطاقة وحدة', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        oneOffs: [
+          ...d.oneOffs,
+          OneOff(
+            id: 'a',
+            kind: OneOffKind.event,
+            title: 'اجتماع الفريق',
+            date: const Day(2026, 11, 26),
+            start: 17 * 60,
+            duration: 60,
+            icon: 'work',
+          ),
+          OneOff(
+            id: 'b',
+            kind: OneOffKind.event,
+            title: 'مكالمة العميل',
+            date: const Day(2026, 11, 26),
+            start: 17 * 60 + 30,
+            duration: 30,
+            icon: 'call',
+          ),
+        ],
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('في نفس الوقت'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/same_time.png'),
+    );
+  });
+
   testWidgets('سجل الماء بعرض الشاشة', (tester) async {
     await pumpApp(tester);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));

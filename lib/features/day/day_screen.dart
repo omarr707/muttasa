@@ -679,6 +679,56 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       }
     }
 
+    // عناصر بأوقات متداخلة: بطاقة وحدة «N في نفس الوقت».
+    bool groupable(Object o) =>
+        o is PlanItem &&
+        !isContainer(o) &&
+        !o.asFrame &&
+        !framed.containsKey(o.key) &&
+        o.end > o.start;
+    final grouped = <(int, Object)>[];
+    for (var k = 0; k < entries.length; k++) {
+      final e = entries[k];
+      if (!groupable(e.$2)) {
+        grouped.add(e);
+        continue;
+      }
+      final members = [e.$2 as PlanItem];
+      final between = <(int, Object)>[];
+      var end = members.first.end;
+      var j = k + 1;
+      while (j < entries.length && entries[j].$1 < end) {
+        final o = entries[j].$2;
+        if (groupable(o)) {
+          members.add(o as PlanItem);
+          if (o.end > end) end = o.end;
+        } else {
+          between.add(entries[j]);
+        }
+        j++;
+      }
+      if (members.length < 2) {
+        grouped.add(e);
+        continue;
+      }
+
+      // اللي يهمك أول (يُحسب)، والباقي تحته بأزرارهم.
+      members.sort((a, b) {
+        if (a.counted != b.counted) return a.counted ? -1 : 1;
+        return a.start.compareTo(b.start);
+      });
+      final first = (e.$2 as PlanItem).key;
+      // المفتاح للتمرير: أول عنصر بالوقت.
+      for (final m in members) {
+        if (m.key != first) _frameOf[m.key] = first;
+      }
+      grouped.add((e.$1, _SameTime(members, e.$1, end, first)));
+      // الأسطر اللي داخل وقت المجموعة تنعرض بعدها.
+      grouped.addAll(between);
+      k = j - 1;
+    }
+    entries = grouped;
+
     // خط زمني نحيف بدل عمود الوقت: نقطة بحالة العنصر، والوقت داخل البطاقة.
     Widget timeCol(int? minute, {double top = 12, PlanItem? item}) => SizedBox(
       width: 18,
@@ -700,6 +750,20 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               timeCol(e.start),
               Expanded(
                 child: FridayCard(date: date, plan: plan),
+              ),
+            ],
+          ),
+        );
+      }
+      if (e is _SameTime) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              timeCol(e.start, top: 14, item: e.items.first),
+              Expanded(
+                child: _SameTimeCard(group: e, date: date),
               ),
             ],
           ),
@@ -791,11 +855,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       final out = <Widget>[];
       for (var k = 0; k < list.length; k++) {
         final e = list[k].$2;
+        final rowKey = e is PlanItem
+            ? e.key
+            : e is _SameTime
+            ? e.key
+            : null;
         final w = _onRail(
           fast: fastAt(plan, list[k].$1) != null,
-          e is PlanItem
+          rowKey != null
               ? KeyedSubtree(
-                  key: _rowKeys.putIfAbsent(e.key, GlobalKey.new),
+                  key: _rowKeys.putIfAbsent(rowKey, GlobalKey.new),
                   child: row(e),
                 )
               : row(e),
@@ -812,6 +881,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       final o = e.$2;
       if (o is PlanItem) return o.end <= now;
       if (o is _FridayGroup) return o.end <= now;
+      if (o is _SameTime) return o.end <= now;
       if (o is QuitAltEntry) return o.line.minute < now;
       if (o is SnackEntry) return o.minute < now - 60;
       if (o is FastMark) return o.minute <= now;
@@ -1596,6 +1666,62 @@ class _FridayGroup {
   const _FridayGroup(this.start, this.end);
   final int start;
   final int end;
+}
+
+/// عناصر وقتها متداخل.
+class _SameTime {
+  const _SameTime(this.items, this.start, this.end, this.key);
+  final List<PlanItem> items;
+
+  /// مفتاح الصف (أول عنصر بالوقت).
+  final String key;
+  final int start;
+  final int end;
+}
+
+/// «3 في نفس الوقت»: الرئيسي فوق، والباقي صفوف كل واحد بأزراره.
+class _SameTimeCard extends StatelessWidget {
+  const _SameTimeCard({required this.group, required this.date});
+  final _SameTime group;
+  final Day date;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: c.sunk,
+        borderRadius: BorderRadius.circular(R.md + 2),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 6),
+            child: Row(
+              children: [
+                Icon(Icons.layers_outlined, size: 15, color: c.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${nums(group.items.length)} في نفس الوقت · '
+                    '${fmtRange(group.start, group.end % minutesPerDay)}',
+                    style: T.micro.copyWith(color: c.ink2),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final (k, i) in group.items.indexed) ...[
+            if (k > 0) const SizedBox(height: 6),
+            ItemCard(item: i, date: date),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// السابق والتالي، وزر «اليوم» يرجعك لتاريخ اليوم من أي يوم.
