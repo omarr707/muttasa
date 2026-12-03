@@ -17,6 +17,12 @@ sealed class Recurrence {
         return TimesPerWeek(j['n']! as int);
       case 'once':
         return Once(Day.parse(j['date']! as String));
+      case 'everyWeeks':
+        return EveryWeeks(
+          j['n']! as int,
+          weekday: j['wd']! as int,
+          from: Day.parse(j['from']! as String),
+        );
     }
     throw FormatException('تكرار غير معروف: ${j['type']}');
   }
@@ -70,6 +76,39 @@ class Once extends Recurrence {
   bool operator ==(Object other) => other is Once && other.date == date;
   @override
   int get hashCode => date.hashCode;
+}
+
+/// كل [n] أسابيع في يوم [weekday] بدءًا من أسبوع [from]: التبرع بالدم كل
+/// 13 أسبوع، والتطوع كل 4 أسابيع.
+class EveryWeeks extends Recurrence {
+  const EveryWeeks(this.n, {required this.weekday, required this.from});
+  final int n;
+  final int weekday;
+  final Day from;
+
+  /// أول موعد: أول [weekday] من [from] وبعده.
+  Day get first => from.add((weekday - from.weekday + 7) % 7);
+
+  bool dueOn(Day d) {
+    if (d.weekday != weekday || d.isBefore(first)) return false;
+    return d.difference(first) % (7 * n) == 0;
+  }
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'everyWeeks',
+    'n': n,
+    'wd': weekday,
+    'from': from.key,
+  };
+  @override
+  bool operator ==(Object other) =>
+      other is EveryWeeks &&
+      other.n == n &&
+      other.weekday == weekday &&
+      other.from == from;
+  @override
+  int get hashCode => Object.hash(n, weekday, from);
 }
 
 /// أنماط التوزيع على الأسبوع: 3 جلسات ← اليوم الثاني والرابع والسابع.

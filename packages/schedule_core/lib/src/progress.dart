@@ -65,6 +65,14 @@ HabitWeek habitWeek(ScheduleEngine engine, Rule rule, Day anyDay) {
       target = days.length * c.perDay;
     case Once():
       target = c.perDay;
+    case final EveryWeeks e:
+      target =
+          [
+            for (var i = 0; i < 7; i++)
+              if (e.dueOn(ws.add(i))) 1,
+          ].isEmpty
+          ? 0
+          : c.perDay;
   }
   var done = 0, unplaced = 0;
   final doneDays = <Day>{};

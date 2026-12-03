@@ -51,6 +51,7 @@ IconData iconFor(String name) => switch (name) {
   'shopping' => Icons.shopping_bag_outlined,
   'leisure' => Icons.movie_outlined,
   'cafe' => Icons.local_cafe_outlined,
+  'home' => Icons.home_work_outlined,
   'journal' => Icons.edit_note,
   'series' => Icons.live_tv_outlined,
   'movie' => Icons.movie_outlined,

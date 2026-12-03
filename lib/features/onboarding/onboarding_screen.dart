@@ -55,6 +55,10 @@ const _roleOptions = <(String, String, IconData)>[
   ('pregnant', 'حمل', Icons.pregnant_woman),
   ('infant', 'طفل رضيع', Icons.crib_outlined),
   ('retired', 'متقاعد', Icons.weekend_outlined),
+  ('home', 'شؤون البيت', Icons.home_work_outlined),
+  ('field', 'عمل ميداني أو ورديات', Icons.engineering_outlined),
+  ('business', 'صاحب عمل', Icons.business_center_outlined),
+  ('jobseeker', 'أبحث عن عمل', Icons.person_search_outlined),
 ];
 
 const _ages = ['أقل من 18', '18–24', '25–34', '35–44', '45–59', '60+'];
@@ -147,12 +151,76 @@ const _interests = [
     'habit:winddown',
   ], 'تجهيز قبل النوم'),
   _Interest(
+    'homecare',
+    'مهام البيت',
+    Icons.home_work_outlined,
+    ['habit:laundry', 'habit:cleaning', 'habit:groceries', 'habit:mealprep'],
+    'غسيل، تنظيف، مقاضي، تحضير الغداء',
+    tags: {'home'},
+  ),
+  _Interest(
+    'metime',
+    'وقت لنفسك',
+    Icons.local_cafe_outlined,
+    ['habit:metime'],
+    'نص ساعة لك كل يوم',
+    tags: {'home', 'infant'},
+  ),
+  _Interest(
+    'rest',
+    'راحة بعد الدوام',
+    Icons.airline_seat_recline_normal_outlined,
+    ['habit:rest'],
+    'نص ساعة بعد الوردية',
+    tags: {'field'},
+  ),
+  _Interest(
+    'plan',
+    'تخطيط يومك',
+    Icons.checklist,
+    ['habit:plan'],
+    'ربع ساعة كل صباح',
+    tags: {'business', 'freelance'},
+  ),
+  _Interest(
+    'jobs',
+    'البحث عن عمل',
+    Icons.person_search_outlined,
+    ['habit:apply', 'habit:skill'],
+    'تقديم يومي وتعلّم مهارة',
+    tags: {'jobseeker'},
+  ),
+  _Interest(
+    'gig',
+    'عمل جانبي',
+    Icons.directions_car_outlined,
+    ['habit:gig'],
+    'أوبر، توصيل، عمل حر بساعات تحددها',
+    tags: {'retired'},
+  ),
+  _Interest(
+    'grandkids',
+    'وقت مع الأحفاد',
+    Icons.family_restroom,
+    ['habit:grandkids'],
+    'مرتين بالأسبوع',
+    tags: {'retired'},
+  ),
+  _Interest(
+    'giving',
+    'العطاء',
+    Icons.volunteer_activism_outlined,
+    ['giving:blood', 'giving:volunteer', 'giving:teach', 'giving:sadaqa'],
+    'تبرع بالدم، تطوع، علّم شخص، صدقة',
+    tags: {'retired'},
+  ),
+  _Interest(
     'save',
     'الادخار',
     Icons.savings_outlined,
     ['savings'],
     'يوم الراتب',
-    tags: {'work', 'freelance'},
+    tags: {'work', 'freelance', 'field', 'business'},
   ),
 ];
 
@@ -193,6 +261,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   String? _gender;
   bool _showAll = false;
   bool _workTouched = false;
+  bool _sleepTouched = false;
 
   /// التزامات الجامعة والمدرسة وغيرها، تدخل الجدول أولًا.
   final List<ClassConfig> _commitments = [];
@@ -635,6 +704,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           _picked.add(i.id);
         }
       }
+      // العمر يضبط الافتراضي: تحت 18 بدون ادخار ونوم أبكر، و60+ صحة ومشي.
+      if (_age == _ages.first) {
+        _picked.remove('save');
+        if (!_sleepTouched) _sleep = 22 * 60;
+      }
+      if (_age == _ages.last || _roles.contains('retired')) {
+        _picked.addAll({'health', 'sport'});
+      }
+      if (!_workTouched && _work == _Work.none) {
+        if (_roles.contains('field')) {
+          _work = _Work.fixed;
+        } else if (_roles.contains('business')) {
+          _work = _Work.flexible;
+        }
+      }
       if (_picked.contains('mother')) {
         _mother ??= MotherConfig(
           stage: _roles.contains('infant') && !_roles.contains('pregnant')
@@ -746,7 +830,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               )
             else
               timeRow('أصحى', Icons.alarm, _wake, (t) => _wake = t),
-            timeRow('أنام', Icons.bedtime_outlined, _sleep, (t) => _sleep = t),
+            timeRow('أنام', Icons.bedtime_outlined, _sleep, (t) {
+              _sleepTouched = true;
+              _sleep = t;
+            }),
           ],
         ),
         const SizedBox(height: 6),
@@ -947,7 +1034,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       title: 'وش تبغى يكون في يومك؟',
       subtitle: _roles.isEmpty
           ? 'اختر ما يهمّك، ونقترح له وقتًا في فراغك.'
-          : 'رتّبناها على وضعك. اختر ما يهمّك.',
+          : 'رتّبناها على وضعك. أول 3 تختارها تصير «اللي يهمني» في حلقة إنجازك.',
       children: [
         GridView.count(
           crossAxisCount: 2,
@@ -1134,6 +1221,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       next: _people.isEmpty ? 'أضيفهم بعدين' : 'التالي · $count',
       onNext: () => _go(6),
     );
+  }
+
+  /// «اللي يهمني»: أول 3 إلى 5 عادات اختارها بالترتيب.
+  Set<String> _focusKeys(List<Rule> rules) {
+    final order = [
+      for (final i in _interests)
+        if (_picked.contains(i.id)) ...i.rules,
+    ];
+    final have = {for (final r in rules) r.key};
+    return order
+        .where(have.contains)
+        .where((k) => k != 'prayers' && k != 'reminders' && k != 'savings')
+        .where((k) => !k.startsWith('meal:') && !k.startsWith('giving:sadaqa'))
+        .take(5)
+        .toSet();
   }
 
   Set<String> get _ruleKeys => {
@@ -1323,7 +1425,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           settings: ref
               .read(appDataProvider)
               .settings
-              .copyWith(eveningReview: true, fridaySheet: _faithOn('friday')),
+              .copyWith(
+                eveningReview: true,
+                fridaySheet: _faithOn('friday'),
+                // أول اختياراته (غير الصلاة والوجبات) هي حلقة الإنجاز.
+                focus: _focusKeys(rules),
+                fontSize: _age == _ages.last ? FontSize.large : null,
+              ),
         );
     if (_islam && !_faith.contains('ramadan')) {
       // «بدون رمضان»: جدولك يبقى كما هو في رمضان هالسنة واللي بعدها.

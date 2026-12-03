@@ -8,6 +8,10 @@ String _recurrenceLabel(Recurrence r) => switch (r) {
   TimesPerWeek(:final n) =>
     n == 1 ? 'مرة بالأسبوع' : (n == 2 ? 'مرتين بالأسبوع' : '$n مرات بالأسبوع'),
   Once(:final date) => 'مرة ${date.day}/${date.month}',
+  EveryWeeks(:final n, :final weekday) =>
+    n == 4
+        ? 'مرة بالشهر · ${arabicWeekdays[weekday]}'
+        : 'كل $n أسبوع · ${arabicWeekdays[weekday]}',
 };
 
 String trackLabel(TrackMode t) => switch (t) {

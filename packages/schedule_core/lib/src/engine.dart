@@ -1499,6 +1499,7 @@ class ScheduleEngine {
       Daily() => true,
       Weekdays(:final days) => days.contains(d.weekday),
       Once(:final date) => date == d,
+      EveryWeeks() => rec.dueOn(d),
       TimesPerWeek() =>
         withWeekly && (weekPlan(d)[r.key]?.contains(d) ?? false),
     };
@@ -1578,6 +1579,7 @@ class ScheduleEngine {
         Weekdays(:final days) => days.contains(x.weekday) ? 1 : 0,
         TimesPerWeek(n: final k) => k / 7,
         Once(:final date) => date == x ? 1 : 0,
+        EveryWeeks(n: final k) => 1 / (7 * k),
       };
     }
     if (n < 1) n = 1;

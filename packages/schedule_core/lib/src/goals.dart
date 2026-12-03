@@ -291,7 +291,7 @@ extension GoalsOnEngine on ScheduleEngine {
       Daily() => 7 * per,
       Weekdays(:final days) => days.length * per,
       TimesPerWeek(:final n) => n * per,
-      Once() => 0,
+      Once() || EveryWeeks() => 0,
     };
   }
 

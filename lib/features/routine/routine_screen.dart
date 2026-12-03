@@ -222,6 +222,8 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
       'meals': 'الوجبات',
       'habits': 'العادات',
       'light': 'خفيفة',
+      'home': 'البيت والعمل',
+      'giving': 'العطاء',
       'money': 'المال',
     };
     return [
