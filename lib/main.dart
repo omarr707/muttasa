@@ -14,11 +14,13 @@ import 'data/database.dart';
 import 'data/defaults.dart';
 import 'data/repository.dart';
 import 'services/background.dart';
+import 'services/crash_log.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await CrashLog.init();
   final overrides = await boot();
   await NotificationService.instance.init();
   await registerBackgroundRefresh();

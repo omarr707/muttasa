@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'feedback_sheet.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
@@ -194,6 +195,12 @@ class SettingsScreen extends ConsumerWidget {
             SettingsGroup(
               children: [
                 SettingsRow(
+                  icon: Icons.feedback_outlined,
+                  title: 'أرسل ملاحظة',
+                  subtitle: 'فكرة، مشكلة، أو شي ما فهمته',
+                  onTap: () => showFeedbackSheet(context, ref),
+                ),
+                SettingsRow(
                   icon: Icons.restart_alt,
                   title: 'إعادة ضبط التطبيق',
                   subtitle: 'تبدأ التهيئة من جديد، وتنحذف البيانات من الجهاز',
@@ -205,7 +212,7 @@ class SettingsScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                'مُتَّسَع ${nums('0.15.0')}',
+                'مُتَّسَع ${nums(appVersion)}',
                 style: T.micro.copyWith(color: context.c.muted),
               ),
             ),
