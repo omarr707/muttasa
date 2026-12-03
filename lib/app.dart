@@ -13,6 +13,7 @@ import 'features/day/now_tag.dart' show scrollToNowProvider;
 import 'router.dart';
 import 'services/contact_actions.dart';
 import 'services/backup.dart';
+import 'services/home_widget_sync.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart';
 
@@ -128,6 +129,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
           goals: ref.read(appDataProvider).goals,
         ),
       );
+      unawaited(syncHomeWidget(engine.day(today), now));
     });
   }
 

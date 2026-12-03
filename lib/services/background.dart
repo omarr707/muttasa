@@ -5,6 +5,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../main.dart' show boot;
 import '../state/providers.dart';
+import 'home_widget_sync.dart';
 import 'notifications.dart';
 
 /// اسم المهمة (ونفسه معرّف BGTask في iOS: Info.plist وAppDelegate).
@@ -60,6 +61,10 @@ Future<void> refreshNotificationsInBackground() async {
         c.read(nowMinuteProvider),
         goals: data.goals,
       ),
+    );
+    await syncHomeWidget(
+      c.read(engineProvider).day(c.read(todayProvider)),
+      c.read(nowMinuteProvider),
     );
   } finally {
     c.dispose();
