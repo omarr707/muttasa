@@ -40,10 +40,23 @@ class _RewardCardState extends ConsumerState<RewardCard> {
       quits: data.quits,
       lastReward: last == null || last.isEmpty ? null : Day.parse(last),
     );
-    if (trigger == null) return const SizedBox.shrink();
     final fasting =
         engine.contextFor(today).fasting || engine.fastingOn(today) != null;
-    final options = rewardOptions(settings.budget, fasting: fasting);
+    // اليوم الثقيل: «خذ لك نفَس» بدل «تستاهل».
+    final lastB = meta['breather.last'];
+    final breather = trigger != null
+        ? null
+        : breatherTrigger(
+            engine,
+            today: today,
+            last: lastB == null || lastB.isEmpty ? null : Day.parse(lastB),
+          );
+    if (trigger == null && breather == null) return const SizedBox.shrink();
+    final strong = trigger != null;
+    final seed = today.difference(const Day(2026, 1, 1));
+    final options = strong
+        ? rewardOptions(settings.budget, fasting: fasting, seed: seed)
+        : breatherOptions(fasting: fasting, seed: seed);
     if (options.isEmpty) return const SizedBox.shrink();
     final pick = options[_pick.clamp(0, options.length - 1)];
     final ctrl = ref.read(appDataProvider.notifier);
@@ -68,21 +81,21 @@ class _RewardCardState extends ConsumerState<RewardCard> {
         OneOff(
           id: newId(),
           kind: OneOffKind.event,
-          title: 'مكافأة: ${pick.title}',
+          title: strong ? 'مكافأة: ${pick.title}' : pick.title,
           date: day,
           start: at,
           duration: pick.minutes,
           icon: 'gift',
-          note: trigger.text,
+          note: trigger?.text ?? breather,
         ),
       );
-      await ctrl.setMeta('reward.last', today.key);
+      await ctrl.setMeta(strong ? 'reward.last' : 'breather.last', today.key);
       if (context.mounted) {
         toast(
           context,
           at == null
               ? 'حطيناها بكرة، اختر وقتها'
-              : 'حطيناها ${day == today ? 'اليوم' : 'بكرة'} ${fmtTime(at)}. تستاهل',
+              : 'حطيناها ${day == today ? 'اليوم' : 'بكرة'} ${fmtTime(at)}.${strong ? ' تستاهل' : ''}',
         );
       }
     }
@@ -99,58 +112,61 @@ class _RewardCardState extends ConsumerState<RewardCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: 92,
-              child: Stack(
-                children: [
-                  const Positioned.fill(
-                    child: SceneArt(
-                      'x-gift',
-                      background: true,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.bottomCenter,
-                    ),
-                  ),
-                  PositionedDirectional(
-                    start: 12,
-                    top: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.coral,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.workspace_premium,
-                            size: 13,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'وسام جديد',
-                            style: T.micro.copyWith(color: Colors.white),
-                          ),
-                        ],
+            if (strong)
+              SizedBox(
+                height: 92,
+                child: Stack(
+                  children: [
+                    const Positioned.fill(
+                      child: SceneArt(
+                        'x-gift',
+                        background: true,
+                        fit: BoxFit.cover,
+                        alignment: Alignment.bottomCenter,
                       ),
                     ),
-                  ),
-                ],
+                    PositionedDirectional(
+                      start: 12,
+                      top: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.coral,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.workspace_premium,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'وسام جديد',
+                              style: T.micro.copyWith(color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('كافئ نفسك', style: T.cardTitle),
+                  Text(strong ? 'كافئ نفسك' : 'خذ لك نفَس', style: T.cardTitle),
                   Text(
-                    '${nums(trigger.text)}. تستاهل شي حلو',
+                    strong
+                        ? '${nums(trigger.text)}. تستاهل شي حلو'
+                        : '$breather. خذ لك شي خفيف يريحك اليوم.',
                     style: T.meta.copyWith(color: c.ink2),
                   ),
                   const SizedBox(height: 8),
@@ -179,7 +195,10 @@ class _RewardCardState extends ConsumerState<RewardCard> {
                       const SizedBox(width: 6),
                       SmallButton(
                         label: 'مو الحين',
-                        onTap: () => ctrl.setMeta('reward.snooze', today.key),
+                        onTap: () => ctrl.setMeta(
+                          strong ? 'reward.snooze' : 'breather.last',
+                          today.key,
+                        ),
                       ),
                     ],
                   ),

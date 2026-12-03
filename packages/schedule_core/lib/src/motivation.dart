@@ -216,15 +216,68 @@ const rewardIdeas = <RewardIdea>[
     30,
     food: true,
   ),
+  RewardIdea('game', 'العب لعبتك المفضلة', 'games', RewardBudget.free, 45),
+  RewardIdea('movie', 'فيلم أو حلقة', 'movie', RewardBudget.free, 60),
+  RewardIdea('buy', 'اشترِ شي تحبه', 'shopping', RewardBudget.small, 30),
+  RewardIdea(
+    'coffee',
+    'قهوة من مكانك المفضل',
+    'cafe',
+    RewardBudget.small,
+    30,
+    food: true,
+  ),
+  RewardIdea(
+    'tea',
+    'كوب شاي على رواق',
+    'cafe',
+    RewardBudget.free,
+    20,
+    food: true,
+  ),
+  RewardIdea('shortwalk', 'مشية قصيرة', 'walk', RewardBudget.free, 15),
+  RewardIdea('nophone', '10 دقايق بدون جوال', 'rest', RewardBudget.free, 10),
 ];
 
-/// ثلاث أفكار حسب الميزانية، وبدون أكل وشرب إذا صايم.
-List<RewardIdea> rewardOptions(RewardBudget budget, {required bool fasting}) =>
-    rewardIdeas
-        .where((r) => r.budget.index <= budget.index)
-        .where((r) => !fasting || !r.food)
-        .take(3)
-        .toList();
+/// أفكار «خذ لك نفَس» لليوم الثقيل: خفيفة ومجانية أو بسيطة.
+const _breatherKeys = ['coffee', 'tea', 'shortwalk', 'nophone', 'game'];
+
+/// ثلاث أفكار حسب الميزانية، وبدون أكل وشرب إذا صايم. [seed] يدوّر
+/// الاقتراحات (مثلًا رقم اليوم) عشان ما تتكرر نفسها.
+List<RewardIdea> rewardOptions(
+  RewardBudget budget, {
+  required bool fasting,
+  int seed = 0,
+}) {
+  final all = rewardIdeas
+      .where((r) => r.budget.index <= budget.index)
+      .where((r) => !fasting || !r.food)
+      .toList();
+  if (all.isEmpty) return all;
+  final k = seed % all.length;
+  return [...all.skip(k), ...all.take(k)].take(3).toList();
+}
+
+/// «خذ لك نفَس»: ثلاث أفكار خفيفة.
+List<RewardIdea> breatherOptions({required bool fasting, int seed = 0}) {
+  final all = [
+    for (final k in _breatherKeys)
+      ...rewardIdeas.where((r) => r.key == k && (!fasting || !r.food)),
+  ];
+  if (all.isEmpty) return all;
+  final k = seed % all.length;
+  return [...all.skip(k), ...all.take(k)].take(3).toList();
+}
+
+/// يوم أمس كان ثقيل (أقل من 40%)؟ مرة كل 3 أيام بالأكثر.
+String? breatherTrigger(ScheduleEngine e, {required Day today, Day? last}) {
+  if (last != null && today.difference(last) < 3) return null;
+  final y = today.prev;
+  if (y.isBefore(e.input.profile.joinDay)) return null;
+  final p = dayProgress(e.day(y));
+  if (p.total < 3 || p.ratio >= .4) return null;
+  return 'أمس كان ثقيل، وهذا يصير';
+}
 
 enum RewardReason { streak, strongWeek, goal, quit }
 
