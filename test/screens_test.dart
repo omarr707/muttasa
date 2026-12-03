@@ -1,0 +1,1118 @@
+@Tags(['screens'])
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muttasa/app.dart';
+import 'package:muttasa/data/database.dart';
+import 'package:muttasa/data/defaults.dart';
+import 'package:muttasa/data/library.dart';
+import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/router.dart';
+import 'package:muttasa/state/providers.dart';
+import 'package:schedule_core/schedule_core.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+
+class FixedClock extends Clock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 9, 40);
+
+  @override
+  void refresh() {}
+}
+
+class EveningClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 22, 10);
+}
+
+class FridayClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 27, 9, 48);
+}
+
+class SaturdayClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 28, 6, 0);
+}
+
+class NightClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 21, 10);
+}
+
+AppData withQuit(AppData d) {
+  const start = Day(2026, 10, 7);
+  const q = QuitPlan(
+    id: 'q1',
+    kind: QuitKind.smoking,
+    startDay: start,
+    perDay: 20,
+    packPrice: 25,
+    cravings: [
+      Craving(when: CravingTime.lunch),
+      Craving(when: CravingTime.afterWork),
+      Craving(when: CravingTime.bed),
+    ],
+  );
+  final logs = {...d.logs};
+  for (var x = start; x.isBefore(const Day(2026, 11, 26)); x = x.next) {
+    final slip = x.month == 11 && {3, 12, 20}.contains(x.day);
+    logs[recordKey(x, q.checkKey)] = ItemLog(
+      date: x,
+      itemKey: q.checkKey,
+      status: slip ? ItemStatus.notDone : ItemStatus.done,
+      value: slip ? 2 : null,
+      title: slip ? 'بعد الدوام' : null,
+    );
+    if (x.day % 3 == 0) {
+      logs[recordKey(x, q.urgeKey)] = ItemLog(
+        date: x,
+        itemKey: q.urgeKey,
+        status: ItemStatus.done,
+        value: 1,
+      );
+    }
+  }
+  return d.copyWith(quits: [q], logs: logs);
+}
+
+/// 29 شعبان 1448: بطاقة «نبدأ جدول رمضان؟».
+class RamadanEveClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2027, 2, 6, 10, 0);
+}
+
+/// ثاني أيام رمضان قبيل الإفطار.
+class RamadanClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2027, 2, 9, 17, 20);
+}
+
+/// أول أيام عيد الفطر 1448.
+class EidClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2027, 3, 9, 8, 0);
+}
+
+Future<void> loadFonts() async {
+  Future<void> load(String family, List<String> files) async {
+    final loader = FontLoader(family);
+    for (final f in files) {
+      loader.addFont(
+        Future.value(ByteData.view(File(f).readAsBytesSync().buffer)),
+      );
+    }
+    await loader.load();
+  }
+
+  await load('IBMPlexSansArabic', [
+    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold'])
+      'assets/fonts/IBMPlexSansArabic-$w.ttf',
+  ]);
+  await load('ReadexPro', ['assets/fonts/ReadexPro.ttf']);
+  // أيقونات Material من حزمة Flutter.
+  final sdk = File(
+    Platform.resolvedExecutable,
+  ).parent.parent.parent.parent.parent.parent.path;
+  final icons = File(
+    '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+  );
+  if (icons.existsSync()) await load('MaterialIcons', [icons.path]);
+}
+
+AppData sample() {
+  const from = Day(2026, 11, 1);
+  Rule lib(String key) => Rule(
+    id: key,
+    key: key,
+    validFrom: from,
+    config: libraryEntries.firstWhere((e) => e.key == key).build(),
+  );
+  const d = Day(2026, 11, 26);
+  return AppData(
+    profile: UserProfile(
+      name: 'عمر',
+      country: 'SA',
+      city: 'الرياض',
+      lat: 24.7136,
+      lng: 46.6753,
+      timezone: 'Asia/Riyadh',
+      joinedAt: DateTime(2026, 11, 1),
+    ),
+    rules: [
+      const Rule(
+        id: 'prayers',
+        key: 'prayers',
+        validFrom: from,
+        config: PrayersConfig(sunnah: ['fajr', 'dhuhr', 'maghrib', 'isha']),
+      ),
+      Rule(
+        id: 'quran:wird',
+        key: 'quran:wird',
+        validFrom: from,
+        config:
+            (libraryEntries.firstWhere((e) => e.key == 'quran:wird').build()
+                    as FlexConfig)
+                .copyWith(khatmaBy: const Day(2027, 1, 31)),
+      ),
+      const Rule(
+        id: 'savings',
+        key: 'savings',
+        validFrom: from,
+        config: SavingsConfig(payDay: 27, monthly: 1000, target: 12000),
+      ),
+      for (final k in [
+        'adhkar',
+        'meal:breakfast',
+        'meal:dinner',
+        'habit:walk',
+        'habit:read',
+        'reminders',
+      ])
+        lib(k),
+      Rule(
+        id: 'work',
+        key: 'work',
+        validFrom: from,
+        config: WorkConfig(
+          days: {
+            for (final wd in [7, 1, 2, 3, 4])
+              wd: [const WorkPeriod(450, 960, breakStart: 720, breakEnd: 750)],
+          },
+        ),
+      ),
+      const Rule(
+        id: 'kid',
+        key: 'kid:salma',
+        validFrom: from,
+        config: KidConfig(
+          child: 'سلمى',
+          place: 'المدرسة',
+          days: {
+            7: KidDay(drop: 400),
+            1: KidDay(drop: 400),
+            2: KidDay(drop: 400),
+            3: KidDay(drop: 400),
+            4: KidDay(drop: 400),
+          },
+        ),
+      ),
+    ],
+    logs: {
+      ...pastLogs(),
+      recordKey(d, 'prayer:fajr'): const ItemLog(
+        date: d,
+        itemKey: 'prayer:fajr',
+        status: ItemStatus.done,
+        plannedStart: 293,
+        doneAt: 295,
+      ),
+      recordKey(d, 'adhkar:morning'): const ItemLog(
+        date: d,
+        itemKey: 'adhkar:morning',
+        status: ItemStatus.done,
+        plannedStart: 315,
+        doneAt: 320,
+      ),
+      recordKey(d, 'water'): const ItemLog(
+        date: d,
+        itemKey: 'water',
+        status: ItemStatus.pending,
+        value: 500,
+      ),
+    },
+    meta: const {
+      'lastClosed': '2026-11-25',
+      'water.2026-11-26': '330:250,550:250',
+    },
+    people: const [
+      Person(
+        id: 'mom',
+        name: 'أمي',
+        phone: '+966500000000',
+        pinned: true,
+        freq: ContactEvery.weekly(),
+        addedAt: Day(2026, 11, 1),
+      ),
+      Person(
+        id: 'khalid',
+        name: 'خالد',
+        relation: Relation.friend,
+        method: ContactMethod.whatsapp,
+        addedAt: Day(2026, 11, 1),
+      ),
+      Person(
+        id: 'saad',
+        name: 'سعد',
+        relation: Relation.friend,
+        giftBudget: 200,
+        occasions: [Occasion(kind: OccasionKind.wedding, month: 11, day: 26)],
+        addedAt: Day(2026, 11, 1),
+      ),
+      Person(
+        id: 'uncle',
+        name: 'عمي أبو فهد',
+        freq: ContactEvery.monthly(),
+        addedAt: Day(2026, 11, 1),
+      ),
+    ],
+    contacts: const ContactsConfig(enabled: true),
+    goals: const [
+      Goal(
+        id: 'books',
+        title: 'أقرأ 12 كتاب هالسنة',
+        metric: GoalMetric.books,
+        target: 12,
+        start: Day(2026, 11, 1),
+        due: Day(2027, 10, 31),
+        linkKey: 'habit:read',
+        entries: [GoalEntry(Day(2026, 11, 15), 1)],
+      ),
+      Goal(
+        id: 'walk',
+        title: 'أمشي 40 مرة',
+        metric: GoalMetric.sessions,
+        target: 40,
+        start: Day(2026, 11, 1),
+        due: Day(2027, 1, 31),
+        linkKey: 'habit:walk',
+      ),
+    ],
+  );
+}
+
+/// سجل أيام نوفمبر الماضية: صلوات بنسب متفاوتة، صفحات، مشي، وادخار.
+Map<String, ItemLog> pastLogs() {
+  final out = <String, ItemLog>{};
+  void put(Day d, String key, {int? v, int? v2}) =>
+      out[recordKey(d, key)] = ItemLog(
+        date: d,
+        itemKey: key,
+        status: ItemStatus.done,
+        value: v,
+        value2: v2,
+      );
+  var page = 0;
+  for (
+    var d = const Day(2026, 11, 1);
+    d.isBefore(const Day(2026, 11, 26));
+    d = d.next
+  ) {
+    final n = d.day % 5; // تفاوت بين الأيام
+    final prayers = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+    for (
+      var i = 0;
+      i <
+          5 -
+              (n == 0
+                  ? 3
+                  : n == 3
+                  ? 1
+                  : 0);
+      i++
+    ) {
+      put(
+        d,
+        'prayer:${d.weekday == DateTime.friday && prayers[i] == 'dhuhr' ? 'jumuah' : prayers[i]}',
+      );
+    }
+    if (n != 0) {
+      put(d, 'adhkar:morning');
+      put(d, 'quran:wird', v: page + 1, v2: page + 8);
+      page += 8;
+    }
+    if (d.weekday == DateTime.saturday || d.weekday == DateTime.tuesday) {
+      put(d, 'habit:walk');
+    }
+  }
+  out[recordKey(const Day(2026, 11, 1), 'savings:manual:a')] = const ItemLog(
+    date: Day(2026, 11, 1),
+    itemKey: 'savings:manual:a',
+    status: ItemStatus.done,
+    value: 1500,
+  );
+  return out;
+}
+
+void main() {
+  // نبضة «الحين» تتكرر، فنطفئ الحركة في الاختبار مثل «تقليل الحركة».
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+  });
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  setUpAll(() async {
+    tzdata.initializeTimeZones();
+    await loadFonts();
+  });
+
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    Brightness brightness = Brightness.light,
+    bool friday = false,
+    AppData? data,
+    FixedClock Function()? clock,
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    final repo = Repository(AppDatabase.memory(), 'test');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          repositoryProvider.overrideWithValue(repo),
+          defaultsProvider.overrideWithValue(
+            Defaults.parse(
+              File('assets/defaults/config.json').readAsStringSync(),
+            ),
+          ),
+          initialDataProvider.overrideWithValue(data ?? sample()),
+          clockProvider.overrideWith(
+            clock ?? (friday ? FridayClock.new : FixedClock.new),
+          ),
+        ],
+        child: const MuttasaApp(notifications: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('يومي', (tester) async {
+    await pumpApp(tester);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/day_top.png'),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -620));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/day_timeline.png'),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/day_timeline2.png'),
+    );
+  });
+
+  testWidgets('الصيام والاستماع: شريط أفقي', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        rules: [
+          ...d.rules,
+          const Rule(
+            id: 'fasting',
+            key: 'fasting',
+            validFrom: Day(2026, 11, 1),
+            config: FastingConfig(firstMeal: 13 * 60),
+          ),
+          const Rule(
+            id: 'habit:podcast',
+            key: 'habit:podcast',
+            validFrom: Day(2026, 11, 1),
+            config: FlexConfig(
+              kind: RuleKind.habit,
+              title: 'بودكاست فنجان الطويل',
+              icon: 'headphones',
+              duration: 40,
+              windows: [Window.morning],
+              preferred: 10 * 60,
+              companion: true,
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/rails_strip.png'),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/rails_timeline.png'),
+    );
+  });
+
+  testWidgets('في نفس الوقت: بطاقة وحدة', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        oneOffs: [
+          ...d.oneOffs,
+          const OneOff(
+            id: 'a',
+            kind: OneOffKind.event,
+            title: 'اجتماع الفريق',
+            date: Day(2026, 11, 26),
+            start: 17 * 60,
+            duration: 60,
+            icon: 'work',
+          ),
+          const OneOff(
+            id: 'b',
+            kind: OneOffKind.event,
+            title: 'مكالمة العميل',
+            date: Day(2026, 11, 26),
+            start: 17 * 60 + 30,
+            duration: 30,
+            icon: 'call',
+          ),
+        ],
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -2400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('في نفس الوقت'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/same_time.png'),
+    );
+  });
+
+  testWidgets('قائمة الدوام داخل الإطار', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        meta: {
+          ...d.meta,
+          'lists': jsonEncode([
+            {
+              'id': 'w1',
+              'title': 'مهام الدوام',
+              'repeat': 'work',
+              'last': '2026-11-26',
+              'entries': [
+                {
+                  'id': '1',
+                  't': 'رد على إيميل المورد',
+                  'd': true,
+                  'on': '2026-11-26',
+                },
+                {'id': '2', 't': 'تقرير المبيعات', 'f': '2026-11-22', 'n': 3},
+                {'id': '3', 't': 'اجتماع التخطيط', 'f': '2026-11-25', 'n': 1},
+                {'id': '4', 't': 'تحديث العرض'},
+              ],
+            },
+          ]),
+        },
+      ),
+    );
+    await tester.tap(find.text('مهام الدوام'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/work_list.png'),
+    );
+  });
+
+  testWidgets('سجل الماء بعرض الشاشة', (tester) async {
+    await pumpApp(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining(' من 8').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/water_sheet_v15.png'),
+    );
+  });
+
+  testWidgets('تقدّمي', (tester) async {
+    await pumpApp(tester);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/v14_day_top.png'),
+    );
+    await tester.tap(find.text('تقدّمي'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/progress_stats.png'),
+    );
+    await tester.tap(find.text('دفتري').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/progress_journal.png'),
+    );
+  });
+
+  testWidgets('صفحة الليل: المساء ثم النوم', (tester) async {
+    await pumpApp(tester, clock: EveningClock.new);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -6000));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_entry.png'),
+    );
+    final el = tester.element(find.byType(Scaffold).first);
+    unawaited(
+      ProviderScope.containerOf(el).read(routerProvider).push('/night'),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_evening.png'),
+    );
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_evening2.png'),
+    );
+    await tester.tap(find.text('نمت'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/night_sleeping.png'),
+    );
+  });
+
+  testWidgets('تنفّس: نافذة الزهرة', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('تنفّس'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/breathe_ready.png'),
+    );
+    await tester.tap(find.text('ابدأ'));
+    for (var k = 0; k < 38; k++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/breathe_inhale.png'),
+    );
+    await tester.tap(find.text('أنهِ الآن'));
+    await tester.pumpAndSettle();
+    expect(find.text('أحسنت'), findsOneWidget);
+  });
+
+  testWidgets('إضافة تواصل لشخص', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تواصل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أمي'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/add_contact.png'),
+    );
+    await tester.ensureVisible(find.text('أضف').last);
+    await tester.tap(find.text('أضف').last);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(CustomScrollView));
+    final container = ProviderScope.containerOf(ctx);
+    final today = container.read(todayProvider);
+    final plan = container.read(dayPlanProvider(today));
+    expect(
+      plan.items.where((i) => i.kind == ItemKind.contact && i.oneOffId != null),
+      isNotEmpty,
+    );
+  });
+
+  testWidgets('يومي داكن', (tester) async {
+    await pumpApp(tester, brightness: Brightness.dark);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -620));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/day_dark.png'),
+    );
+  });
+
+  testWidgets('روتيني وأهدافي والإضافة', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/add_sheet.png'),
+    );
+    await tester.tapAt(const Offset(200, 60));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('روتيني'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/routine.png'),
+    );
+    await tester.tap(find.text('الصلوات'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/routine_tap.png'),
+    );
+    final edit = find.text('عدّل');
+    if (edit.evaluate().isNotEmpty) {
+      await tester.tap(edit.first);
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/prayers_editor.png'),
+      );
+    }
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أهدافي'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/goals.png'),
+    );
+    await tester.tap(find.text('يومي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الإحصائيات'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/stats.png'),
+    );
+  });
+
+  Future<void> shot(WidgetTester tester, String name) => expectLater(
+    find.byType(MaterialApp),
+    matchesGoldenFile('goldens/$name.png'),
+  );
+
+  testWidgets('ترك عادة', (tester) async {
+    await pumpApp(tester, data: withQuit(sample()), clock: NightClock.new);
+    await shot(tester, 'quit_day_top');
+    await tester.tap(find.text('أهدافي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_goals');
+    await tester.tap(find.text('التدخين'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_detail');
+    await tester.scrollUntilVisible(
+      find.text('سجّل زلّة'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_detail2');
+    await tester.tap(find.text('جاتني رغبة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_urge');
+    await tester.tap(find.text('ما قدرت، سجّل زلّة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_slip');
+  });
+
+  testWidgets('رتّب بالسحب', (tester) async {
+    await pumpApp(tester, clock: SaturdayClock.new);
+    await tester.tap(find.byTooltip('رتّب أو خفّف يومي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رتّب بالسحب'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'reorder');
+  });
+
+  testWidgets('إعداد ترك عادة والترتيب', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('أهدافي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فيه عادة تبغى تخففها أو تتركها؟'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التدخين'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_kind');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_stage');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_details');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بعد الغداء'));
+    await tester.tap(find.text('قبل النوم'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'quit_setup_cravings');
+  });
+
+  testWidgets('ساعات: شبكة اليوم', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('ساعات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'hour_grid');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, 'hour_grid2');
+  });
+
+  testWidgets('ساعات داكن', (tester) async {
+    await pumpApp(tester, brightness: Brightness.dark);
+    await tester.tap(find.text('ساعات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'hour_grid_dark');
+  });
+
+  testWidgets('الطلعات والإعدادات داكن', (tester) async {
+    await pumpApp(tester, brightness: Brightness.dark);
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'settings_dark');
+    await tester.scrollUntilVisible(find.text('الطلعات'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الطلعات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'outings_dark');
+    await tester.tap(find.text('طلعة العائلة').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'outings_family_dark');
+  });
+
+  testWidgets('خط كبير', (tester) async {
+    await pumpApp(tester, textScale: 1.3);
+    await shot(tester, 'day_large');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -620));
+    await tester.pumpAndSettle();
+    await shot(tester, 'day_large2');
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'settings_large');
+  });
+
+  testWidgets('رسالة: القوالب', (tester) async {
+    await pumpApp(tester);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -620));
+    await tester.pumpAndSettle();
+    final btn = find.text('هنّئ');
+    await tester.ensureVisible(btn.first);
+    await tester.pumpAndSettle();
+    await tester.tap(btn.first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'message_sheet');
+  });
+
+  testWidgets('جولة ٦: حركة، يوم خفيف، مراجعة، إعدادات العادات وصحتي', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('حركة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'move_ready');
+    await tester.tap(find.text('ابدأ'));
+    await tester.pump(const Duration(seconds: 3));
+    await shot(tester, 'move_running');
+    await tester.tap(find.text('أنهِ الآن'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('تمّ'));
+    await tester.pumpAndSettle();
+
+    final review = find.text('افتحها');
+    if (review.evaluate().isNotEmpty) {
+      await tester.tap(review.first);
+      await tester.pumpAndSettle();
+      await shot(tester, 'weekly_review');
+      await tester.tapAt(const Offset(200, 40));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byTooltip('رتّب أو خفّف يومي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('يوم خفيف'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'light_day');
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('روتيني'));
+    await tester.pumpAndSettle();
+    final rem = find.text('الماء والحركة والتنفّس');
+    if (rem.evaluate().isEmpty) return;
+    await tester.ensureVisible(rem.first);
+    await tester.tap(rem.first);
+    await tester.pumpAndSettle();
+    final edit = find.text('عدّل');
+    if (edit.evaluate().isNotEmpty) {
+      await tester.tap(edit.first);
+      await tester.pumpAndSettle();
+      await shot(tester, 'reminders_editor');
+      await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+      await tester.pumpAndSettle();
+      await shot(tester, 'reminders_editor2');
+      await tester.tap(find.byType(CloseButton).first);
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('صحتي والالتزامات', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('صحتي'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صحتي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'health_editor');
+    await tester.tap(find.text('+ أضف متابعة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'health_check');
+    await tester.tap(find.text('احفظ').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('احفظ').last);
+    await tester.pumpAndSettle();
+    await shot(tester, 'health_preview');
+    await tester.tap(find.text('طبّق على المتبقي اليوم'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'settings_health');
+    await tester.tap(find.text('روتيني'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('+ أضف التزامًا'));
+    await tester.tap(find.text('+ أضف التزامًا'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'commitment_menu');
+    await tester.tap(find.text('الجامعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('نفس الوقت كل الأيام'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'commitment_editor');
+  });
+
+  testWidgets('الأهداف والتقرير والادخار', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('أهدافي'));
+    await tester.pumpAndSettle();
+    expect(find.text('ختمة القرآن'), findsOneWidget);
+    expect(find.text('الادخار'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await shot(tester, 'goals_targets');
+    await tester.tap(find.text('+ هدف جديد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('أدّخر'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'goal_editor');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('يومي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الإحصائيات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شهري'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'report_month');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await shot(tester, 'report_month2');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سنوي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'report_year');
+  });
+
+  testWidgets('بطاقة يوم الراتب', (tester) async {
+    await pumpApp(tester);
+    // بكرة 27: يوم الراتب.
+    final ctx = tester.element(find.byType(CustomScrollView));
+    final container = ProviderScope.containerOf(ctx);
+    container.read(selectedDayProvider.notifier).set(const Day(2026, 11, 27));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('ادّخر من راتبك'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await shot(tester, 'savings_card');
+  });
+
+  testWidgets('فاتت، الماء، البطاقة', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('راجعها').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'missed_sheet');
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^. من .')).first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'water_sheet');
+  });
+
+  testWidgets('الجمعة', (tester) async {
+    await pumpApp(tester, friday: true);
+    await shot(tester, 'friday_sheet');
+    await tester.tap(find.text('أضفها إلى يومي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'friday_day');
+  });
+
+  testWidgets('الإعدادات والتواصل', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'settings');
+    await tester.scrollUntilVisible(find.text('المظهر'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('المظهر'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'appearance');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('التواصل مع الناس'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التواصل مع الناس'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'contacts_settings');
+    await tester.tap(find.text('الأشخاص'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'contacts_people');
+    await tester.tap(find.text('خالد'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'contacts_edit');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('جدول الأسبوع'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'contacts_week');
+  });
+
+  testWidgets('رمضان: البطاقة ثم الجدول', (tester) async {
+    await pumpApp(tester, clock: RamadanEveClock.new);
+    expect(find.text('رمضان بعد يومين. نجهّز جدول رمضان؟'), findsOneWidget);
+    await shot(tester, 'ramadan_prompt');
+    await tester.tap(find.text('ابدأ جدول رمضان'));
+    await tester.pumpAndSettle();
+    expect(find.text('ابدأ جدول رمضان'), findsNothing);
+  });
+
+  testWidgets('يوم في رمضان', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: RamadanClock.new,
+      data: d.copyWith(
+        settings: d.settings.copyWith(
+          season: const SeasonSettings(ramadanYears: {1448: true}),
+        ),
+      ),
+    );
+    expect(find.text('رمضان · اليوم 2'), findsOneWidget);
+    await shot(tester, 'ramadan_day');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.text('صلاة التراويح'), findsOneWidget);
+    await shot(tester, 'ramadan_evening');
+  });
+
+  testWidgets('العيد', (tester) async {
+    await pumpApp(tester, clock: EidClock.new);
+    expect(find.text('عيد الفطر مبارك'), findsOneWidget);
+    await shot(tester, 'eid_day');
+  });
+
+  testWidgets('الأوضاع ورمضان في الإعدادات', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رمضان والعيد'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'season_settings');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الإجازة والسفر والإيقاف'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'modes');
+    await tester.tap(find.text('سفر'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'mode_travel');
+  });
+
+  testWidgets('وضع الإجازة في يومي', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        modes: const [
+          LifeMode(
+            id: 'v',
+            kind: ModeKind.vacation,
+            from: Day(2026, 11, 25),
+            to: Day(2026, 11, 30),
+          ),
+        ],
+      ),
+    );
+    expect(find.text('إجازة حتى 30 نوفمبر'), findsOneWidget);
+    await shot(tester, 'vacation_day');
+  });
+
+  testWidgets('مشاركة مشاوير الأولاد', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        partner: const PartnerShare(
+          name: 'أم عيسى',
+          runs: {'kid:salma:drop': RunAssign(RunWho.partner)},
+        ),
+      ),
+    );
+    await tester.tap(find.text('روتيني'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مشاركة مع الزوج/الزوجة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'partner');
+  });
+
+  testWidgets('التهيئة', (tester) async {
+    await pumpApp(tester, data: const AppData());
+    await shot(tester, 'onboard_welcome');
+    await tester.tap(find.text('ابدأ'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_city');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('دراسة جامعية'));
+    await tester.tap(find.text('أطفال'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_about');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_day');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_interests');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_people');
+    await tester.tap(find.text('أضيفهم بعدين'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_summary');
+  });
+}

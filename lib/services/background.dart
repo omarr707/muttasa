@@ -1,0 +1,72 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:workmanager/workmanager.dart';
+
+import '../main.dart' show boot;
+import '../state/providers.dart';
+import 'home_widget_sync.dart';
+import 'notifications.dart';
+
+/// اسم المهمة (ونفسه معرّف BGTask في iOS: Info.plist وAppDelegate).
+const refreshTask = 'app.muttasa.refresh';
+
+/// كل كم ساعة يجدد التنبيهات بدون ما يفتح المستخدم التطبيق: أندرويد
+/// WorkManager، وiOS Background App Refresh (النظام يقرر الوقت الفعلي).
+Future<void> registerBackgroundRefresh() async {
+  if (kIsWeb ||
+      !(defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
+    return;
+  }
+  try {
+    await Workmanager().initialize(backgroundDispatcher);
+    await Workmanager().registerPeriodicTask(
+      refreshTask,
+      refreshTask,
+      frequency: const Duration(hours: 6),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+    );
+  } catch (e) {
+    debugPrint('تعذّر تسجيل مهمة الخلفية: $e');
+  }
+}
+
+@pragma('vm:entry-point')
+void backgroundDispatcher() {
+  Workmanager().executeTask((task, _) async {
+    WidgetsFlutterBinding.ensureInitialized();
+    try {
+      await refreshNotificationsInBackground();
+      return true;
+    } catch (e) {
+      debugPrint('مهمة الخلفية: $e');
+      return false;
+    }
+  });
+}
+
+/// يفتح البيانات ويعيد جدولة التنبيهات للأيام الجاية.
+Future<void> refreshNotificationsInBackground() async {
+  final c = ProviderContainer(overrides: await boot());
+  try {
+    final data = c.read(appDataProvider);
+    if (!data.onboarded) return;
+    await NotificationService.instance.init();
+    await NotificationService.instance.reschedule(
+      notificationWindow(
+        c.read(engineProvider),
+        data.settings,
+        c.read(todayProvider),
+        c.read(nowMinuteProvider),
+        goals: data.goals,
+      ),
+    );
+    await syncHomeWidget(
+      c.read(engineProvider).day(c.read(todayProvider)),
+      c.read(nowMinuteProvider),
+    );
+  } finally {
+    c.dispose();
+  }
+}

@@ -1,0 +1,273 @@
+import 'dart:async';
+
+import 'package:battery_plus/battery_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:schedule_core/schedule_core.dart';
+
+import 'core/art/logo.dart';
+import 'core/art/scene.dart';
+import 'core/theme.dart';
+import 'features/day/now_tag.dart' show scrollToNowProvider;
+import 'router.dart';
+import 'services/contact_actions.dart';
+import 'services/backup.dart';
+import 'services/home_widget_sync.dart';
+import 'services/notifications.dart';
+import 'state/providers.dart';
+
+class MuttasaApp extends ConsumerStatefulWidget {
+  const MuttasaApp({super.key, this.notifications = true});
+
+  /// يُطفأ في الاختبارات.
+  final bool notifications;
+
+  @override
+  ConsumerState<MuttasaApp> createState() => _MuttasaAppState();
+}
+
+class _MuttasaAppState extends ConsumerState<MuttasaApp>
+    with WidgetsBindingObserver {
+  Timer? _debounce;
+  StreamSubscription<NotificationTap>? _taps;
+
+  /// وضع توفير البطارية: نوقف حركة الرسومات لحالها.
+  bool _saver = false;
+
+  /// افتتاح الشعار عند تشغيل التطبيق (ما يظهر في الاختبارات).
+  late bool _intro = widget.notifications;
+  bool _introFading = false;
+
+  Future<void> _checkSaver() async {
+    if (!widget.notifications) return;
+    try {
+      final v = await Battery().isInBatterySaveMode;
+      if (mounted && v != _saver) setState(() => _saver = v);
+    } catch (_) {}
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    SceneLib.load();
+    _checkSaver();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onOpen());
+    if (widget.notifications) {
+      _taps = NotificationService.instance.taps.stream.listen(_handleTap);
+      final launch = NotificationService.instance.launchTap;
+      if (launch != null) {
+        NotificationService.instance.launchTap = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _handleTap(launch));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _debounce?.cancel();
+    _taps?.cancel();
+    super.dispose();
+  }
+
+  DateTime? _pausedAt;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _pausedAt = DateTime.now();
+    if (state == AppLifecycleState.resumed) {
+      _onOpen();
+      _checkSaver();
+      // رجع بعد أكثر من دقيقتين: نمرّر للعنصر الحالي. أقل من كذا: مكانه.
+      final away = _pausedAt == null
+          ? Duration.zero
+          : DateTime.now().difference(_pausedAt!);
+      if (away > const Duration(minutes: 2)) {
+        ref.read(scrollToNowProvider.notifier).request();
+      }
+    }
+  }
+
+  /// عند الفتح: تحديث الساعة، إقفال الأيام الماضية، وإعادة جدولة التنبيهات.
+  Future<void> _onOpen() async {
+    ref.read(clockProvider.notifier).refresh();
+    if (!ref.read(appDataProvider).onboarded) return;
+    await ref.read(appDataProvider.notifier).closePastDays();
+    await ref.read(appDataProvider.notifier).autoEndTimers();
+    if (widget.notifications) {
+      // نسخة تلقائية يومية على الجهاز.
+      unawaited(
+        BackupService.autoBackup(
+          ref.read(appDataProvider.notifier).exportBackup(),
+          ref.read(todayProvider),
+        ),
+      );
+    }
+    if (widget.notifications) {
+      await ref.read(appDataProvider.notifier).refreshCalendar();
+    }
+    _scheduleSoon();
+  }
+
+  void _scheduleSoon() {
+    if (!widget.notifications) return;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 800), () {
+      if (!mounted || !ref.read(appDataProvider).onboarded) return;
+      final engine = ref.read(engineProvider);
+      final s = ref.read(appDataProvider).settings;
+      final today = ref.read(todayProvider);
+      final now = ref.read(nowMinuteProvider);
+      NotificationService.instance.reschedule(
+        notificationWindow(
+          engine,
+          s,
+          today,
+          now,
+          goals: ref.read(appDataProvider).goals,
+        ),
+      );
+      unawaited(syncHomeWidget(engine.day(today), now));
+    });
+  }
+
+  Future<void> _handleTap(NotificationTap t) async {
+    final ctrl = ref.read(appDataProvider.notifier);
+    final plan = ref.read(dayPlanProvider(t.date));
+    final item = plan.byKey(t.itemKey);
+    if (item != null && t.action == 'done') {
+      await ctrl.markDone(t.date, item);
+    } else if (item != null && t.action == 'call') {
+      final person = ref
+          .read(appDataProvider)
+          .people
+          .where((p) => p.id == item.personId)
+          .firstOrNull;
+      if (person != null) await openContact(person, call: true);
+    } else if (item != null && t.action == 'snooze') {
+      final slot = postponeHourSlot(plan, item, ref.read(nowMinuteProvider));
+      if (slot != null) await ctrl.postponeHour(t.date, item, slot);
+    }
+    ref.read(selectedDayProvider.notifier).set(t.date);
+    ref
+        .read(routerProvider)
+        .go(
+          item == null
+              ? '/day'
+              : '/day?focus=${Uri.encodeQueryComponent(t.itemKey)}',
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // أي تغيير في الجدول يعيد حساب التنبيهات القادمة.
+    ref.listen(engineProvider, (_, _) => _scheduleSoon());
+    ref.listen(todayProvider, (_, _) => _onOpen());
+    final router = ref.watch(routerProvider);
+    final s = ref.watch(appDataProvider.select((d) => d.settings));
+    useArabicDigits = s.arabicDigits;
+    return MaterialApp.router(
+      title: 'مُتَّسَع',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: switch (s.theme) {
+        ThemePref.system => ThemeMode.system,
+        ThemePref.light => ThemeMode.light,
+        ThemePref.dark => ThemeMode.dark,
+      },
+      // حجم الخط من الإعدادات، مع سقف لتكبير النظام حتى لا تلتف العناوين.
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        final system = mq.textScaler.scale(10) / 10;
+        final scale = s.fontSize.factor * system.clamp(.85, 1.1);
+        // «تقليل الحركة»: من الجوال، أو من الإعدادات، أو مع توفير البطارية.
+        final still = mq.disableAnimations || !s.motion || _saver;
+        Widget app = MediaQuery(
+          data: mq.copyWith(
+            textScaler: TextScaler.linear(scale),
+            disableAnimations: still,
+          ),
+          child: child!,
+        );
+        if (_intro) {
+          app = Stack(
+            children: [
+              app,
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: _introFading,
+                  child: AnimatedOpacity(
+                    opacity: _introFading ? 0 : 1,
+                    duration: const Duration(milliseconds: 280),
+                    onEnd: () => setState(() => _intro = false),
+                    child: _IntroSplash(
+                      onDone: () =>
+                          Future.delayed(const Duration(milliseconds: 250), () {
+                            if (mounted) setState(() => _introFading = true);
+                          }),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return app;
+      },
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      routerConfig: router,
+    );
+  }
+}
+
+/// الافتتاح: المربعات تتجمع من الزوايا، ثم «الحين» المرجاني، ثم الاسم.
+class _IntroSplash extends StatefulWidget {
+  const _IntroSplash({required this.onDone});
+  final VoidCallback onDone;
+  @override
+  State<_IntroSplash> createState() => _IntroSplashState();
+}
+
+class _IntroSplashState extends State<_IntroSplash> {
+  bool _name = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (mounted) setState(() => _name = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return ColoredBox(
+      color: c.page,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LogoMark(
+              size: 112,
+              center: c.coral,
+              motion: LogoMotion.intro,
+              onDone: widget.onDone,
+            ),
+            const SizedBox(height: 14),
+            AnimatedOpacity(
+              opacity: _name ? 1 : 0,
+              duration: const Duration(milliseconds: 400),
+              child: const Wordmark(height: 44),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

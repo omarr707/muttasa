@@ -1,0 +1,1267 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:schedule_core/schedule_core.dart';
+
+import 'feedback_sheet.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../../data/defaults.dart';
+import '../../services/backup.dart';
+import '../../services/location.dart';
+import '../../services/notifications.dart';
+import '../../state/providers.dart';
+import '../routine/labels.dart';
+import '../routine/preview.dart';
+import '../routine/rule_editors.dart';
+import 'outings_screen.dart';
+import 'season_screens.dart';
+
+void pushPage(BuildContext context, Widget page) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+/// صفحة فرعية بعنوان وقائمة.
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title)),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        children: children,
+      ),
+    ),
+  );
+}
+
+/// تبويب «الإعدادات»: أربع مجموعات بدل قائمة طويلة.
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(appDataProvider);
+    final p = data.profile;
+    if (p == null) return const SizedBox.shrink();
+    final s = data.settings;
+    final ctrl = ref.read(appDataProvider.notifier);
+    final defaults = ref.watch(defaultsProvider);
+    final work = ref
+        .watch(engineProvider)
+        .rulesOn(ref.watch(todayProvider))
+        .where((r) => r.config is WorkConfig)
+        .firstOrNull;
+    final contacts = data.contacts;
+
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            const Text('الإعدادات', style: T.brand),
+            SettingsGroup(
+              title: 'يومك',
+              children: [
+                SettingsRow(
+                  icon: Icons.location_on_outlined,
+                  title: 'المدينة',
+                  value: p.city,
+                  onTap: () => pickCity(context, ref, defaults, p),
+                ),
+                SettingsRow(
+                  icon: Icons.schedule,
+                  title: 'النوم والدوام',
+                  value: work == null
+                      ? fmtRange(p.wake, p.sleep)
+                      : '${fmtRange(p.wake, p.sleep)} · دوام',
+                  onTap: () => pushPage(context, const SleepWorkPage()),
+                ),
+                if (p.islam)
+                  SettingsRow(
+                    icon: Icons.mosque_outlined,
+                    title: 'أوقات الصلاة',
+                    value: p.calcMethod.label,
+                    onTap: () => pushPage(context, const PrayerTimesPage()),
+                  ),
+              ],
+            ),
+            SettingsGroup(
+              title: 'المواسم والأوضاع',
+              children: [
+                if (p.islam)
+                  SettingsRow(
+                    icon: Icons.nightlight_outlined,
+                    title: 'رمضان والعيد',
+                    value: s.season.fasting.label,
+                    onTap: () => pushPage(context, const RamadanPage()),
+                  ),
+                SettingsRow(
+                  icon: Icons.luggage_outlined,
+                  title: 'الإجازة والسفر والإيقاف',
+                  value: _modeValue(data.modes, ref.watch(todayProvider)),
+                  onTap: () => pushPage(context, const ModesPage()),
+                ),
+                SettingsRow(
+                  icon: Icons.calendar_month_outlined,
+                  title: 'التقويمات',
+                  value: data.calendar.linked
+                      ? '${nums(data.calendar.calendars.length)} مربوط'
+                      : 'غير مربوط',
+                  onTap: () => pushPage(context, const CalendarsPage()),
+                ),
+              ],
+            ),
+            SettingsGroup(
+              title: 'الإضافات',
+              children: [
+                SettingsRow(
+                  icon: Icons.local_cafe_outlined,
+                  title: 'الطلعات والتسوق',
+                  subtitle: outingsSummary(contacts),
+                  onTap: () => pushPage(context, const OutingsPage()),
+                ),
+                SettingsRow(
+                  icon: Icons.auto_stories_outlined,
+                  title: 'المحتوى الديني',
+                  subtitle: 'الأذكار، القرآن، الجمعة',
+                  toggle: p.islam,
+                  onToggle: (v) => ctrl.updateProfile(
+                    p.copyWith(religion: v ? Religion.islam : Religion.none),
+                  ),
+                ),
+                for (final k in const ['health', 'mother'])
+                  _PackRow(packKey: k),
+                SettingsRow(
+                  icon: Icons.track_changes,
+                  title: 'الأهداف',
+                  toggle: s.goalsEnabled,
+                  onToggle: (v) =>
+                      ctrl.updateSettings(s.copyWith(goalsEnabled: v)),
+                ),
+              ],
+            ),
+            SettingsGroup(
+              title: 'التنبيهات والمظهر',
+              children: [
+                SettingsRow(
+                  icon: Icons.notifications_none,
+                  title: 'التنبيهات',
+                  value: s.leadMinutes == 0
+                      ? 'في الوقت'
+                      : 'قبل المهمة بـ ${nums(s.leadMinutes)} د',
+                  onTap: () => pushPage(context, const NotificationsPage()),
+                ),
+                SettingsRow(
+                  icon: Icons.palette_outlined,
+                  title: 'المظهر',
+                  value: '${s.theme.label} · خط ${s.fontSize.label}',
+                  onTap: () => pushPage(context, const AppearancePage()),
+                ),
+              ],
+            ),
+            SettingsGroup(
+              title: 'بياناتك',
+              children: [
+                SettingsRow(
+                  icon: Icons.person_outline,
+                  title: 'الاسم',
+                  value: p.name.isEmpty ? 'بدون اسم' : p.name,
+                  onTap: () async {
+                    final name = await askText(context, 'الاسم', p.name);
+                    if (name != null) {
+                      await ctrl.updateProfile(p.copyWith(name: name));
+                    }
+                  },
+                ),
+                SettingsRow(
+                  icon: Icons.cloud_upload_outlined,
+                  title: 'النسخ الاحتياطي',
+                  subtitle: 'تصدير واسترجاع بملف',
+                  onTap: () => pushPage(context, const DataPage()),
+                ),
+                SettingsRow(
+                  icon: Icons.lock_outline,
+                  title: 'الخصوصية',
+                  subtitle: 'بياناتك على جهازك فقط، في قاعدة مشفّرة',
+                  onTap: () => pushPage(context, const DataPage()),
+                ),
+              ],
+            ),
+            SettingsGroup(
+              children: [
+                SettingsRow(
+                  icon: Icons.feedback_outlined,
+                  title: 'أرسل ملاحظة',
+                  subtitle: 'فكرة، مشكلة، أو شي ما فهمته',
+                  onTap: () => showFeedbackSheet(context, ref),
+                ),
+                SettingsRow(
+                  icon: Icons.restart_alt,
+                  title: 'إعادة ضبط التطبيق',
+                  subtitle: 'تبدأ التهيئة من جديد، وتنحذف البيانات من الجهاز',
+                  danger: true,
+                  onTap: () => confirmReset(context, ref),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: Text(
+                'مُتَّسَع ${nums(appVersion)}',
+                style: T.micro.copyWith(color: context.c.muted),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _modeValue(List<LifeMode> modes, Day today) {
+  final now = modes.where((m) => m.covers(today)).firstOrNull;
+  if (now != null) return '${now.kind.label} الآن';
+  final next = modes.where((m) => m.from.isAfter(today)).firstOrNull;
+  if (next != null) return '${next.kind.label} ${fmtDayShort(next.from)}';
+  return 'لا شيء';
+}
+
+/// النوم والدوام.
+class SleepWorkPage extends ConsumerWidget {
+  const SleepWorkPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(appDataProvider.select((d) => d.profile))!;
+    final ctrl = ref.read(appDataProvider.notifier);
+    final today = ref.watch(todayProvider);
+    final work = ref
+        .watch(engineProvider)
+        .rulesOn(today, includePaused: true)
+        .where((r) => r.config is WorkConfig)
+        .firstOrNull;
+    return SettingsPage(
+      title: 'النوم والدوام',
+      children: [
+        SettingsGroup(
+          title: 'النوم',
+          children: [
+            SettingsRow(
+              icon: Icons.wb_twilight,
+              title: 'أصحى مع الفجر',
+              subtitle: 'يتحرك مع الفجر في مدينتك كل يوم',
+              toggle: p.wakeFajr != null,
+              onToggle: (v) => ctrl.updateProfile(
+                p.copyWith(wakeFajr: () => v ? -20 : null),
+              ),
+            ),
+            if (p.wakeFajr case final off?)
+              WakeFajrRow(
+                offset: off,
+                onChanged: (v) =>
+                    ctrl.updateProfile(p.copyWith(wakeFajr: () => v)),
+              )
+            else
+              SettingsRow(
+                icon: Icons.alarm,
+                title: 'أصحى',
+                value: fmtTime(p.wake),
+                onTap: () async {
+                  final t = await pickTime(
+                    context,
+                    initial: p.wake,
+                    title: 'أصحى',
+                  );
+                  if (t != null) {
+                    await ctrl.updateProfile(p.copyWith(wake: t));
+                  }
+                },
+              ),
+            SettingsRow(
+              icon: Icons.bedtime_outlined,
+              title: 'أنام',
+              value: fmtTime(p.sleep),
+              onTap: () async {
+                final t = await pickTime(
+                  context,
+                  initial: p.sleep,
+                  title: 'أنام',
+                );
+                if (t != null) await ctrl.updateProfile(p.copyWith(sleep: t));
+              },
+            ),
+            Builder(
+              builder: (context) {
+                final e = ref.watch(engineProvider);
+                final today = ref.watch(todayProvider);
+                final wake = e.wakeOn(today.next);
+                final bed = e.suggestedBedtime(today.next);
+                final gap = (wake - p.sleep) % minutesPerDay;
+                return SettingsRow(
+                  icon: Icons.tips_and_updates_outlined,
+                  title: 'وقت نوم مقترح ${fmtTime(bed)}',
+                  subtitle: gap < 7 * 60
+                      ? 'نومك الحالي ${fmtDuration(gap)} فقط. ${fmtTime(bed)} يكمل لك 7 ساعات'
+                      : 'يكمل لك 7 ساعات قبل صحيانك ${fmtTime(wake)}',
+                  onTap: gap < 7 * 60
+                      ? () => ctrl.updateProfile(p.copyWith(sleep: bed))
+                      : null,
+                );
+              },
+            ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'الدوام',
+          children: [
+            SettingsRow(
+              icon: Icons.work_outline,
+              title: work == null ? 'أضف دوامك' : 'الدوام',
+              subtitle: work == null
+                  ? 'ثابت أو ورديات، مع الاستراحة'
+                  : ruleSummary(work.config),
+              onTap: () async {
+                final initial =
+                    work?.config ??
+                    WorkConfig(
+                      days: {
+                        for (final d in workdays(p.weekend))
+                          d: [
+                            const WorkPeriod(
+                              450,
+                              930,
+                              breakStart: 720,
+                              breakEnd: 750,
+                            ),
+                          ],
+                      },
+                    );
+                final cfg = await editRuleConfig(
+                  context,
+                  initial,
+                  weekend: p.weekend,
+                );
+                if (cfg == null || !context.mounted) return;
+                await saveWithPreview(context, ref, work, cfg, key: 'work');
+              },
+            ),
+            if (work != null)
+              SettingsRow(
+                icon: Icons.delete_outline,
+                title: 'بدون دوام',
+                danger: true,
+                onTap: () => ctrl.removeRule('work', from: today),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// أوقات الصلاة: طريقة الحساب، الإزاحة الهجرية، والسنن.
+class PrayerTimesPage extends ConsumerWidget {
+  const PrayerTimesPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(appDataProvider.select((d) => d.profile))!;
+    final ctrl = ref.read(appDataProvider.notifier);
+    final today = ref.watch(todayProvider);
+    final plan = ref.watch(dayPlanProvider(today));
+    final rule = ref
+        .watch(engineProvider)
+        .rulesOn(today, includePaused: true)
+        .where((r) => r.config is PrayersConfig)
+        .firstOrNull;
+    final pr = plan.prayers;
+    return SettingsPage(
+      title: 'أوقات الصلاة',
+      children: [
+        SettingsGroup(
+          title: 'اليوم في ${p.city}',
+          children: [
+            for (final (n, m) in [
+              ('الفجر', pr.fajr),
+              ('الشروق', pr.sunrise),
+              (today.weekday == DateTime.friday ? 'الجمعة' : 'الظهر', pr.dhuhr),
+              ('العصر', pr.asr),
+              ('المغرب', pr.maghrib),
+              ('العشاء', pr.isha),
+            ])
+              SettingsRow(title: n, value: fmtTime(m)),
+          ],
+        ),
+        SettingsGroup(
+          title: 'الحساب',
+          children: [
+            SettingsRow(
+              title: 'طريقة الحساب',
+              value: p.calcMethod.label,
+              onTap: () async {
+                final m = await showModalBottomSheet<CalcMethod>(
+                  useRootNavigator: true,
+                  context: context,
+                  builder: (ctx) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final m in CalcMethod.values)
+                          ListTile(
+                            title: Text(m.label),
+                            trailing: m == p.calcMethod
+                                ? const Icon(Icons.check)
+                                : null,
+                            onTap: () => Navigator.pop(ctx, m),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+                if (m != null) {
+                  await ctrl.updateProfile(p.copyWith(calcMethod: m));
+                }
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'إزاحة التاريخ الهجري',
+                      style: T.body.copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  Segmented<int>(
+                    small: true,
+                    values: const [-1, 0, 1],
+                    labels: [nums('-1'), nums('0'), nums('+1')],
+                    selected: p.hijriOffset,
+                    onChanged: (v) =>
+                        ctrl.updateProfile(p.copyWith(hijriOffset: v)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (rule != null)
+          SettingsGroup(
+            title: 'الصلوات في جدولك',
+            children: [
+              SettingsRow(
+                title: 'المكان والسنن والتتبع',
+                subtitle: ruleSummary(rule.config, city: p.city),
+                onTap: () async {
+                  final cfg = await editRuleConfig(
+                    context,
+                    rule.config,
+                    weekend: p.weekend,
+                  );
+                  if (cfg == null || !context.mounted) return;
+                  await saveWithPreview(context, ref, rule, cfg);
+                },
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// التنبيهات.
+class NotificationsPage extends ConsumerWidget {
+  const NotificationsPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appDataProvider.select((d) => d.settings));
+    final ctrl = ref.read(appDataProvider.notifier);
+    Future<int?> choose(
+      String title,
+      List<int> values,
+      String Function(int) label,
+      int current,
+    ) => showModalBottomSheet<int>(
+      useRootNavigator: true,
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SheetHeader(title),
+            ),
+            for (final v in values)
+              ListTile(
+                title: Text(label(v)),
+                trailing: v == current ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, v),
+              ),
+          ],
+        ),
+      ),
+    );
+    return SettingsPage(
+      title: 'التنبيهات',
+      children: [
+        SettingsGroup(
+          title: 'ما ينبّهك',
+          children: [
+            for (final k in NotifyKind.values)
+              if (k != NotifyKind.suggestions)
+                SettingsRow(
+                  title: k.label,
+                  subtitle: switch (k) {
+                    NotifyKind.prayer => 'في وقتها، ولا تتأثر بأوقات الهدوء',
+                    NotifyKind.water => 'في وقتها',
+                    _ => 'قبلها بـ ${nums(s.leadMinutes)} دقائق',
+                  },
+                  toggle: s.notifyEnabled.contains(k),
+                  onToggle: (v) => ctrl.updateSettings(
+                    s.copyWith(
+                      notifyEnabled: v
+                          ? {...s.notifyEnabled, k}
+                          : ({...s.notifyEnabled}..remove(k)),
+                    ),
+                  ),
+                ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'عبارات تحفيزية',
+          children: [
+            SettingsRow(
+              icon: Icons.format_quote_outlined,
+              title: 'عبارة تشجعك',
+              subtitle:
+                  'نختارها حسب يومك: يوم قوي، يوم صعب، بداية الأسبوع، أو قربك من هدف',
+              toggle: s.motivation.enabled,
+              onToggle: (v) => ctrl.updateSettings(
+                s.copyWith(motivation: s.motivation.copyWith(enabled: v)),
+              ),
+            ),
+            if (s.motivation.enabled) ...[
+              SettingsRow(
+                title: 'كم مرة',
+                value: s.motivation.freq.label,
+                onTap: () async {
+                  final v = await choose(
+                    'كم مرة',
+                    [for (final f in PhraseFreq.values) f.index],
+                    (i) => PhraseFreq.values[i].label,
+                    s.motivation.freq.index,
+                  );
+                  if (v != null) {
+                    await ctrl.updateSettings(
+                      s.copyWith(
+                        motivation: s.motivation.copyWith(
+                          freq: PhraseFreq.values[v],
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+              SettingsRow(
+                title: 'الوقت',
+                value: fmtTime(s.motivation.minute),
+                onTap: () async {
+                  final t = await pickTime(
+                    context,
+                    initial: s.motivation.minute,
+                    title: 'وقت العبارة',
+                  );
+                  if (t != null) {
+                    await ctrl.updateSettings(
+                      s.copyWith(motivation: s.motivation.copyWith(minute: t)),
+                    );
+                  }
+                },
+              ),
+            ],
+          ],
+        ),
+        SettingsGroup(
+          title: 'كافئ نفسك',
+          children: [
+            SettingsRow(
+              icon: Icons.card_giftcard_outlined,
+              title: 'اقترح لي مكافأة',
+              subtitle:
+                  'لما تلتزم بشي، نقترح مكافأة بسيطة. مرة بالأسبوع بالأكثر',
+              toggle: s.rewards.enabled,
+              onToggle: (v) => ctrl.updateSettings(
+                s.copyWith(rewards: s.rewards.copyWith(enabled: v)),
+              ),
+            ),
+            if (s.rewards.enabled)
+              SettingsRow(
+                title: 'الميزانية',
+                value: s.rewards.budget.label,
+                onTap: () async {
+                  final v = await choose(
+                    'الميزانية',
+                    [for (final b in RewardBudget.values) b.index],
+                    (i) => RewardBudget.values[i].label,
+                    s.rewards.budget.index,
+                  );
+                  if (v != null) {
+                    await ctrl.updateSettings(
+                      s.copyWith(
+                        rewards: s.rewards.copyWith(
+                          budget: RewardBudget.values[v],
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'التوقيت',
+          children: [
+            SettingsRow(
+              title: 'قبل الموعد بـ',
+              value: s.leadMinutes == 0
+                  ? 'في وقته'
+                  : '${nums(s.leadMinutes)} دقائق',
+              onTap: () async {
+                final v = await choose(
+                  'قبل الموعد بـ',
+                  const [0, 5, 10, 15, 30],
+                  (v) => v == 0 ? 'في وقته' : '${nums(v)} دقائق',
+                  s.leadMinutes,
+                );
+                if (v != null) {
+                  await ctrl.updateSettings(s.copyWith(leadMinutes: v));
+                }
+              },
+            ),
+            SettingsRow(
+              title: 'أوقات الهدوء',
+              value: fmtRange(s.quietStart, s.quietEnd),
+              onTap: () async {
+                final a = await pickTime(
+                  context,
+                  initial: s.quietStart,
+                  title: 'بداية الهدوء',
+                );
+                if (a == null || !context.mounted) return;
+                final b = await pickTime(
+                  context,
+                  initial: s.quietEnd,
+                  title: 'نهاية الهدوء',
+                );
+                if (b != null) {
+                  await ctrl.updateSettings(
+                    s.copyWith(quietStart: a, quietEnd: b),
+                  );
+                }
+              },
+            ),
+            SettingsRow(
+              title: 'الحد اليومي',
+              subtitle:
+                  'الصلاة خارج الحد. إذا زاد نشيل العبارات والاقتراحات أول، بعدها الماء',
+              value: '${nums(s.dailyCap)} تنبيه',
+              onTap: () async {
+                final v = await choose(
+                  'الحد اليومي',
+                  const [6, 8, 12, 16, 24],
+                  (v) => nums(v),
+                  s.dailyCap,
+                );
+                if (v != null) {
+                  await ctrl.updateSettings(s.copyWith(dailyCap: v));
+                }
+              },
+            ),
+            SettingsRow(
+              title: 'التدوين قبل النوم بـ 20 د',
+              subtitle: 'سؤال واحد، وما يدخل في الإنجاز',
+              toggle: s.journal,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(journal: v)),
+            ),
+            SettingsRow(
+              title: '«راجع يومك» قبل النوم',
+              toggle: s.eveningReview,
+              onToggle: (v) =>
+                  ctrl.updateSettings(s.copyWith(eveningReview: v)),
+            ),
+            SettingsRow(
+              title: 'الحد اليومي للوقت الاختياري',
+              value: fmtDuration(s.optionalCapMinutes),
+              onTap: () async {
+                final v = await choose(
+                  'الوقت الاختياري',
+                  const [60, 120, 180, 240, 300],
+                  fmtDuration,
+                  s.optionalCapMinutes,
+                );
+                if (v != null) {
+                  await ctrl.updateSettings(s.copyWith(optionalCapMinutes: v));
+                }
+              },
+            ),
+          ],
+        ),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              title: 'تنبيهات اليوم',
+              subtitle: 'ما يُرسل وما أُسقط مع السبب',
+              onTap: () => previewNotifications(context, ref),
+            ),
+            SettingsRow(
+              title: 'إذن التنبيهات',
+              onTap: () async {
+                final ok = await NotificationService.instance
+                    .requestPermissions();
+                if (context.mounted) {
+                  toast(
+                    context,
+                    ok
+                        ? 'التنبيهات مفعّلة'
+                        : 'الإذن مرفوض. فعّله من إعدادات الجهاز.',
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// المظهر: الثيم وحجم الخط والأرقام.
+class AppearancePage extends ConsumerWidget {
+  const AppearancePage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final s = ref.watch(appDataProvider.select((d) => d.settings));
+    final ctrl = ref.read(appDataProvider.notifier);
+    Widget label(String t) => Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 20, 4, 8),
+      child: Text(t, style: T.label.copyWith(color: c.muted)),
+    );
+    final scale = s.fontSize.factor;
+    return SettingsPage(
+      title: 'المظهر',
+      children: [
+        label('الثيم'),
+        Segmented<ThemePref>(
+          values: ThemePref.values,
+          labels: [for (final t in ThemePref.values) t.label],
+          selected: s.theme,
+          onChanged: (v) => ctrl.updateSettings(s.copyWith(theme: v)),
+        ),
+        label('حجم الخط'),
+        Segmented<FontSize>(
+          values: FontSize.values,
+          labels: [for (final f in FontSize.values) f.label],
+          selected: s.fontSize,
+          onChanged: (v) => ctrl.updateSettings(s.copyWith(fontSize: v)),
+        ),
+        const SizedBox(height: 12),
+        // معاينة حيّة لبطاقة بنفس الحجم المختار.
+        MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(R.md),
+              border: Border.all(color: c.line),
+            ),
+            child: Row(
+              children: [
+                const IconSquare(Icons.mosque_outlined),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('صلاة العصر', maxLines: 1, style: T.cardTitle),
+                      Text(
+                        '${fmtRange(15 * 60 + 15, 15 * 60 + 27)} · معاينة',
+                        maxLines: 1,
+                        style: T.meta.copyWith(color: c.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 30,
+                  height: 30,
+                  margin: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c.lineStrong, width: 1.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        label('الأرقام'),
+        Segmented<bool>(
+          values: const [false, true],
+          labels: const ['123', '١٢٣'],
+          selected: s.arabicDigits,
+          onChanged: (v) => ctrl.updateSettings(s.copyWith(arabicDigits: v)),
+        ),
+        label('التاريخ في الرأس'),
+        Segmented<HeaderDate>(
+          values: HeaderDate.values,
+          labels: [for (final h in HeaderDate.values) h.label],
+          selected: s.headerDate,
+          onChanged: (v) => ctrl.updateSettings(s.copyWith(headerDate: v)),
+        ),
+        SettingsGroup(
+          title: 'الجدول',
+          children: [
+            SettingsRow(
+              icon: Icons.water_drop_outlined,
+              title: 'عرض التذكيرات القصيرة في الجدول',
+              toggle: s.showLines,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(showLines: v)),
+            ),
+            SettingsRow(
+              icon: Icons.density_small,
+              title: 'عرض مضغوط',
+              subtitle: 'بطاقات أقصر',
+              toggle: s.compact,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(compact: v)),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'الأصوات والحركات',
+          children: [
+            SettingsRow(
+              icon: Icons.volume_up_outlined,
+              title: 'الأصوات',
+              subtitle: 'تمّ، اكتمال اليوم، الماء، الأوسمة',
+              toggle: s.sounds,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(sounds: v)),
+            ),
+            SettingsRow(
+              icon: Icons.vibration,
+              title: 'الاهتزاز',
+              subtitle: 'خفيف مع «تمّ» والوسام',
+              toggle: s.haptics,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(haptics: v)),
+            ),
+            SettingsRow(
+              icon: Icons.animation,
+              title: 'تقليل الحركة',
+              subtitle:
+                  'الرسومات والشعار ثابتة. تتوقف لحالها مع توفير البطارية أو «تقليل الحركة» في الجوال',
+              toggle: !s.motion,
+              onToggle: (v) => ctrl.updateSettings(s.copyWith(motion: !v)),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            'تسكت لحالها إذا الجوال على الصامت، ووقت الصلاة، ووقت النوم.',
+            style: T.micro.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// بياناتك: النسخ الاحتياطي، الخصوصية، البدء من جديد.
+class DataPage extends ConsumerWidget {
+  const DataPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ctrl = ref.read(appDataProvider.notifier);
+    return SettingsPage(
+      title: 'بياناتك',
+      children: [
+        SettingsGroup(
+          title: 'النسخ الاحتياطي',
+          children: [
+            SettingsRow(
+              icon: Icons.ios_share,
+              title: 'صدّر نسخة',
+              subtitle: 'ملف فيه كل بياناتك. احفظه في مكان آمن.',
+              onTap: () => BackupService.export(
+                ctrl.exportBackup(),
+                ref.read(todayProvider),
+              ),
+            ),
+            SettingsRow(
+              icon: Icons.restore,
+              title: 'استرجع من نسخة',
+              subtitle: 'نعرض ملخصها قبل الاستبدال',
+              onTap: () => importBackup(context, ref),
+            ),
+            SettingsRow(
+              icon: Icons.history,
+              title: 'النسخ التلقائية',
+              subtitle: 'نسخة كل يوم على جهازك، آخر 7 أيام',
+              onTap: () => restoreAuto(context, ref),
+            ),
+          ],
+        ),
+        const SettingsGroup(
+          title: 'الخصوصية',
+          children: [
+            SettingsRow(
+              icon: Icons.lock_outline,
+              title: 'على جهازك فقط',
+              subtitle:
+                  'قاعدة مشفّرة. لا حساب ولا خادم في هذه المرحلة. أرقام جهات الاتصال لا تُرفع لأي مكان.',
+            ),
+          ],
+        ),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              icon: Icons.delete_forever_outlined,
+              title: 'ابدأ من جديد',
+              subtitle: 'يحذف كل البيانات من هذا الجهاز',
+              danger: true,
+              onTap: () => confirmReset(context, ref),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// «إعادة ضبط التطبيق»: تأكيد ثم حذف كل البيانات والرجوع للتهيئة.
+Future<void> confirmReset(BuildContext context, WidgetRef ref) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('نعيد ضبط التطبيق؟'),
+      content: const Text(
+        'روتينك وسجلاتك تنحذف من هذا الجهاز وتبدأ التهيئة من أول. صدّر نسخة قبل إذا تبغى.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('أعد الضبط'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) {
+    await ref.read(appDataProvider.notifier).resetAll();
+    if (context.mounted) context.go('/onboarding');
+  }
+}
+
+Future<String?> askText(BuildContext context, String title, String initial) {
+  final ctl = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: TextField(controller: ctl, autofocus: true),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
+          child: const Text('احفظ'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> pickCity(
+  BuildContext context,
+  WidgetRef ref,
+  Defaults defaults,
+  UserProfile p,
+) async {
+  final picked = await showModalBottomSheet<(Country, City)>(
+    useRootNavigator: true,
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * .8,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: Icon(Icons.my_location, color: ctx.c.accent),
+              title: const Text('استخدم موقعي'),
+              subtitle: const Text('مرة واحدة، ولا نتتبّع موقعك'),
+              onTap: () async {
+                try {
+                  final f = await locateMe(defaults);
+                  if (ctx.mounted) Navigator.pop(ctx, (f.country, f.city));
+                } catch (e) {
+                  if (ctx.mounted) {
+                    toast(
+                      ctx,
+                      e is LocationException
+                          ? e.message
+                          : 'ما قدرنا نحدد موقعك الحين',
+                    );
+                  }
+                }
+              },
+            ),
+            for (final co in defaults.countries) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  co.name,
+                  style: T.label.copyWith(color: ctx.c.muted),
+                ),
+              ),
+              for (final ci in co.cities)
+                ListTile(
+                  title: Text(ci.name),
+                  trailing: ci.name == p.city ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.pop(ctx, (co, ci)),
+                ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+  if (picked == null) return;
+  final (co, ci) = picked;
+  await ref
+      .read(appDataProvider.notifier)
+      .updateProfile(
+        p.copyWith(
+          country: co.code,
+          city: ci.name,
+          lat: ci.lat,
+          lng: ci.lng,
+          timezone: ci.tz,
+          calcMethod: co.method,
+          weekend: co.weekend,
+          currency: co.currency,
+        ),
+      );
+}
+
+Future<void> previewNotifications(BuildContext context, WidgetRef ref) {
+  final engine = ref.read(engineProvider);
+  final today = ref.read(todayProvider);
+  final now = ref.read(nowMinuteProvider);
+  final s = ref.read(appDataProvider).settings;
+  final plan = planNotifications(engine.day(today), s, today: today, now: now);
+  return showModalBottomSheet<void>(
+    useRootNavigator: true,
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final c = ctx.c;
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * .8,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              const SheetHeader('تنبيهات اليوم'),
+              FieldLabel('تُرسل (${nums(plan.send.length)})'),
+              if (plan.send.isEmpty)
+                Text('ما بقى شي اليوم.', style: TextStyle(color: c.muted)),
+              for (final n in plan.send)
+                ListTile(
+                  dense: true,
+                  leading: Text(fmtTime(n.minute)),
+                  title: Text(n.title),
+                  subtitle: Text(n.kind.label),
+                ),
+              FieldLabel('أُسقطت (${nums(plan.dropped.length)})'),
+              if (plan.dropped.isEmpty)
+                Text('ولا شي.', style: TextStyle(color: c.muted)),
+              for (final d in plan.dropped)
+                ListTile(
+                  dense: true,
+                  leading: Text(fmtTime(d.minute)),
+                  title: Text(d.title),
+                  subtitle: Text(d.reason),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<void> importBackup(BuildContext context, WidgetRef ref) async {
+  try {
+    final d = await BackupService.pick();
+    if (d == null || !context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('نستبدل بياناتك بهذه النسخة؟'),
+        content: Text(BackupService.summary(d)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استبدل'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(appDataProvider.notifier).importBackup(d);
+    if (context.mounted) toast(context, 'استرجعنا النسخة');
+  } on FormatException catch (e) {
+    if (context.mounted) toast(context, e.message);
+  } catch (_) {
+    if (context.mounted) toast(context, 'تعذّر قراءة الملف');
+  }
+}
+
+/// يختار نسخة تلقائية ويعرض ملخصها قبل الاستبدال.
+Future<void> restoreAuto(BuildContext context, WidgetRef ref) async {
+  final files = await BackupService.autoBackups();
+  if (!context.mounted) return;
+  if (files.isEmpty) {
+    toast(context, 'ما فيه نسخ تلقائية للحين');
+    return;
+  }
+  final f = await showModalBottomSheet<File>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          const SheetHeader('النسخ التلقائية'),
+          for (final f in files)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history),
+              title: Text(
+                nums(
+                  RegExp(r'(\d{4}-\d{2}-\d{2})').firstMatch(f.path)?.group(1) ??
+                      '',
+                ),
+              ),
+              onTap: () => Navigator.pop(ctx, f),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (f == null || !context.mounted) return;
+  try {
+    final d = await BackupService.readFile(f);
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('نستبدل بياناتك بهذه النسخة؟'),
+        content: Text(BackupService.summary(d)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استبدل'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(appDataProvider.notifier).importBackup(d);
+    if (context.mounted) toast(context, 'استرجعنا النسخة');
+  } catch (_) {
+    if (context.mounted) toast(context, 'تعذّر قراءة النسخة');
+  }
+}
+
+/// «صحتي» و«الحمل والطفل»: تفعيل يفتح الإعداد، والإطفاء يوقفها من اليوم.
+class _PackRow extends ConsumerWidget {
+  const _PackRow({required this.packKey});
+  final String packKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    final rule = ref
+        .watch(engineProvider)
+        .rulesOn(today)
+        .where((r) => r.key == packKey)
+        .firstOrNull;
+    final health = packKey == 'health';
+    final initial =
+        rule?.config ?? (health ? const HealthConfig() : const MotherConfig());
+    Future<void> edit() async {
+      final cfg = await editRuleConfig(context, initial);
+      if (cfg == null || !context.mounted) return;
+      if (cfg is HealthConfig && cfg.checks.isEmpty) {
+        if (rule != null) {
+          await ref
+              .read(appDataProvider.notifier)
+              .removeRule(packKey, from: today);
+        }
+        return;
+      }
+      await saveWithPreview(context, ref, rule, cfg, key: packKey);
+    }
+
+    return SettingsRow(
+      icon: health ? Icons.monitor_heart_outlined : Icons.child_care_outlined,
+      title: health ? 'صحتي' : 'الحمل والطفل',
+      subtitle: rule == null
+          ? (health
+                ? 'تذكير وتسجيل قياس السكر والضغط والدواء'
+                : 'مشي خفيف للحامل، وتذكير الرضعات')
+          : ruleSummary(rule.config),
+      toggle: rule != null,
+      onToggle: (v) async {
+        if (v) return edit();
+        await ref
+            .read(appDataProvider.notifier)
+            .removeRule(packKey, from: today);
+      },
+      onTap: rule == null ? null : edit,
+    );
+  }
+}

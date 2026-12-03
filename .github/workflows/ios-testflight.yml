@@ -1,0 +1,134 @@
+name: iOS → TestFlight
+
+# يبني نسخة الآيفون على جهاز ماك سحابي ويرفعها إلى TestFlight.
+# يحتاج أسرار المستودع (Settings → Secrets and variables → Actions):
+#   APPLE_TEAM_ID                    معرّف الفريق (10 حروف) من حساب المطوّر
+#   APP_STORE_CONNECT_ISSUER_ID      Issuer ID من صفحة مفاتيح API
+#   APP_STORE_CONNECT_KEY_ID         Key ID للمفتاح
+#   APP_STORE_CONNECT_PRIVATE_KEY    محتوى ملف ‎.p8 كاملًا
+# التوقيع تلقائي: Xcode ينشئ الشهادة وملف التعريف بمفتاح API (صلاحية Admin).
+
+on:
+  push:
+    branches: ['claude/project-thread-doubln', 'claude/project-thread-f87y25']
+    tags: ['ios-*']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testflight:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+    steps:
+      - name: التحقق من الأسرار
+        id: secrets
+        run: |
+          missing=""
+          for n in TEAM_ID ASC_ISSUER_ID ASC_KEY_ID ASC_PRIVATE_KEY; do
+            [ -z "${!n}" ] && missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::أسرار Apple ناقصة:$missing — بناء تجريبي بلا توقيع فقط."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: بناء تجريبي بلا توقيع (قبل إضافة الأسرار)
+        if: steps.secrets.outputs.ready != 'true'
+        run: |
+          flutter --version
+          xcodebuild -version
+          flutter pub get
+          flutter build ios --release --no-codesign
+          echo "### البناء نجح بلا توقيع. أضف أسرار Apple ليُرفع إلى TestFlight." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: مفتاح App Store Connect
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          KEY_PATH="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEY_PATH"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: تجهيز مشروع iOS
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          flutter --version
+          xcodebuild -version
+          flutter pub get
+          flutter build ios --release --config-only --no-codesign \
+            --build-number=${{ github.run_number }}
+
+      - name: الأرشفة والتوقيع
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          xcodebuild archive \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -E "error:|Error|requires a provisioning|No profiles" "$RUNNER_TEMP/archive.log" | head -60
+              tail -60 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          test -d "$RUNNER_TEMP/Runner.xcarchive"
+
+      - name: الرفع إلى TestFlight
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          sed "s/TEAM_ID_PLACEHOLDER/$TEAM_ID/" ios/ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee "$RUNNER_TEMP/export.log"
+          echo "### تم رفع النسخة ${{ github.run_number }} إلى TestFlight ✅" >> "$GITHUB_STEP_SUMMARY"
+          echo "تظهر في TestFlight خلال 5–30 دقيقة بعد معالجة Apple." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: سجلات البناء
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-logs
+          path: |
+            ${{ runner.temp }}/*.log
+            ~/Library/Logs/gym/*.log
+          if-no-files-found: ignore
+
+      - name: حذف المفتاح
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
