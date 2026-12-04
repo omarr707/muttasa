@@ -30,6 +30,21 @@ bool isContainer(PlanItem i) {
 /// إطار يجمع عناصر قائمة بذاتها (الصباح، الجمعة): ما له ورقة تفاصيل.
 bool isVirtualFrame(PlanItem i) => i.key.startsWith('frame:');
 
+/// الإطار مكتمل: كل ما فيه (عناصر، تذكيرات، خطوات) تمّ، وفيه شي واحد على الأقل.
+/// يبان باهت بعلامة «اكتمل ✓» وينطوي تلقائيًا.
+bool frameComplete(PlanItem frame, List<Object> children) {
+  final items = children.whereType<PlanItem>().toList();
+  final lines = children.whereType<ReminderLine>().toList();
+  final steps = frame.asFrame
+      ? frame.subs.where((s) => s.minutes != null).toList()
+      : const <SubItem>[];
+  if (items.isEmpty && lines.isEmpty && steps.isEmpty) return false;
+  final itemsOk =
+      items.every((x) => x.isDoneLike || x.status == ItemStatus.skipped) &&
+      (items.isEmpty || items.any((x) => x.isDoneLike));
+  return itemsOk && lines.every((l) => l.done) && steps.every((s) => s.done);
+}
+
 /// إطارات افتراضية بفكرة الدوام: الصباح يضم الفجر وما بعده (الأذكار، القرآن،
 /// الفطور)، والجمعة تضم الغسل والتبكير وصلاة الجمعة.
 List<PlanItem> virtualFrames(DayPlan plan) {
@@ -177,6 +192,7 @@ class ParentFrame extends ConsumerWidget {
       if (i.quiet) 'وقت هادي',
     ];
     final doneCount = items.where((x) => x.isDoneLike).length;
+    final complete = frameComplete(i, children);
 
     // صفوف الجسم بالترتيب، مع الاستراحة وخط الحين والنهاية.
     final rows = <(int, Widget)>[];
@@ -284,237 +300,274 @@ class ParentFrame extends ConsumerWidget {
     final dashed = i.estimated;
     return Semantics(
       label: '${i.title}، ${fmtRange(i.start, i.end % minutesPerDay)}',
-      child: CustomPaint(
-        foregroundPainter: dashed
-            ? _DashedBorder(color: inside ? c.now : c.lineStrong)
-            : null,
-        child: Material(
-          color: c.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: dashed
-                ? BorderSide.none
-                : BorderSide(
-                    color: inside ? c.now : c.line,
-                    width: inside ? 2 : 1,
-                  ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              InkWell(
-                onTap: onToggle,
-                onLongPress: isVirtualFrame(i)
-                    ? null
-                    : () => showItemSheet(context, ref, i, date),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 4, 6),
-                  child: Row(
-                    children: [
-                      if (frameArtFor(i) case final art?)
-                        FrameArt(art, active: inside)
-                      else
-                        IconSquare(
-                          iconFor(i.kind == ItemKind.work ? 'work' : i.icon),
-                          bg: inside ? c.accentSoft : null,
-                          fg: inside ? c.accent : null,
-                        ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    i.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: T.cardTitle.copyWith(
-                                      color: ended ? c.muted : c.ink,
-                                    ),
-                                  ),
-                                ),
-                                if (inside) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 1,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.accentSoft,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 250),
+        // المكتمل شفاف شوي، ويرجع واضح إذا فتحته.
+        opacity: complete && !open ? .5 : 1,
+        child: CustomPaint(
+          foregroundPainter: dashed
+              ? _DashedBorder(color: inside ? c.now : c.lineStrong)
+              : null,
+          child: Material(
+            color: c.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: dashed
+                  ? BorderSide.none
+                  : BorderSide(
+                      color: inside && !complete ? c.now : c.line,
+                      width: inside && !complete ? 2 : 1,
+                    ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InkWell(
+                  onTap: onToggle,
+                  onLongPress: isVirtualFrame(i)
+                      ? null
+                      : () => showItemSheet(context, ref, i, date),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 4, 6),
+                    child: Row(
+                      children: [
+                        if (complete)
+                          IconSquare(
+                            Icons.check_rounded,
+                            bg: c.good.withValues(alpha: .18),
+                            fg: c.good,
+                          )
+                        else if (frameArtFor(i) case final art?)
+                          FrameArt(art, active: inside)
+                        else
+                          IconSquare(
+                            iconFor(i.kind == ItemKind.work ? 'work' : i.icon),
+                            bg: inside ? c.accentSoft : null,
+                            fg: inside ? c.accent : null,
+                          ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
                                     child: Text(
-                                      'الحين',
-                                      style: T.micro.copyWith(color: c.accent),
+                                      i.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: T.cardTitle.copyWith(
+                                        color: ended || complete
+                                            ? c.muted
+                                            : c.ink,
+                                      ),
                                     ),
                                   ),
+                                  if (complete) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.good.withValues(alpha: .16),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'اكتمل ✓',
+                                        style: T.micro.copyWith(color: c.good),
+                                      ),
+                                    ),
+                                  ] else if (inside) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.accentSoft,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'الحين',
+                                        style: T.micro.copyWith(
+                                          color: c.accent,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
-                            ),
-                            Text(
-                              [
-                                fmtRange(i.start, i.end % minutesPerDay),
-                                // المدة تبان في شريط «مضى/باقي» تحت.
-                                if (!inside) fmtDurShort(i.duration),
-                                if (i.subtitle == 'ذيل وردية أمس') i.subtitle!,
-                                if (i.estimated) 'تقديري',
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: T.meta.copyWith(color: c.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (!isVirtualFrame(i))
-                        IconButton(
-                          tooltip: 'تفاصيل ${i.title}',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => showItemSheet(context, ref, i, date),
-                          icon: Icon(
-                            Icons.more_horiz,
-                            size: 18,
-                            color: c.muted,
+                              ),
+                              Text(
+                                [
+                                  fmtRange(i.start, i.end % minutesPerDay),
+                                  // المدة تبان في شريط «مضى/باقي» تحت.
+                                  if (!inside) fmtDurShort(i.duration),
+                                  if (i.subtitle == 'ذيل وردية أمس')
+                                    i.subtitle!,
+                                  if (i.estimated) 'تقديري',
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: T.meta.copyWith(color: c.muted),
+                              ),
+                            ],
                           ),
                         ),
-                      AnimatedRotation(
-                        turns: open ? .5 : 0,
-                        duration: const Duration(milliseconds: 200),
-                        child: Icon(Icons.expand_more, color: c.muted),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                  ),
-                ),
-              ),
-              if (inside) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: ((now - i.start) / total).clamp(0.0, 1.0),
-                      minHeight: 4,
-                      backgroundColor: c.sunk,
-                      color: c.accent,
+                        if (!isVirtualFrame(i))
+                          IconButton(
+                            tooltip: 'تفاصيل ${i.title}',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () =>
+                                showItemSheet(context, ref, i, date),
+                            icon: Icon(
+                              Icons.more_horiz,
+                              size: 18,
+                              color: c.muted,
+                            ),
+                          ),
+                        AnimatedRotation(
+                          turns: open ? .5 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: Icon(Icons.expand_more, color: c.muted),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                  child: Row(
-                    children: [
-                      Text(
-                        'مضى ${fmtDuration(now - i.start)}',
-                        style: T.micro.copyWith(
-                          color: c.muted,
-                          fontWeight: FontWeight.w400,
-                        ),
+                if (inside && !complete) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: ((now - i.start) / total).clamp(0.0, 1.0),
+                        minHeight: 4,
+                        backgroundColor: c.sunk,
+                        color: c.accent,
                       ),
-                      const Spacer(),
-                      Text(
-                        'باقي ${fmtDuration(i.end - now)}',
-                        style: T.micro.copyWith(color: c.ink2),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
-              if (i.kind == ItemKind.work)
-                LinkedListsBlock(date: date, work: true),
-              for (final cp in companionsOf(
-                ref.watch(dayPlanProvider(date)),
-                i,
-              ))
-                CompanionLine(
-                  item: cp,
-                  onTap: () => showItemSheet(context, ref, cp, date),
-                ),
-              if (!open && summary.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                  child: Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [
-                      for (final s in summary)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.sunk,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            s,
-                            style: T.micro.copyWith(color: c.ink2),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                    child: Row(
+                      children: [
+                        Text(
+                          'مضى ${fmtDuration(now - i.start)}',
+                          style: T.micro.copyWith(
+                            color: c.muted,
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: !open
-                    ? const SizedBox(width: double.infinity)
-                    : Container(
-                        decoration: BoxDecoration(
-                          color: c.page,
-                          border: Border(top: BorderSide(color: c.line)),
+                        const Spacer(),
+                        Text(
+                          'باقي ${fmtDuration(i.end - now)}',
+                          style: T.micro.copyWith(color: c.ink2),
                         ),
-                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-                        child: Stack(
-                          children: [
-                            // الخط العمودي اللي يربط الأبناء.
-                            PositionedDirectional(
-                              start: 40 + 8 + 10,
-                              top: 14,
-                              bottom: 14,
-                              child: Container(width: 2, color: c.line),
+                      ],
+                    ),
+                  ),
+                ],
+                if (i.kind == ItemKind.work)
+                  LinkedListsBlock(date: date, work: true),
+                for (final cp in companionsOf(
+                  ref.watch(dayPlanProvider(date)),
+                  i,
+                ))
+                  CompanionLine(
+                    item: cp,
+                    onTap: () => showItemSheet(context, ref, cp, date),
+                  ),
+                if (!open && summary.isNotEmpty && !complete)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final s in summary)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 1,
                             ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (doneCount > 0)
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: TextButton.icon(
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        foregroundColor: c.accent,
-                                        textStyle: T.micro,
-                                      ),
-                                      onPressed: onToggleDone,
-                                      icon: Icon(
-                                        hideDone
-                                            ? Icons.visibility_outlined
-                                            : Icons.visibility_off_outlined,
-                                        size: 14,
-                                      ),
-                                      label: Text(
-                                        hideDone
-                                            ? 'عرض المنتهي (${nums(doneCount)})'
-                                            : 'إخفاء المنتهي',
+                            decoration: BoxDecoration(
+                              color: c.sunk,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              s,
+                              style: T.micro.copyWith(color: c.ink2),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: !open
+                      ? const SizedBox(width: double.infinity)
+                      : Container(
+                          decoration: BoxDecoration(
+                            color: c.page,
+                            border: Border(top: BorderSide(color: c.line)),
+                          ),
+                          padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                          child: Stack(
+                            children: [
+                              // الخط العمودي اللي يربط الأبناء.
+                              PositionedDirectional(
+                                start: 40 + 8 + 10,
+                                top: 14,
+                                bottom: 14,
+                                child: Container(width: 2, color: c.line),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (doneCount > 0)
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: TextButton.icon(
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          foregroundColor: c.accent,
+                                          textStyle: T.micro,
+                                        ),
+                                        onPressed: onToggleDone,
+                                        icon: Icon(
+                                          hideDone
+                                              ? Icons.visibility_outlined
+                                              : Icons.visibility_off_outlined,
+                                          size: 14,
+                                        ),
+                                        label: Text(
+                                          hideDone
+                                              ? 'عرض المنتهي (${nums(doneCount)})'
+                                              : 'إخفاء المنتهي',
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                for (final r in rows) r.$2,
-                              ],
-                            ),
-                          ],
+                                  for (final r in rows) r.$2,
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

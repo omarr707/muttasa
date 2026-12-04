@@ -812,20 +812,34 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           (framed.containsKey(e.key) ||
               (e.asFrame && _filter == _Filter.all))) {
         final inside = isToday && now >= e.start && now < e.end;
+        final complete = frameComplete(e, framed[e.key] ?? const []);
+        // المكتمل ينطوي تلقائيًا (ويبان باهت)، والجاري يفتح.
+        final openByDefault = inside && !complete;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              timeCol(e.start, top: 14, item: e),
+              SizedBox(
+                width: 18,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 20),
+                  child: _RailDot(
+                    item: e,
+                    now: isToday ? now : null,
+                    complete: complete,
+                  ),
+                ),
+              ),
               Expanded(
                 child: ParentFrame(
                   item: e,
                   date: date,
                   children: framed[e.key] ?? const [],
-                  open: _frameOpen[e.key] ?? inside,
+                  open: _frameOpen[e.key] ?? openByDefault,
                   onToggle: () => setState(
-                    () => _frameOpen[e.key] = !(_frameOpen[e.key] ?? inside),
+                    () => _frameOpen[e.key] =
+                        !(_frameOpen[e.key] ?? openByDefault),
                   ),
                   hideDone: _hideDone.contains(e.key),
                   onToggleDone: () => setState(() {
@@ -921,7 +935,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     // الحين: أدق عنصر حالي (ابن داخل الدوام قبل الدوام نفسه).
     final live = plan.items
         .where((i) => !missedKeys.contains(i.key))
-        .where((i) => i.start <= now && i.end > now && !i.isDoneLike)
+        // حتى المنجز: إذا أنت داخل وقته، «أنت هنا» في بطاقته مو خط منفصل.
+        .where((i) => i.start <= now && i.end > now)
         .toList();
     final current =
         live.where((i) => !isContainer(i)).firstOrNull ?? live.firstOrNull;
@@ -978,34 +993,39 @@ Widget _onRail(Widget row, {bool fast = false}) => Builder(
 );
 
 /// نقطة الخط الزمني: أخضر تمّ، مرجاني الحين، كهرماني ينتظر ردك، وفاضية للجاي.
+/// الحين بالوقت نفسه: حتى لو العنصر تمّ، حلقته مرجانية لأنك داخل وقته.
 class _RailDot extends StatelessWidget {
-  const _RailDot({required this.item, required this.now});
+  const _RailDot({required this.item, required this.now, this.complete});
   final PlanItem item;
 
   /// الدقيقة الحالية إذا اليوم المعروض هو اليوم.
   final int? now;
+
+  /// للإطارات: مكتمل بكل ما فيه (بدل حالة الإطار نفسه).
+  final bool? complete;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final n = now;
-    final live =
-        n != null && item.start <= n && n < item.end && !item.isDoneLike;
+    final done = complete ?? item.isDoneLike;
+    final live = n != null && item.start <= n && n < item.end;
     final waiting =
+        !done &&
         n != null &&
         item.end <= n &&
         item.counted &&
         item.status == ItemStatus.pending;
-    final fill = item.isDoneLike
+    final fill = done
         ? c.good
         : live
         ? c.now
         : waiting
         ? c.amber
         : c.bg;
-    final edge = item.isDoneLike
-        ? c.good
-        : live
+    final edge = live
         ? c.now
+        : done
+        ? c.good
         : waiting
         ? c.amber
         : c.lineStrong;

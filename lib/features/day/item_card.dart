@@ -269,6 +269,13 @@ class ItemCard extends ConsumerWidget {
       border = isNow ? c.now : c.accent;
       borderW = 2;
     }
+    // داخل وقته وقد أكدته (مثل صلاة الجمعة وأنت في المسجد): يبقى مميّز
+    // بإطار مرجاني و«أنت هنا»، عشان تعرف وين أنت من يومك.
+    final hereDone = done && tag?.state == NowState.inside;
+    if (hereDone) {
+      border = c.now;
+      borderW = 2;
+    }
     if (highlight) {
       border = c.accent;
       borderW = 2;
@@ -287,11 +294,11 @@ class ItemCard extends ConsumerWidget {
         duration: const Duration(milliseconds: 200),
         opacity: off || i.partner ? .7 : 1,
         child: Material(
-          color: done ? c.sunk : c.card,
+          color: done && !hereDone ? c.sunk : c.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(R.md),
             side: BorderSide(
-              color: done ? Colors.transparent : border,
+              color: done && !hereDone ? Colors.transparent : border,
               width: borderW,
             ),
           ),

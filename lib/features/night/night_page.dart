@@ -12,6 +12,7 @@ import '../day/night.dart' show journalOf, journalQuestionFor, saveJournal;
 import '../day/light_day_sheet.dart'
     show reviewDayOf, reviewDoneKey, showWeeklyReview;
 import '../day/sleep_log.dart';
+import 'day_review.dart';
 
 // ---------------------------------------------------------------------------
 // صفحة الليل: تتفعل مع آخر مهمة في اليوم.
@@ -326,6 +327,12 @@ class _EveningState extends ConsumerState<_Evening> {
         )
         .toList();
     final rate = int.tryParse(meta[dayRateKey(date)] ?? '');
+    final reviewCount = reviewItemsOf(
+      plan,
+      ref.watch(appDataProvider.select((d) => d.settings)),
+      wholeDay: date.isBefore(today),
+      now: now,
+    ).length;
     final old = journalOf(meta, date);
     final q = old != null && _shift == 0
         ? old.question
@@ -353,6 +360,32 @@ class _EveningState extends ConsumerState<_Evening> {
         Text(name.isEmpty ? 'مساء الخير' : 'مساء الخير يا $name', style: _h),
         Text('يومك قرّب يخلص. دقيقة وحدة قبل النوم.', style: _sub),
         const SizedBox(height: 16),
+        // خيار واضح: تراجع يومك بندًا بندًا، أو تروح للنوم على طول.
+        Row(
+          children: [
+            Expanded(
+              child: _BigChoice(
+                icon: Icons.fact_check_outlined,
+                title: 'راجع يومي',
+                sub: reviewCount == 0
+                    ? 'كل شي بدأ وقته'
+                    : 'سوّيت ولا لا؟ · ${nums(reviewCount)}',
+                primary: true,
+                onTap: () => showDayReview(context, date),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _BigChoice(
+                icon: Icons.bedtime_outlined,
+                title: 'نوم على طول',
+                sub: 'بدون مراجعة الليلة',
+                onTap: () => startSleep(ref, date),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         _Box(
           title: 'يومك',
           child: Column(
@@ -584,6 +617,65 @@ class _EveningState extends ConsumerState<_Evening> {
       ],
     );
   }
+}
+
+class _BigChoice extends StatelessWidget {
+  const _BigChoice({
+    required this.icon,
+    required this.title,
+    required this.sub,
+    required this.onTap,
+    this.primary = false,
+  });
+  final IconData icon;
+  final String title;
+  final String sub;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: primary ? NightInk.accent : NightInk.card,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: primary ? NightInk.accent : NightInk.line),
+    ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: primary ? NightInk.onAccent : NightInk.accent,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              style: T.cardTitle.copyWith(
+                color: primary ? NightInk.onAccent : NightInk.ink,
+              ),
+            ),
+            Text(
+              sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: T.micro.copyWith(
+                color: primary
+                    ? NightInk.onAccent.withValues(alpha: .75)
+                    : NightInk.muted,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _Line extends StatelessWidget {
@@ -924,7 +1016,7 @@ class NightEntry extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'قيّم يومك واكتب سطر قبل ما تنام.',
+                    'راجع يومك أو نام على طول، بكيفك.',
                     style: T.micro.copyWith(
                       color: NightInk.muted,
                       fontWeight: FontWeight.w400,
