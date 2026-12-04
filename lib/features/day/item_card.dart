@@ -19,8 +19,10 @@ import 'meals.dart' show MealLogRow;
 import 'message_sheet.dart';
 import 'move_sheet.dart';
 import 'night.dart' show showJournalSheet;
+import 'nap.dart';
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
+import 'sudden.dart';
 import 'water_sheet.dart';
 
 /// بطاقة المهمة من دليل التصميم: مربع أيقونة، عنوان بسطر، وصف بسطر، وإجراء واحد.
@@ -70,6 +72,7 @@ class ItemCard extends ConsumerWidget {
         i.status == ItemStatus.preJoin;
 
     if (i.kind == ItemKind.work) return _WorkCard(item: i, date: date);
+    if (isSudden(i)) return SuddenCard(item: i, date: date);
     final tag = nowTagFor(ref, date, i.key);
 
     final ctrl = ref.read(appDataProvider.notifier);
@@ -235,7 +238,7 @@ class ItemCard extends ConsumerWidget {
         !running) {
       // المهام المؤقتة: «ابدأ» ثم «انتهيت»، والتطبيق يسجل المدة الفعلية.
       action = SmallButton(
-        label: 'ابدأ',
+        label: isNap(i) ? 'نمت' : 'ابدأ',
         primary: true,
         onTap: () => ctrl.startTimer(date, i),
       );
@@ -285,7 +288,15 @@ class ItemCard extends ConsumerWidget {
     // البطاقة تسأل في وقتها، وتسأل بلطف بعده إذا ما رد عليها.
     final simple = action is CheckCircle && i.track != TrackMode.start;
     final late = isToday && pending && i.end <= now && i.counted;
-    final ask = simple && pending && !done && (isNow || late);
+    // القيلولة ما تنحسب في الإنجاز، بس نسأل عنها بعد وقتها.
+    final napLate =
+        isNap(i) &&
+        isToday &&
+        pending &&
+        i.end <= now &&
+        (i.log?.timerAccumSeconds ?? 0) == 0 &&
+        !running;
+    final ask = (simple && pending && !done && (isNow || late)) || napLate;
     final remindNow = remind && isNow && i.kind == ItemKind.meal;
 
     return Semantics(
@@ -412,7 +423,12 @@ class ItemCard extends ConsumerWidget {
                     item: cp,
                     onTap: () => showItemSheet(context, ref, cp, date),
                   ),
-                if (ask) AskRow(item: i, date: date, late: late && !isNow),
+                if (ask)
+                  AskRow(
+                    item: i,
+                    date: date,
+                    late: (late || napLate) && !isNow,
+                  ),
                 if (remindNow) RemindLine(text: askQuestion(i, late: false)),
                 if (draftLine)
                   _DraftLine(
@@ -854,15 +870,17 @@ class _TimerRowState extends ConsumerState<_TimerRow> {
                 style: T.meta.copyWith(color: c.muted),
               ),
               const Spacer(),
+              if (!isNap(widget.item)) ...[
+                SmallButton(
+                  label: l.timerRunning ? 'وقفة' : 'كمّل',
+                  onTap: () => l.timerRunning
+                      ? ctrl.pauseTimer(widget.date, widget.item)
+                      : ctrl.startTimer(widget.date, widget.item),
+                ),
+                const SizedBox(width: 6),
+              ],
               SmallButton(
-                label: l.timerRunning ? 'وقفة' : 'كمّل',
-                onTap: () => l.timerRunning
-                    ? ctrl.pauseTimer(widget.date, widget.item)
-                    : ctrl.startTimer(widget.date, widget.item),
-              ),
-              const SizedBox(width: 6),
-              SmallButton(
-                label: 'انتهيت',
+                label: isNap(widget.item) ? 'صحيت' : 'انتهيت',
                 primary: true,
                 onTap: () => ctrl.finishTimer(widget.date, widget.item),
               ),

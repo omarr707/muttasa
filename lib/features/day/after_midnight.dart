@@ -49,6 +49,12 @@ class AfterMidnight extends ConsumerWidget {
         ),
       ));
     }
+    // صاحي بعد نص الليل: «أنت هنا» في ساعته.
+    final today = ref.watch(todayProvider);
+    final now = ref.watch(nowMinuteProvider);
+    if (today == date.next && now < wake) {
+      rows.add((now, _HereRow(minute: now)));
+    }
     rows.sort((a, b) => a.$1.compareTo(b.$1));
 
     return Column(
@@ -213,6 +219,40 @@ class _WakeRow extends StatelessWidget {
           Icon(Icons.wb_twilight, size: 16, color: c.accent),
           const SizedBox(width: 6),
           Text('تصحى', style: T.micro.copyWith(color: c.accent)),
+        ],
+      ),
+    );
+  }
+}
+
+class _HereRow extends StatelessWidget {
+  const _HereRow({required this.minute});
+  final int minute;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return SizedBox(
+      height: 26,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            child: Text(fmtTime(minute), style: T.micro.copyWith(color: c.now)),
+          ),
+          Expanded(child: Container(height: 2, color: c.now)),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(
+              color: c.now,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              'أنت هنا',
+              style: T.micro.copyWith(color: Colors.white),
+            ),
+          ),
         ],
       ),
     );

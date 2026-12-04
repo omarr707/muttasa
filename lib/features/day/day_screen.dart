@@ -18,6 +18,7 @@ import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'add_sheet.dart';
 import 'after_midnight.dart';
+import 'sudden.dart' show SuddenFab, showSuddenSheet;
 import 'breathe_sheet.dart';
 import 'flex_work.dart';
 import 'friend_line.dart';
@@ -228,10 +229,21 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     );
 
     return Scaffold(
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      floatingActionButton: _Fabs(
-        onAdd: () => showAddSheet(context, ref, date),
-        onRearrange: null,
+      // «+» تحت على اليسار في مكانه، و«صار شي» تحت على اليمين (لليوم بس).
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (isToday) SuddenFab(onTap: () => showSuddenSheet(context, ref)),
+            const Spacer(),
+            _Fabs(
+              onAdd: () => showAddSheet(context, ref, date),
+              onRearrange: null,
+            ),
+          ],
+        ),
       ),
       body: SafeArea(
         bottom: false,

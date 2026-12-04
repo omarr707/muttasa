@@ -241,16 +241,27 @@ List<PlannedNotification> notificationWindow(
   bool? ios,
 }) {
   final isIos = ios ?? defaultTargetPlatform == TargetPlatform.iOS;
-  List<PlannedNotification> dayOf(int k) => planNotifications(
-    engine.day(today.add(k)),
-    s,
-    today: today,
-    now: now,
-    // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
-    extra: [
-      ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
-    ],
-  ).send;
+  List<PlannedNotification> dayOf(int k) {
+    final plan = engine.day(today.add(k));
+    // وقت القيلولة ساكت مثل وقت النوم، إلا الصلاة والقيلولة نفسها.
+    final naps = plan.items.where((i) => i.icon == 'nap').toList();
+    return planNotifications(
+      plan,
+      s,
+      today: today,
+      now: now,
+      // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
+      extra: [
+        ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
+      ],
+    ).send.where((n) {
+      if (n.kind == NotifyKind.prayer) return true;
+      return !naps.any(
+        (i) => n.itemKey != i.key && n.minute > i.start && n.minute < i.end,
+      );
+    }).toList();
+  }
+
   if (!isIos) return [for (var k = 0; k < 7; k++) ...dayOf(k)];
 
   const cap = 60;

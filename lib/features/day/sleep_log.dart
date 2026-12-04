@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
 import '../../state/providers.dart';
+import 'nap.dart';
 
 // ---------------------------------------------------------------------------
 // النوم الفعلي: «نمت» و«صحيت» بضغطة، بدون مراقبة للجوال ولا حساسات.
@@ -27,35 +28,61 @@ enum SleepFeel {
 }
 
 class SleepLog {
-  const SleepLog({this.start, this.end, this.feel});
+  const SleepLog({
+    this.start,
+    this.end,
+    this.feel,
+    this.awake = 0,
+    this.pausedAt,
+  });
   final DateTime? start;
   final DateTime? end;
   final SleepFeel? feel;
 
+  /// النوم المقسّم: دقائق الصحيان بين الفترات («برجع أنام»).
+  final int awake;
+
+  /// صحى بالليل وللحين ما رجع نام (ينتظر «برجع أنام» أو «أبدأ يومي»).
+  final DateTime? pausedAt;
+
   bool get sleeping => start != null && end == null;
   bool get complete => start != null && end != null;
+  bool get paused => sleeping && pausedAt != null;
 
-  /// المدة الفعلية بالدقائق.
-  int get minutes =>
-      complete ? end!.difference(start!).inMinutes.clamp(0, 16 * 60) : 0;
+  /// المدة الفعلية بالدقائق (بدون وقت الصحيان بين الفترات).
+  int get minutes => complete
+      ? (end!.difference(start!).inMinutes - awake).clamp(0, 16 * 60)
+      : 0;
 
-  SleepLog copyWith({DateTime? start, DateTime? end, SleepFeel? feel}) =>
-      SleepLog(
-        start: start ?? this.start,
-        end: end ?? this.end,
-        feel: feel ?? this.feel,
-      );
+  SleepLog copyWith({
+    DateTime? start,
+    DateTime? end,
+    SleepFeel? feel,
+    int? awake,
+    DateTime? pausedAt,
+    bool clearPause = false,
+  }) => SleepLog(
+    start: start ?? this.start,
+    end: end ?? this.end,
+    feel: feel ?? this.feel,
+    awake: awake ?? this.awake,
+    pausedAt: clearPause ? null : (pausedAt ?? this.pausedAt),
+  );
 
   Map<String, Object?> toJson() => {
     if (start != null) 's': start!.toIso8601String(),
     if (end != null) 'e': end!.toIso8601String(),
     if (feel != null) 'f': feel!.name,
+    if (awake > 0) 'a': awake,
+    if (pausedAt != null) 'p': pausedAt!.toIso8601String(),
   };
 
   static SleepLog fromJson(Map<String, dynamic> j) => SleepLog(
     start: DateTime.tryParse(j['s'] as String? ?? ''),
     end: DateTime.tryParse(j['e'] as String? ?? ''),
     feel: SleepFeel.values.asNameMap()[j['f']],
+    awake: (j['a'] as num?)?.toInt() ?? 0,
+    pausedAt: DateTime.tryParse(j['p'] as String? ?? ''),
   );
 }
 
@@ -89,8 +116,10 @@ int _bedMinute(Day night, DateTime t) {
   Day night,
   SleepLog log, {
   required int plannedBed,
+  int nap = 0,
 }) {
-  final h = log.minutes / 60;
+  // المدة على المجموع (الليل + القيلولة)، والانتظام على نوم الليل بس.
+  final h = (log.minutes + nap) / 60;
   final dur = h >= 7 && h <= 9
       ? 50
       : h < 7
@@ -168,10 +197,32 @@ Future<void> endSleep(
     final abs = m < 12 * 60 ? m + minutesPerDay : m;
     log = log.copyWith(start: base.add(Duration(minutes: abs)));
   }
-  final now = DateTime.now();
+  // صحى بالليل وما رجع نام: الصحيان من وقت ما قام.
+  final now = log.pausedAt ?? DateTime.now();
   if (!now.isAfter(log.start!)) return;
   Fx.success();
-  await saveSleepLog(ref, night, log.copyWith(end: now));
+  await saveSleepLog(ref, night, log.copyWith(end: now, clearPause: true));
+}
+
+/// «صحيت شوي»: صحى بالليل وناوي يرجع ينام (النوم المقسّم).
+Future<void> pauseSleep(WidgetRef ref, Day night) async {
+  final log = sleepLogOf(ref.read(appDataProvider).meta, night);
+  if (log == null || !log.sleeping) return;
+  Fx.tap();
+  await saveSleepLog(ref, night, log.copyWith(pausedAt: DateTime.now()));
+}
+
+/// «برجع أنام»: وقت الصحيان ينطرح من النوم، وتبدأ الفترة الثانية.
+Future<void> resumeSleep(WidgetRef ref, Day night) async {
+  final log = sleepLogOf(ref.read(appDataProvider).meta, night);
+  if (log == null || log.pausedAt == null) return;
+  Fx.tap();
+  final gap = DateTime.now().difference(log.pausedAt!).inMinutes;
+  await saveSleepLog(
+    ref,
+    night,
+    log.copyWith(awake: log.awake + gap.clamp(0, 12 * 60), clearPause: true),
+  );
 }
 
 /// صف «كيف صحيت؟»: ثلاث ضغطات.
@@ -276,7 +327,8 @@ class WakeCard extends ConsumerWidget {
 
     final lines = <Widget>[];
     if (log?.complete ?? false) {
-      final mins = log!.minutes;
+      final nap = napMinutesOf(last, meta);
+      final mins = log!.minutes + nap;
       final prev = <int>[
         for (var k = 1; k <= 7; k++)
           if (sleepLogOf(meta, night.add(-k)) case final l? when l.complete)
@@ -292,14 +344,22 @@ class WakeCard extends ConsumerWidget {
             ? ' · أقل من متوسطك بـ ${fmtDurShort(-d)}'
             : ' · أكثر من متوسطك بـ ${fmtDurShort(d)}';
       }
-      final s = sleepScore(meta, night, log, plannedBed: last.bedtime);
+      final s = sleepScore(
+        meta,
+        night,
+        log,
+        plannedBed: last.bedtime,
+        nap: nap,
+      );
       lines.add(
         Row(
           children: [
             Expanded(
               child: Text(
                 'صحيت ${fmtTime(_bedMinute(night, log.end!) % minutesPerDay)}'
-                ' · نمت ${fmtDurShort(mins)}$vs',
+                ' · نمت ${fmtDurShort(mins)}'
+                '${nap > 0 ? ' (منها قيلولة ${fmtDurShort(nap)})' : ''}'
+                '${log.awake > 0 ? ' · على فترتين' : ''}$vs',
                 style: T.micro.copyWith(
                   color: c.muted,
                   fontWeight: FontWeight.w400,

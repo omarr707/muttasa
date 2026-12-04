@@ -5,6 +5,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'nap.dart';
 
 /// تنبيه فقط؟ (الصلوات والوجبات افتراضيًا، والمستخدم يقدر يشغّل المتابعة).
 bool isRemindOnly(AppSettings s, PlanItem i) =>
@@ -14,6 +15,7 @@ bool isRemindOnly(AppSettings s, PlanItem i) =>
 /// سؤال البطاقة في وقتها: فعل واحد يناسب نوعها، بدون لوم.
 String askQuestion(PlanItem i, {required bool late}) {
   final t = i.title;
+  if (isNap(i)) return late ? 'نمت القيلولة؟' : 'وقت القيلولة';
   return switch (i.kind) {
     ItemKind.prayer => late ? 'صليت $t؟' : 'حان وقت $t',
     ItemKind.adhkar => late ? 'قلت $t؟' : 'نبدأ $t؟',
@@ -72,10 +74,17 @@ class AskRow extends ConsumerWidget {
             ),
           ),
           SmallButton(
-            label: late ? 'سوّيتها' : 'تمّ',
+            label: isNap(item) && late
+                ? 'إيه، ${fmtDurShort(item.duration)}'
+                : (late ? 'سوّيتها' : 'تمّ'),
             primary: true,
             onTap: done,
           ),
+          if (isNap(item) && late)
+            SmallButton(
+              label: 'كم نمت؟',
+              onTap: () => askNapAmount(context, ref, item, date),
+            ),
           if (!late && !item.fixed)
             SmallButton(
               label: 'بعد 15 د',

@@ -12,8 +12,10 @@ import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
+import 'nap.dart';
+import 'sudden.dart' show showSuddenSheet;
 
-enum _Extra { list, fun, outings, habit, fasting }
+enum _Extra { list, fun, outings, habit, fasting, nap, sudden }
 
 class _Tile {
   const _Tile(this.title, this.icon, this.desc, {this.kind, this.extra});
@@ -35,6 +37,12 @@ const _big = [
 
 /// الباقي صفوف بوصف قصير.
 const _rows = [
+  _Tile(
+    'صار شي الحين',
+    Icons.bolt,
+    'شي مفاجئ ما كان في جدولك، يبدأ الحين',
+    extra: _Extra.sudden,
+  ),
   _Tile(
     'قائمة مهام',
     Icons.checklist,
@@ -71,6 +79,12 @@ const _rows = [
     Icons.local_mall_outlined,
     'طلعة عائلية أو مع الربع',
     extra: _Extra.outings,
+  ),
+  _Tile(
+    'قيلولة',
+    Icons.hotel_outlined,
+    'نومة قصيرة بالنهار، تنجمع مع نومك',
+    extra: _Extra.nap,
   ),
   _Tile(
     'صيام أو استماع',
@@ -206,6 +220,20 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
           null,
           cfg,
           key: 'habit:${newId().substring(0, 8)}',
+        );
+      }
+      return;
+    case _Extra.sudden:
+      return showSuddenSheet(context, ref);
+    case _Extra.nap:
+      final cfg = await editRuleConfig(context, napDefaults);
+      if (cfg != null && context.mounted) {
+        await saveWithPreview(
+          context,
+          ref,
+          null,
+          cfg,
+          key: 'habit:nap-${newId().substring(0, 6)}',
         );
       }
       return;
