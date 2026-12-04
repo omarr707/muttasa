@@ -17,6 +17,7 @@ import '../goals/quit_screens.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'add_sheet.dart';
+import 'after_midnight.dart';
 import 'breathe_sheet.dart';
 import 'flex_work.dart';
 import 'friend_line.dart';
@@ -440,6 +441,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                     children: [
                       NightEntry(plan: plan),
                       const SizedBox(height: 12),
+                      if (!_grid) ...[
+                        AfterMidnight(plan: plan),
+                        const SizedBox(height: 8),
+                      ],
                       TextButton(
                         onPressed: () => ref
                             .read(selectedDayProvider.notifier)
