@@ -1,0 +1,277 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:schedule_core/schedule_core.dart';
+
+import '../../core/theme.dart';
+import '../../services/fx.dart';
+import '../../state/providers.dart';
+import '../day/ask_row.dart' show isRemindOnly;
+import '../day/parent_frame.dart' show isContainer;
+import 'night_page.dart' show NightInk;
+
+// ---------------------------------------------------------------------------
+// «راجع يومي»: خيار في صفحة الليل، مو إجبار. يعرض كل عناصر اليوم اللي
+// بدأ وقتها بالترتيب، وكل واحد تقدر تقول عنه «سوّيتها» أو «لا»، أو ترجعه.
+// التنبيهات فقط (الصلوات والوجبات) ما تدخل، لأنها ما تنحسب.
+// ---------------------------------------------------------------------------
+
+/// عناصر المراجعة: المنحسبة اللي بدأ وقتها (أو كل اليوم إذا اليوم خلص).
+List<PlanItem> reviewItemsOf(
+  DayPlan plan,
+  AppSettings settings, {
+  required bool wholeDay,
+  required int now,
+}) =>
+    plan.items
+        .where(
+          (i) =>
+              i.counted &&
+              !i.partner &&
+              !isContainer(i) &&
+              !isRemindOnly(settings, i) &&
+              i.status != ItemStatus.preJoin &&
+              i.status != ItemStatus.postponed &&
+              (wholeDay || i.start <= now),
+        )
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+
+Future<void> showDayReview(BuildContext context, Day date) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: NightInk.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .85,
+        minChildSize: .5,
+        maxChildSize: .95,
+        builder: (context, scroll) => _Review(date: date, scroll: scroll),
+      ),
+    );
+
+class _Review extends ConsumerWidget {
+  const _Review({required this.date, required this.scroll});
+  final Day date;
+  final ScrollController scroll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    final now = ref.watch(nowMinuteProvider);
+    final plan = ref.watch(dayPlanProvider(date));
+    final settings = ref.watch(appDataProvider.select((d) => d.settings));
+    final ctrl = ref.read(appDataProvider.notifier);
+    final items = reviewItemsOf(
+      plan,
+      settings,
+      wholeDay: date.isBefore(today),
+      now: now,
+    );
+    final done = items.where((i) => i.isDoneLike).length;
+    final no = items.where((i) => i.status == ItemStatus.notDone).length;
+    final open = items.length - done - no;
+
+    return ListView(
+      controller: scroll,
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: NightInk.line,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'مراجعة اليوم',
+          style: T.cardTitle.copyWith(color: NightInk.ink, fontSize: 20),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          items.isEmpty
+              ? 'ما فيه شي ينراجع اليوم.'
+              : [
+                  'سوّيت ${nums(done)} من ${nums(items.length)}',
+                  if (open > 0) 'باقي ${nums(open)} بلا رد',
+                ].join(' · '),
+          style: T.meta.copyWith(color: NightInk.muted),
+        ),
+        const SizedBox(height: 14),
+        for (final i in items)
+          _ReviewRow(
+            item: i,
+            onDone: () {
+              Fx.tap();
+              if (i.isDoneLike) {
+                ctrl.undo(date, i.key);
+              } else {
+                ctrl.markDone(date, i);
+              }
+            },
+            onNo: () {
+              Fx.tap();
+              if (i.status == ItemStatus.notDone) {
+                ctrl.undo(date, i.key);
+              } else {
+                ctrl.setStatus(date, i, ItemStatus.notDone);
+              }
+            },
+          ),
+        const SizedBox(height: 12),
+        if (items.isNotEmpty)
+          Text(
+            open == 0
+                ? 'راجعت يومك كله. نوم هني.'
+                : 'اللي ما رديت عليه يبقى بلا رد، عادي.',
+            textAlign: TextAlign.center,
+            style: T.meta.copyWith(
+              color: open == 0 ? NightInk.good : NightInk.muted,
+            ),
+          ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 48,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: NightInk.accent,
+              foregroundColor: NightInk.onAccent,
+              textStyle: T.cardTitle,
+            ),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('خلصت المراجعة'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReviewRow extends StatelessWidget {
+  const _ReviewRow({
+    required this.item,
+    required this.onDone,
+    required this.onNo,
+  });
+  final PlanItem item;
+  final VoidCallback onDone;
+  final VoidCallback onNo;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = item;
+    final done = i.isDoneLike;
+    final no = i.status == ItemStatus.notDone;
+    final mark = done
+        ? NightInk.good
+        : no
+        ? NightInk.muted
+        : NightInk.warn;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: NightInk.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: NightInk.line),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: mark, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  i.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.body.copyWith(
+                    color: done || no ? NightInk.muted : NightInk.ink,
+                    decoration: no ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+                Text(
+                  fmtRange(i.start, i.end % minutesPerDay),
+                  style: T.micro.copyWith(
+                    color: NightInk.muted,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          _Choice(
+            label: 'سوّيتها',
+            icon: Icons.check,
+            on: done,
+            onColor: NightInk.good,
+            onTap: onDone,
+          ),
+          const SizedBox(width: 6),
+          _Choice(label: 'لا', on: no, onColor: NightInk.muted, onTap: onNo),
+        ],
+      ),
+    );
+  }
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.on,
+    required this.onColor,
+    required this.onTap,
+    this.icon,
+  });
+  final String label;
+  final bool on;
+  final Color onColor;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: on,
+    child: Material(
+      color: on ? onColor.withValues(alpha: .2) : NightInk.bg,
+      shape: StadiumBorder(
+        side: BorderSide(color: on ? onColor : NightInk.line),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 15, color: on ? onColor : NightInk.accent),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: T.micro.copyWith(color: on ? onColor : NightInk.ink),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

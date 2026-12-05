@@ -22,25 +22,32 @@ class NowTarget {
 const magnetMinutes = 10;
 
 /// العنصر اللي يلتصق فيه مؤشر «الحين» اليوم.
+/// اللي أنت داخل وقته يكسب دائمًا (حتى لو أكدته «تمّ»، مثل صلاة الجمعة
+/// وأنت في المسجد)، والمغناطيس للجاي بس إذا ما أنت داخل شي.
 NowTarget? nowTargetOf(DayPlan plan, int now) {
-  final items = plan.items
-      .where((i) => !isContainer(i) && !i.isDoneLike && i.end > i.start)
+  final all = plan.items
+      .where((i) => !isContainer(i) && i.end > i.start)
       .toList();
   PlanItem? inside;
-  for (final i in items) {
+  for (final i in all) {
     if (i.start <= now && now < i.end) {
-      if (inside == null || i.start >= inside.start) inside = i;
+      // المفتوح قبل المنجز، ثم الأحدث بدايةً.
+      final better =
+          inside == null ||
+          (inside.isDoneLike && !i.isDoneLike) ||
+          (inside.isDoneLike == i.isDoneLike && i.start >= inside.start);
+      if (better) inside = i;
     }
   }
+  if (inside != null) {
+    return NowTarget(inside.key, NowState.inside, inside.end - now);
+  }
   final next =
-      (items.where((i) => i.start > now).toList()
+      (all.where((i) => i.start > now && !i.isDoneLike).toList()
             ..sort((a, b) => a.start.compareTo(b.start)))
           .firstOrNull;
   if (next != null && next.start - now <= magnetMinutes) {
     return NowTarget(next.key, NowState.magnet, next.start - now);
-  }
-  if (inside != null) {
-    return NowTarget(inside.key, NowState.inside, inside.end - now);
   }
   if (next != null) {
     return NowTarget(next.key, NowState.quiet, next.start - now);

@@ -1,3 +1,4 @@
+import '../features/day/sleep_now.dart' show sleepNowOf;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -60,6 +61,7 @@ Future<void> refreshNotificationsInBackground() async {
         c.read(todayProvider),
         c.read(nowMinuteProvider),
         goals: data.goals,
+        sleepNow: sleepNowOf(data.meta),
       ),
     );
     await syncHomeWidget(

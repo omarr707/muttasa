@@ -7,6 +7,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
 import 'package:schedule_core/schedule_core.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../features/day/sleep_now.dart' show SleepNow;
+
 /// ما يُرسل عند الضغط على تنبيه أو زر داخله.
 class NotificationTap {
   const NotificationTap({
@@ -239,22 +241,47 @@ List<PlannedNotification> notificationWindow(
   int now, {
   List<Goal> goals = const [],
   bool? ios,
+  SleepNow? sleepNow,
 }) {
   final isIos = ios ?? defaultTargetPlatform == TargetPlatform.iOS;
-  List<PlannedNotification> dayOf(int k) => planNotifications(
-    engine.day(today.add(k)),
-    s,
-    today: today,
-    now: now,
-    // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
-    extra: [
-      ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
-    ],
-  ).send;
-  if (!isIos) return [for (var k = 0; k < 7; k++) ...dayOf(k)];
+  // «بنام الحين»: سكوت إلا الصلاة لين المنبه.
+  bool quietNow(PlannedNotification n) =>
+      sleepNow != null &&
+      n.kind != NotifyKind.prayer &&
+      n.when.isAfter(sleepNow.start) &&
+      n.when.isBefore(sleepNow.quietUntil);
+  List<PlannedNotification> dayOf(int k) {
+    final plan = engine.day(today.add(k));
+    // وقت القيلولة ساكت مثل وقت النوم، إلا الصلاة والقيلولة نفسها.
+    final naps = plan.items.where((i) => i.icon == 'nap').toList();
+    return planNotifications(
+      plan,
+      s,
+      today: today,
+      now: now,
+      // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
+      extra: [
+        ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
+      ],
+    ).send.where((n) {
+      if (quietNow(n)) return false;
+      if (n.kind == NotifyKind.prayer) return true;
+      return !naps.any(
+        (i) => n.itemKey != i.key && n.minute > i.start && n.minute < i.end,
+      );
+    }).toList();
+  }
+
+  final alarm = sleepNowAlarm(sleepNow);
+  if (!isIos) {
+    return [?alarm, for (var k = 0; k < 7; k++) ...dayOf(k)];
+  }
 
   const cap = 60;
-  final out = <PlannedNotification>[for (var k = 0; k < 2; k++) ...dayOf(k)];
+  final out = <PlannedNotification>[
+    ?alarm,
+    for (var k = 0; k < 2; k++) ...dayOf(k),
+  ];
   var lastDay = today.add(1);
   for (var k = 2; k < 10 && out.length < cap - 1; k++) {
     final key = [
@@ -305,3 +332,19 @@ Future<bool?> askNotificationPermission(
     ],
   ),
 );
+
+/// منبه «بنام الحين»: تنبيه بصوت وأعلى أهمية في وقته.
+PlannedNotification? sleepNowAlarm(SleepNow? s) {
+  final a = s?.alarm;
+  if (a == null || a.isBefore(DateTime.now())) return null;
+  final d = Day.fromDateTime(a);
+  return PlannedNotification(
+    id: notificationId(d, 'sleepnow-alarm'),
+    date: d,
+    minute: a.hour * 60 + a.minute,
+    kind: NotifyKind.prayer,
+    itemKey: 'sleepnow-alarm',
+    title: 'صحّ النوم',
+    body: 'خلص نومك المؤقت. افتح مُتَّسَع واضغط «صحيت».',
+  );
+}

@@ -872,6 +872,14 @@ class AppController extends Notifier<AppData> {
     state = state.copyWith(oneOffs: [...state.oneOffs, o]);
   }
 
+  /// تعديل حدث لمرة وحدة (مثل إنهاء «صار شي» بوقته الحقيقي).
+  Future<void> updateOneOff(OneOff o) async {
+    await _repo.upsertOneOff(o);
+    state = state.copyWith(
+      oneOffs: [for (final x in state.oneOffs) x.id == o.id ? o : x],
+    );
+  }
+
   Future<void> deleteOneOff(String id) async {
     await _repo.deleteOneOff(id);
     state = state.copyWith(

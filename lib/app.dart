@@ -1,3 +1,4 @@
+import 'features/day/sleep_now.dart' show sleepNowOf;
 import 'dart:async';
 
 import 'package:battery_plus/battery_plus.dart';
@@ -127,6 +128,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
           today,
           now,
           goals: ref.read(appDataProvider).goals,
+          sleepNow: sleepNowOf(ref.read(appDataProvider).meta),
         ),
       );
       unawaited(syncHomeWidget(engine.day(today), now));
@@ -164,6 +166,10 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
   Widget build(BuildContext context) {
     // أي تغيير في الجدول يعيد حساب التنبيهات القادمة.
     ref.listen(engineProvider, (_, _) => _scheduleSoon());
+    ref.listen(
+      appDataProvider.select((d) => d.meta['sleepnow']),
+      (_, _) => _scheduleSoon(),
+    );
     ref.listen(todayProvider, (_, _) => _onOpen());
     final router = ref.watch(routerProvider);
     final s = ref.watch(appDataProvider.select((d) => d.settings));

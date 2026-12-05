@@ -27,6 +27,8 @@ class MColors extends ThemeExtension<MColors> {
     required this.coral,
     required this.coralSoft,
     required this.rose,
+    required this.prayer,
+    required this.prayerSoft,
   });
 
   final Color page,
@@ -52,7 +54,10 @@ class MColors extends ThemeExtension<MColors> {
       nowSoft,
       coral,
       coralSoft,
-      rose;
+      rose,
+      /// الصلاة: فيروزي هادي، على الأيقونة وحافة البطاقة بس.
+      prayer,
+      prayerSoft;
 
   // أسماء قديمة تشير إلى الرموز الجديدة.
   Color get bg => page;
@@ -93,6 +98,8 @@ class MColors extends ThemeExtension<MColors> {
     coral: Color(0xFFD9634A),
     coralSoft: Color(0xFFFBE3DA),
     rose: Color(0xFFD69AA8),
+    prayer: Color(0xFF1F6F6B),
+    prayerSoft: Color(0xFFDCEFEC),
   );
 
   static const dark = MColors(
@@ -119,6 +126,8 @@ class MColors extends ThemeExtension<MColors> {
     coral: Color(0xFFF2826A),
     coralSoft: Color(0xFF3A2220),
     rose: Color(0xFFB57489),
+    prayer: Color(0xFF72CBC1),
+    prayerSoft: Color(0xFF16292A),
   );
 
   @override

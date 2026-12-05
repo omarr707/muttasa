@@ -22,7 +22,10 @@ List<Conflict> visibleConflicts(WidgetRef ref, DayPlan plan) {
   final meta = ref.watch(appDataProvider.select((d) => d.meta));
   return [
     for (final c in plan.conflicts)
-      if (meta[_okOnce(plan.date, c)] == null &&
+      // «صار شي» له بطاقته وخياراته، ما نعتبره تعارض.
+      if (c.a.icon != 'bolt' &&
+          c.b.icon != 'bolt' &&
+          meta[_okOnce(plan.date, c)] == null &&
           meta[_okWeekly(plan.date, c)] == null)
         c,
   ];
