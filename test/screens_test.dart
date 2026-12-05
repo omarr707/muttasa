@@ -43,6 +43,16 @@ class SaturdayClock extends FixedClock {
   DateTime build() => DateTime(2026, 11, 28, 6, 0);
 }
 
+class AfterMidnightClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 0, 58);
+}
+
+class AfternoonClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 15, 5);
+}
+
 class NightClock extends FixedClock {
   @override
   DateTime build() => DateTime(2026, 11, 26, 21, 10);
@@ -1114,5 +1124,46 @@ void main() {
     await tester.tap(find.text('أضيفهم بعدين'));
     await tester.pumpAndSettle();
     await shot(tester, 'onboard_summary');
+  });
+
+  testWidgets('الجولة 17: كل الساعات وتفتح على الحين', (tester) async {
+    await pumpApp(tester, clock: AfternoonClock.new);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_now.png'),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_back.png'),
+    );
+  });
+
+  testWidgets('الجولة 17: بعد نص الليل', (tester) async {
+    await pumpApp(tester, clock: AfterMidnightClock.new);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('لسّا صاحي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_night.png'),
+    );
+  });
+
+  testWidgets('الجولة 17: داكن', (tester) async {
+    await pumpApp(
+      tester,
+      clock: AfternoonClock.new,
+      brightness: Brightness.dark,
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_dark.png'),
+    );
   });
 }

@@ -138,7 +138,11 @@ class ParentFrame extends ConsumerWidget {
     required this.hideDone,
     required this.onToggleDone,
     this.altBuilder,
+    this.keyFor,
   });
+
+  /// مفتاح لكل صف ابن، عشان نمرّر للعنصر الجاري داخل الإطار.
+  final GlobalKey Function(String key)? keyFor;
   final PlanItem item;
   final Day date;
 
@@ -201,18 +205,19 @@ class ParentFrame extends ConsumerWidget {
         if (hideDone && e.isDoneLike) continue;
         // العنصر اللي له زر (اتصل، أرسل، هنّئ، سجّل، مؤقت) يبقى بطاقة كاملة
         // داخل الإطار، عشان تنفّذ منه مباشرة.
+        final w = _hasAction(e)
+            ? _Grid(
+                time: e.start,
+                node: _dot(c.lineStrong),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ItemCard(item: e, date: date),
+                ),
+              )
+            : _ChildRow(item: e, date: date);
         rows.add((
           e.start,
-          _hasAction(e)
-              ? _Grid(
-                  time: e.start,
-                  node: _dot(c.lineStrong),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: ItemCard(item: e, date: date),
-                  ),
-                )
-              : _ChildRow(item: e, date: date),
+          keyFor == null ? w : KeyedSubtree(key: keyFor!(e.key), child: w),
         ));
       } else if (e is ReminderLine) {
         rows.add((e.minute, _LineRow(line: e, date: date)));

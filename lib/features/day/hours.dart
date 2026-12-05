@@ -1,0 +1,386 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:schedule_core/schedule_core.dart';
+
+import '../../core/theme.dart';
+import '../../state/providers.dart';
+import 'friend_line.dart' show HereLine;
+import 'item_card.dart' show ItemCard;
+import '../night/night_page.dart' show awakeKey;
+import 'sleep_log.dart' show sleepLogOf;
+
+// ---------------------------------------------------------------------------
+// كل ساعات اليوم: بين البطاقات تظهر الساعات الفاضية كسطور خفيفة، وأي فراغ
+// أطول من ساعتين ينطوي في سطر واحد «فاضي 1:00 – 3:00 م · افتح»
+// (إلا لو اخترت «كل الساعات»). واليوم يبدأ بقسم «الليل» من 12 لين صحيانك.
+// ---------------------------------------------------------------------------
+
+/// فراغ أطول من هذا ينطوي.
+const foldAfterMinutes = 120;
+
+/// مفتاح الإعداد: 'all' يعني كل الساعات، غيره يعني اطوِ الفاضي.
+const hoursMetaKey = 'day.hours';
+
+bool foldEmptyOf(Map<String, String> meta) => meta[hoursMetaKey] != 'all';
+
+/// سطور الفراغ بين [from] و[to]: ساعات فاضية، أو سطر مطوي.
+List<Widget> gapRows({
+  required int from,
+  required int to,
+  required bool fold,
+  required bool open,
+  required VoidCallback onOpen,
+}) {
+  if (to - from < 30) return const [];
+  final hours = <int>[for (var m = ((from ~/ 60) + 1) * 60; m < to; m += 60) m];
+  if (hours.isEmpty) return const [];
+  if (fold && !open && to - from > foldAfterMinutes) {
+    return [FoldGap(from: from, to: to, onTap: onOpen)];
+  }
+  return [for (final m in hours) HourTick(minute: m)];
+}
+
+/// ساعة فاضية: الوقت وخط رفيع (أو شريط مظلل وقت النوم).
+class HourTick extends StatelessWidget {
+  const HourTick({super.key, required this.minute, this.asleep = false});
+  final int minute;
+  final bool asleep;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return SizedBox(
+      height: 28,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 18,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                width: 8,
+                height: 8,
+                margin: const EdgeInsetsDirectional.only(start: 1),
+                decoration: BoxDecoration(
+                  color: c.page,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.line, width: 1.5),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 58,
+            child: Text(
+              fmtTime(minute),
+              style: T.micro.copyWith(
+                color: c.muted,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              height: asleep ? 20 : 1,
+              decoration: BoxDecoration(
+                color: asleep ? c.sunk : c.line,
+                borderRadius: BorderRadius.circular(asleep ? 6 : 0),
+              ),
+              alignment: AlignmentDirectional.centerStart,
+              padding: const EdgeInsetsDirectional.only(start: 8),
+              child: asleep
+                  ? Icon(Icons.bedtime_outlined, size: 13, color: c.muted)
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// فراغ طويل مطوي في سطر واحد.
+class FoldGap extends StatelessWidget {
+  const FoldGap({
+    super.key,
+    required this.from,
+    required this.to,
+    required this.onTap,
+  });
+  final int from;
+  final int to;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 4, 0, 4),
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: c.lineStrong.withValues(alpha: .5)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              children: [
+                Icon(Icons.unfold_more, size: 16, color: c.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'فاضي ${fmtRange(from, to)} · ${fmtDurShort(to - from)}',
+                    style: T.meta.copyWith(color: c.ink2),
+                  ),
+                ),
+                Text('افتح', style: T.micro.copyWith(color: c.accent)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// عنوان قسم صغير: «الليل» بقمر، «النهار» بشمس.
+class DayPart extends StatelessWidget {
+  const DayPart({super.key, required this.night, this.trailing});
+  final bool night;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 10, 4, 4),
+      child: Row(
+        children: [
+          Icon(
+            night ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+            size: 16,
+            color: night ? c.muted : c.amber,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            night ? 'الليل' : 'النهار',
+            style: T.label.copyWith(color: c.ink2),
+          ),
+          if (trailing != null) ...[
+            const Spacer(),
+            Text(
+              trailing!,
+              style: T.micro.copyWith(
+                color: c.muted,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// بنود قبل صحيانك (سحور، صلاة قبل الصحيان، ذيل وردية…): مكانها في «الليل».
+bool isNightItem(DayPlan plan, PlanItem i) =>
+    !i.partner && plan.wake > 60 && i.start < plan.wake && i.end > i.start;
+
+/// قسم «الليل» أول اليوم: من 12 لين صحيانك. وأنت صاحي بعد نص الليل تلقى
+/// «أنت هنا» فيه. بعد ما تصحى ينطوي في سطر واحد (تفتحه بضغطة).
+class NightSection extends ConsumerWidget {
+  const NightSection({
+    super.key,
+    required this.plan,
+    required this.open,
+    required this.onToggle,
+    this.hereKey,
+  });
+  final DayPlan plan;
+  final bool? open;
+  final VoidCallback onToggle;
+  final GlobalKey? hereKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final date = plan.date;
+    final today = ref.watch(todayProvider);
+    final now = ref.watch(nowMinuteProvider);
+    final isToday = date == today;
+    final prev = ref.watch(dayPlanProvider(date.prev));
+    final log = ref.watch(
+      appDataProvider.select((d) => sleepLogOf(d.meta, date.prev)),
+    );
+    final midnight = date.at(0);
+
+    // النوم الفعلي إن سجّلته، وإلا المخطط.
+    final bedAbs = prev.bedtime < 12 * 60
+        ? prev.bedtime + minutesPerDay
+        : prev.bedtime;
+    var sleepFrom = (bedAbs - minutesPerDay).clamp(0, minutesPerDay);
+    var bedLabel = prev.bedtime;
+    var wake = plan.wake;
+    var woke = false;
+    if (log?.start != null) {
+      final s = log!.start!.difference(midnight).inMinutes;
+      sleepFrom = s.clamp(0, minutesPerDay);
+      bedLabel = ((s % minutesPerDay) + minutesPerDay) % minutesPerDay;
+      if (log.end != null) {
+        final e = log.end!.difference(midnight).inMinutes;
+        if (e > 0 && e < 16 * 60) {
+          wake = e;
+          woke = true;
+        }
+      } else if (isToday && log.sleeping) {
+        wake = now > plan.wake ? now : plan.wake;
+      }
+    }
+    // «لسّا صاحي»: الساعات اللي فاتت مو نوم، والنوم يبدأ من الساعة الجاية.
+    final stillUp = ref.watch(
+      appDataProvider.select((d) => d.meta[awakeKey(date.prev)] != null),
+    );
+    if (isToday && stillUp && log?.start == null) {
+      final nextHour = ((now ~/ 60) + 1) * 60;
+      if (nextHour > sleepFrom) sleepFrom = nextHour;
+    }
+    if (wake < 60) return const SizedBox.shrink();
+    final sleptMin = wake - (bedAbs - minutesPerDay);
+    final summary = log?.complete ?? false
+        ? 'نمت ${fmtTime(bedLabel)} – ${fmtTime(wake)} · ${fmtDurShort(log!.minutes)}'
+        : 'نوم ${fmtTime(bedLabel)} – ${fmtTime(wake)}'
+              '${sleptMin > 0 && sleptMin < 16 * 60 ? ' · ${fmtDurShort(sleptMin)}' : ''}';
+
+    final awakeNow = isToday && now < wake;
+    final isOpen = open ?? awakeNow;
+
+    final early = plan.items.where((i) => isNightItem(plan, i)).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+
+    if (!isOpen) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DayPart(night: true, trailing: fmtDayLong(date)),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 18),
+            child: Material(
+              color: c.sunk,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: onToggle,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.bedtime_outlined, size: 17, color: c.ink2),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: T.meta.copyWith(color: c.ink2),
+                        ),
+                      ),
+                      if (early.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: Text(
+                            '+${nums(early.length)}',
+                            style: T.micro.copyWith(color: c.muted),
+                          ),
+                        ),
+                      Icon(Icons.expand_more, size: 18, color: c.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final rows = <(int, Widget)>[];
+    for (var m = 0; m < wake; m += 60) {
+      rows.add((m, HourTick(minute: m, asleep: m >= sleepFrom)));
+    }
+    for (final i in early) {
+      rows.add((
+        i.start,
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(18, 3, 0, 3),
+          child: ItemCard(item: i, date: date),
+        ),
+      ));
+    }
+    if (awakeNow) {
+      final nextStart = early
+          .where((i) => i.start > now)
+          .map((i) => i.start)
+          .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+      rows.add((
+        now,
+        KeyedSubtree(
+          key: hereKey,
+          child: HereLine(
+            now: now,
+            free: nextStart == null ? null : nextStart - now,
+          ),
+        ),
+      ));
+    }
+    rows.sort((a, b) => a.$1.compareTo(b.$1));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: awakeNow ? null : onToggle,
+          child: DayPart(night: true, trailing: fmtDayLong(date)),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 0, 4),
+          child: Text(
+            summary,
+            style: T.micro.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+        for (final r in rows) r.$2,
+        SizedBox(
+          height: 28,
+          child: Row(
+            children: [
+              const SizedBox(width: 18),
+              SizedBox(
+                width: 58,
+                child: Text(
+                  fmtTime(wake),
+                  style: T.micro.copyWith(color: c.accent),
+                ),
+              ),
+              Icon(Icons.wb_twilight, size: 16, color: c.accent),
+              const SizedBox(width: 6),
+              Text(
+                woke ? 'صحيت ✓' : 'تصحى',
+                style: T.micro.copyWith(color: c.accent),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

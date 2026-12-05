@@ -254,12 +254,16 @@ class ItemCard extends ConsumerWidget {
     }
 
     final fun = isFun(i) && !done;
+    // الصلاة بلونها: الأيقونة وحافة البطاقة بس، والخلفية عادية.
+    final prayer = i.kind == ItemKind.prayer;
     final iconBg = switch (i.icon) {
+      _ when prayer => c.prayerSoft,
       'gift' => c.amberSoft,
       _ when fun => funSoft(context),
       _ => done ? c.card : c.sunk,
     };
     final iconFg = switch (i.icon) {
+      _ when prayer => done ? c.prayer.withValues(alpha: .6) : c.prayer,
       'gift' => c.amber,
       _ when fun => funColor(context),
       _ => done ? c.muted : c.ink2,
@@ -304,163 +308,173 @@ class ItemCard extends ConsumerWidget {
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 200),
         opacity: off || i.partner ? .7 : 1,
-        child: Material(
-          color: done && !hereDone ? c.sunk : c.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(R.md),
-            side: BorderSide(
-              color: done && !hereDone ? Colors.transparent : border,
-              width: borderW,
+        child: PrayerEdge(
+          on: prayer,
+          child: Material(
+            color: done && !hereDone ? c.sunk : c.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(R.md),
+              side: BorderSide(
+                color: done && !hereDone ? Colors.transparent : border,
+                width: borderW,
+              ),
             ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => showItemSheet(context, ref, i, date),
-            onLongPress: () => showItemSheet(context, ref, i, date),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: compact ? 48 : 58),
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      compact ? 8 : 10,
-                      compact ? 6 : 10,
-                      8,
-                      compact ? 6 : 10,
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, box) => Row(
-                        children: [
-                          IconSquare(
-                            iconFor(i.icon),
-                            bg: iconBg,
-                            fg: iconFg,
-                            size: compact ? 30 : 34,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  i.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: T.cardTitle.copyWith(
-                                    color: done || off ? c.muted : c.ink,
-                                    decoration: i.status == ItemStatus.skipped
-                                        ? TextDecoration.lineThrough
-                                        : null,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => showItemSheet(context, ref, i, date),
+              onLongPress: () => showItemSheet(context, ref, i, date),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: compact ? 48 : 58),
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        compact ? 8 : 10,
+                        compact ? 6 : 10,
+                        8,
+                        compact ? 6 : 10,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, box) => Row(
+                          children: [
+                            IconSquare(
+                              iconFor(i.icon),
+                              bg: iconBg,
+                              fg: iconFg,
+                              size: compact ? 30 : 34,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    i.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: T.cardTitle.copyWith(
+                                      color: done || off ? c.muted : c.ink,
+                                      decoration: i.status == ItemStatus.skipped
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
                                   ),
-                                ),
-                                Row(
-                                  children: [
-                                    if (missedDot) ...[
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: c.amber,
-                                          shape: BoxShape.circle,
+                                  Row(
+                                    children: [
+                                      if (missedDot) ...[
+                                        Container(
+                                          width: 6,
+                                          height: 6,
+                                          decoration: BoxDecoration(
+                                            color: c.amber,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Expanded(
+                                        child: Text(
+                                          meta,
+                                          // فكرة الهدية تنكتب كاملة في سطرين.
+                                          maxLines: i.icon == 'gift' ? 3 : 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: T.meta.copyWith(
+                                            color: c.muted,
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
                                     ],
-                                    Expanded(
-                                      child: Text(
-                                        meta,
-                                        // فكرة الهدية تنكتب كاملة في سطرين.
-                                        maxLines: i.icon == 'gift' ? 3 : 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: T.meta.copyWith(color: c.muted),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          // في الإطار الضيق (مع الأشرطة الجانبية) نشيل شارة الوقت.
-                          // «أنت هنا» في ركن البطاقة فوق زرها.
-                          if (tag != null &&
-                              (tag.state == NowState.inside ||
-                                  box.maxWidth >= 240)) ...[
-                            const SizedBox(width: 6),
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                NowTagPill(target: tag),
-                                if (action != null) ...[
-                                  const SizedBox(height: 6),
-                                  action,
+                                  ),
                                 ],
-                              ],
+                              ),
                             ),
-                          ] else if (action != null) ...[
-                            const SizedBox(width: 6),
-                            action,
+                            // في الإطار الضيق (مع الأشرطة الجانبية) نشيل شارة الوقت.
+                            // «أنت هنا» في ركن البطاقة فوق زرها.
+                            if (tag != null &&
+                                (tag.state == NowState.inside ||
+                                    box.maxWidth >= 240)) ...[
+                              const SizedBox(width: 6),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  NowTagPill(target: tag),
+                                  if (action != null) ...[
+                                    const SizedBox(height: 6),
+                                    action,
+                                  ],
+                                ],
+                              ),
+                            ] else if (action != null) ...[
+                              const SizedBox(width: 6),
+                              action,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (tag?.state == NowState.inside && i.end > i.start)
-                  LinearProgressIndicator(
-                    value: ((now - i.start) / (i.end - i.start)).clamp(0, 1),
-                    minHeight: 3,
-                    backgroundColor: c.nowSoft,
-                    color: c.now,
-                  ),
-                for (final cp in companionsOf(
-                  ref.watch(dayPlanProvider(date)),
-                  i,
-                ))
-                  CompanionLine(
-                    item: cp,
-                    onTap: () => showItemSheet(context, ref, cp, date),
-                  ),
-                if (ask)
-                  AskRow(
-                    item: i,
-                    date: date,
-                    late: (late || napLate) && !isNow,
-                  ),
-                if (remindNow) RemindLine(text: askQuestion(i, late: false)),
-                if (draftLine)
-                  _DraftLine(
-                    text: i.subtitle!,
-                    onTap: i.personId == null
-                        ? null
-                        : () => showMessageSheet(context, ref, i, date),
-                  ),
-                if (i.key.startsWith('contact:') &&
-                    i.personId != null &&
-                    !done &&
-                    !isFuture &&
-                    !off)
-                  _SwapRow(item: i, date: date),
-                if (running || (i.log?.timerAccumSeconds ?? 0) > 0 && !done)
-                  _TimerRow(item: i, date: date),
-                if (i.pagesFrom != null && !done && !isFuture && !off)
-                  _PagesRow(item: i, date: date),
-                if (i.subs.isNotEmpty)
-                  _Subs(item: i, date: date, enabled: !isFuture),
-                if (i.kind == ItemKind.meal &&
-                    !remind &&
-                    !isFuture &&
-                    !off &&
-                    (!isToday || now >= i.start - 30))
-                  MealLogRow(item: i, date: date),
-                if (nested.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(22, 0, 8, 8),
-                    child: ChildItems(items: nested, date: date),
-                  ),
-              ],
+                  if (tag?.state == NowState.inside && i.end > i.start)
+                    LinearProgressIndicator(
+                      value: ((now - i.start) / (i.end - i.start)).clamp(0, 1),
+                      minHeight: 3,
+                      backgroundColor: c.nowSoft,
+                      color: c.now,
+                    ),
+                  for (final cp in companionsOf(
+                    ref.watch(dayPlanProvider(date)),
+                    i,
+                  ))
+                    CompanionLine(
+                      item: cp,
+                      onTap: () => showItemSheet(context, ref, cp, date),
+                    ),
+                  if (ask)
+                    AskRow(
+                      item: i,
+                      date: date,
+                      late: (late || napLate) && !isNow,
+                    ),
+                  if (remindNow) RemindLine(text: askQuestion(i, late: false)),
+                  if (draftLine)
+                    _DraftLine(
+                      text: i.subtitle!,
+                      onTap: i.personId == null
+                          ? null
+                          : () => showMessageSheet(context, ref, i, date),
+                    ),
+                  if (i.key.startsWith('contact:') &&
+                      i.personId != null &&
+                      !done &&
+                      !isFuture &&
+                      !off)
+                    _SwapRow(item: i, date: date),
+                  if (running || (i.log?.timerAccumSeconds ?? 0) > 0 && !done)
+                    _TimerRow(item: i, date: date),
+                  if (i.pagesFrom != null && !done && !isFuture && !off)
+                    _PagesRow(item: i, date: date),
+                  if (i.subs.isNotEmpty)
+                    _Subs(item: i, date: date, enabled: !isFuture),
+                  if (i.kind == ItemKind.meal &&
+                      !remind &&
+                      !isFuture &&
+                      !off &&
+                      (!isToday || now >= i.start - 30))
+                    MealLogRow(item: i, date: date),
+                  if (nested.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        22,
+                        0,
+                        8,
+                        8,
+                      ),
+                      child: ChildItems(items: nested, date: date),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -691,7 +705,13 @@ class ChildItemRow extends ConsumerWidget {
           padding: const EdgeInsetsDirectional.fromSTEB(10, 2, 0, 2),
           child: Row(
             children: [
-              Icon(iconFor(i.icon), size: 18, color: done ? c.muted : c.ink2),
+              Icon(
+                iconFor(i.icon),
+                size: 18,
+                color: i.kind == ItemKind.prayer
+                    ? c.prayer.withValues(alpha: done ? .6 : 1)
+                    : (done ? c.muted : c.ink2),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -1172,6 +1192,33 @@ Future<void> logSavingFromCard(
       nums('سجّلنا ${fmtThousands(amount)} $currency ✓'),
       actionLabel: 'تراجع',
       onAction: () => ctrl.undo(date, i.key),
+    );
+  }
+}
+
+/// حافة ملوّنة على بداية البطاقة (يمين في العربي) للصلاة.
+class PrayerEdge extends StatelessWidget {
+  const PrayerEdge({super.key, required this.on, required this.child});
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!on) return child;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(R.md),
+      child: Stack(
+        children: [
+          child,
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            width: 3,
+            child: ColoredBox(color: context.c.prayer),
+          ),
+        ],
+      ),
     );
   }
 }
