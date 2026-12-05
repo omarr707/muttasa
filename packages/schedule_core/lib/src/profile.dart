@@ -17,6 +17,17 @@ enum CalcMethod {
   final String label;
 }
 
+/// نمط النوم: بالليل (العادي)، حسب دوامي (بعد الوردية الليلية ينام
+/// بالنهار)، أو على فترتين (يصحى بالليل شوي ويرجع ينام).
+enum SleepPattern {
+  night('بالليل'),
+  shift('حسب دوامي'),
+  split('على فترتين');
+
+  const SleepPattern(this.label);
+  final String label;
+}
+
 class UserProfile {
   const UserProfile({
     required this.name,
@@ -38,7 +49,20 @@ class UserProfile {
     this.roles = const {},
     this.wakeFajr,
     this.photo,
+    this.sleepPattern = SleepPattern.night,
+    this.shiftSleep = 7 * 60,
+    this.splitAt = 3 * 60,
+    this.splitAwake = 60,
   });
+
+  final SleepPattern sleepPattern;
+
+  /// بعد الوردية الليلية: كم ينام بالنهار (دقائق).
+  final int shiftSleep;
+
+  /// النوم على فترتين: متى تصحى بالليل، وكم تجلس صاحي.
+  final int splitAt;
+  final int splitAwake;
 
   /// الصحيان «مع الفجر»: دقائق قبل (سالب) أو بعد الفجر، ويتحرك يوميًا مع
   /// مدينتك. null = وقت ثابت ([wake]).
@@ -103,7 +127,15 @@ class UserProfile {
     Set<String>? roles,
     int? Function()? wakeFajr,
     String? Function()? photo,
+    SleepPattern? sleepPattern,
+    int? shiftSleep,
+    int? splitAt,
+    int? splitAwake,
   }) => UserProfile(
+    sleepPattern: sleepPattern ?? this.sleepPattern,
+    shiftSleep: shiftSleep ?? this.shiftSleep,
+    splitAt: splitAt ?? this.splitAt,
+    splitAwake: splitAwake ?? this.splitAwake,
     wakeFajr: wakeFajr == null ? this.wakeFajr : wakeFajr(),
     photo: photo == null ? this.photo : photo(),
     name: name ?? this.name,
@@ -145,6 +177,10 @@ class UserProfile {
     'roles': (roles.toList()..sort()),
     'wakeFajr': wakeFajr,
     'photo': photo,
+    'sleepPattern': sleepPattern.name,
+    'shiftSleep': shiftSleep,
+    'splitAt': splitAt,
+    'splitAwake': splitAwake,
   };
 
   factory UserProfile.fromJson(Map<String, Object?> j) => UserProfile(
@@ -171,6 +207,12 @@ class UserProfile {
     roles: {...((j['roles'] as List?) ?? const []).cast<String>()},
     wakeFajr: j['wakeFajr'] as int?,
     photo: j['photo'] as String?,
+    sleepPattern:
+        SleepPattern.values.asNameMap()[j['sleepPattern']] ??
+        SleepPattern.night,
+    shiftSleep: (j['shiftSleep'] as int?) ?? 7 * 60,
+    splitAt: (j['splitAt'] as int?) ?? 3 * 60,
+    splitAwake: (j['splitAwake'] as int?) ?? 60,
   );
 }
 

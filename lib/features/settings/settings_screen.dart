@@ -316,6 +316,64 @@ class SleepWorkPage extends ConsumerWidget {
           ],
         ),
         SettingsGroup(
+          title: 'نمط نومك',
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: Segmented<SleepPattern>(
+                values: SleepPattern.values,
+                labels: [for (final v in SleepPattern.values) v.label],
+                selected: p.sleepPattern,
+                onChanged: (v) =>
+                    ctrl.updateProfile(p.copyWith(sleepPattern: v)),
+              ),
+            ),
+            if (p.sleepPattern == SleepPattern.shift)
+              SettingsRow(
+                icon: Icons.light_mode_outlined,
+                title: 'نوم النهار بعد الوردية',
+                subtitle: work == null
+                    ? 'أضف دوامك كورديات ليلية، ونرتّب نومك بعدها'
+                    : 'يبدأ بعد الوردية بنص ساعة',
+                value: fmtDurShort(p.shiftSleep),
+                onTap: () async {
+                  final m = await _pickHours(context, p.shiftSleep);
+                  if (m != null) {
+                    await ctrl.updateProfile(p.copyWith(shiftSleep: m));
+                  }
+                },
+              ),
+            if (p.sleepPattern == SleepPattern.split) ...[
+              SettingsRow(
+                icon: Icons.nights_stay_outlined,
+                title: 'أصحى بالليل',
+                value: fmtTime(p.splitAt),
+                onTap: () async {
+                  final t = await pickTime(
+                    context,
+                    initial: p.splitAt,
+                    title: 'أصحى بالليل',
+                  );
+                  if (t != null && t < 12 * 60) {
+                    await ctrl.updateProfile(p.copyWith(splitAt: t));
+                  }
+                },
+              ),
+              SettingsRow(
+                icon: Icons.timelapse,
+                title: 'أجلس صاحي',
+                value: fmtDurShort(p.splitAwake),
+                onTap: () async {
+                  final m = await _pickMinutes(context, p.splitAwake);
+                  if (m != null) {
+                    await ctrl.updateProfile(p.copyWith(splitAwake: m));
+                  }
+                },
+              ),
+            ],
+          ],
+        ),
+        SettingsGroup(
           title: 'الدوام',
           children: [
             SettingsRow(
@@ -1265,3 +1323,39 @@ class _PackRow extends ConsumerWidget {
     );
   }
 }
+
+Future<int?> _pickHours(BuildContext context, int current) =>
+    showModalBottomSheet<int>(
+      useRootNavigator: true,
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            for (final h in [4, 5, 6, 7, 8, 9])
+              ListTile(
+                title: Text('${nums(h)} ساعات'),
+                trailing: current == h * 60 ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, h * 60),
+              ),
+          ],
+        ),
+      ),
+    );
+
+Future<int?> _pickMinutes(BuildContext context, int current) =>
+    showModalBottomSheet<int>(
+      useRootNavigator: true,
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            for (final m in [20, 30, 45, 60, 90])
+              ListTile(
+                title: Text(fmtDurShort(m)),
+                trailing: current == m ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(ctx, m),
+              ),
+          ],
+        ),
+      ),
+    );

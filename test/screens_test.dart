@@ -48,6 +48,16 @@ class AfterMidnightClock extends FixedClock {
   DateTime build() => DateTime(2026, 11, 26, 0, 58);
 }
 
+class GapClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 3, 20);
+}
+
+class DaySleepClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 9, 40);
+}
+
 class AfternoonClock extends FixedClock {
   @override
   DateTime build() => DateTime(2026, 11, 26, 15, 5);
@@ -774,7 +784,7 @@ void main() {
     await tester.tap(find.text('ساعات'));
     await tester.pumpAndSettle();
     await shot(tester, 'hour_grid');
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -150));
     await tester.pumpAndSettle();
     await shot(tester, 'hour_grid2');
   });
@@ -1185,6 +1195,69 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r17_sleepnow.png'),
+    );
+  });
+
+  testWidgets('نمط النوم: على فترتين، صاحي في الفجوة', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: GapClock.new,
+      data: d.copyWith(
+        profile: d.profile!.copyWith(
+          sleepPattern: SleepPattern.split,
+          wake: 7 * 60,
+          sleep: 23 * 60,
+        ),
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_split.png'),
+    );
+  });
+
+  testWidgets('نمط النوم: نوم النهار بعد الوردية الليلية', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: DaySleepClock.new,
+      data: d.copyWith(
+        profile: d.profile!.copyWith(sleepPattern: SleepPattern.shift),
+        rules: [
+          for (final r in d.rules)
+            if (r.key == 'work')
+              Rule(
+                id: 'work',
+                key: 'work',
+                validFrom: r.validFrom,
+                config: WorkConfig(
+                  pattern: WorkPattern.night,
+                  days: {
+                    for (final wd in [7, 1, 2, 3, 4])
+                      wd: [const WorkPeriod(22 * 60, 6 * 60)],
+                  },
+                ),
+              )
+            else if (!r.key.startsWith('kid'))
+              r,
+        ],
+      ),
+    );
+    // نايم الحين: شاشة النوم. نقول «لسّا صاحي» ونرجع ليومي.
+    if (find.text('لسّا صاحي').evaluate().isNotEmpty) {
+      await tester.tap(find.text('لسّا صاحي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+    }
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_shift.png'),
     );
   });
 }

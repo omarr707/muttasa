@@ -324,9 +324,14 @@ class ScheduleEngine {
         ctx.ramadan && _season.lastTen && (ctx.hijri?.day ?? 0) >= 21;
     final suhoorLead = _season.suhoorBefore.clamp(30, 60) + (lastTen ? 45 : 15);
     final baseWake = wakeOn(d);
-    final wake = ctx.fasting && pr.fajr - suhoorLead < baseWake
+    final nightWake = ctx.fasting && pr.fajr - suhoorLead < baseWake
         ? (pr.fajr - suhoorLead).clamp(0, minutesPerDay)
         : baseWake;
+    // بعد وردية ليلية يبدأ اليوم من صحيان نوم النهار، فالنوافذ تبدأ منه.
+    final tail = _nightTail(d);
+    final wake = tail == null
+        ? nightWake
+        : tail + 30 + _p.shiftSleep.clamp(3 * 60, 10 * 60);
     final bed = bedtimeOn(d);
     final busy = <Busy>[];
     final fixed = <PlanItem>[];
@@ -335,18 +340,19 @@ class ScheduleEngine {
     final unplaced = <Unplaced>[];
 
     // 1) النوم المحجوز.
-    final tail = _nightTail(d);
     int dayWake = wake;
     if (tail != null) {
+      // بعد الوردية الليلية: نوم النهار بالمدة اللي تختارها.
       final sleepStart = tail + 30;
+      final sleepLen = _p.shiftSleep.clamp(3 * 60, 10 * 60);
       busy.add(
         Busy(
-          Span(sleepStart, sleepStart + 7 * 60),
+          Span(sleepStart, sleepStart + sleepLen),
           BusyKind.sleep,
-          'وقت النوم',
+          'نوم النهار',
         ),
       );
-      dayWake = sleepStart + 7 * 60;
+      dayWake = sleepStart + sleepLen;
       fixed.add(
         PlanItem(
           key: 'work#tail',
@@ -364,6 +370,18 @@ class ScheduleEngine {
         ),
       );
       busy.add(Busy(Span(0, tail), BusyKind.work, 'الدوام', key: 'work#tail'));
+    } else if (_p.sleepPattern == SleepPattern.split &&
+        _p.splitAt > 30 &&
+        _p.splitAt + _p.splitAwake + 30 < wake) {
+      // على فترتين: نوم، ثم صاحي شوي، ثم نوم لين الصحيان.
+      busy.add(Busy(Span(0, _p.splitAt), BusyKind.sleep, 'الفترة الأولى'));
+      busy.add(
+        Busy(
+          Span(_p.splitAt + _p.splitAwake, wake),
+          BusyKind.sleep,
+          'الفترة الثانية',
+        ),
+      );
     } else {
       busy.add(Busy(Span(0, wake), BusyKind.sleep, 'وقت النوم'));
     }
@@ -1699,6 +1717,8 @@ class ScheduleEngine {
 
   /// البحث بخطوة 5 دقائق: من الوقت المفضل داخل النافذة، ثم من أول النافذة.
   static int? _search(List<Busy> busy, int dur, Span w, int? preferred) {
+    // نافذة مقلوبة (مثلًا الصباح كله داخل نوم النهار بعد الوردية).
+    if (w.end <= w.start) return null;
     int align(int m) => ((m + _step - 1) ~/ _step) * _step;
     final ws = align(w.start);
     final pref = preferred == null

@@ -60,19 +60,25 @@ String awakeKey(Day night) => 'sleep.awake.${night.key}';
   if (prev?.sleeping ?? false) {
     return (night: today.prev, mode: NightMode.sleeping, auto: false);
   }
-  // النوم التلقائي: داخل [موعد النوم، الصحيان) وما سجّل شي ولا قال «لسّا صاحي».
-  bool autoAsleep(Day n, SleepLog? log) {
-    if (log != null || meta[awakeKey(n)] != null) return false;
-    final bed = get(dayPlanProvider(n)).bedtime;
-    final wakeAbs = minutesPerDay + get(dayPlanProvider(n.next)).wake;
-    final nowAbs = n == today ? now : now + minutesPerDay;
-    return nowAbs >= bed && nowAbs < wakeAbs;
-  }
-
-  if (autoAsleep(today.prev, prev)) {
+  // النوم التلقائي: داخل فترة نوم مخططة وما سجّل شي ولا قال «لسّا صاحي».
+  // الفترات من المحرك: نوم الليل، نوم النهار بعد الوردية، أو فترتين.
+  final plan = get(dayPlanProvider(today));
+  bool free(Day n, SleepLog? log) => log == null && meta[awakeKey(n)] == null;
+  final early = plan.busy
+      .where((b) => b.kind == BusyKind.sleep && b.span.start < plan.wake)
+      .where((b) => b.span.start <= now && now < b.span.end)
+      .firstOrNull;
+  // موعد نوم أمس بعد نص الليل (مثل 1:30 ص): ما نعتبره نايم قبله.
+  final lateBed = get(dayPlanProvider(today.prev)).bedtime - minutesPerDay;
+  final beforeBed = early != null && early.span.start == 0 && now < lateBed;
+  if (early != null && !beforeBed && free(today.prev, prev)) {
     return (night: today.prev, mode: NightMode.sleeping, auto: true);
   }
-  if (autoAsleep(today, cur)) {
+  // نوم المساء من موعد النوم (ما فيه وردية ليلية الليلة).
+  final evening = plan.busy.any(
+    (b) => b.kind == BusyKind.sleep && b.span.end == minutesPerDay,
+  );
+  if (evening && now >= plan.bedtime && free(today, cur)) {
     return (night: today, mode: NightMode.sleeping, auto: true);
   }
   if ((prev?.complete ?? false) && now < 14 * 60) {
@@ -100,16 +106,32 @@ Future<void> autoWake(WidgetRef ref) async {
   if (sleepLogOf(meta, night) != null || meta[awakeKey(night)] != null) {
     return;
   }
-  final wake = ref.read(dayPlanProvider(today)).wake;
-  if (now < wake || now >= 14 * 60) return;
-  final bed = ref.read(dayPlanProvider(night)).bedtime;
+  final plan = ref.read(dayPlanProvider(today));
+  final wake = plan.wake;
+  // نوم النهار بعد الوردية يخلص متأخر، فنعطيه لين المغرب تقريبًا.
+  if (now < wake || now >= (wake > 12 * 60 ? 20 * 60 : 14 * 60)) return;
+  final spans = [
+    for (final b in plan.busy)
+      if (b.kind == BusyKind.sleep && b.span.start < wake) b.span,
+  ]..sort((a, b) => a.start.compareTo(b.start));
   final base = DateTime(night.year, night.month, night.day);
+  // من بداية أول فترة (من 12 = موعد نوم أمس) لين الصحيان، والفجوات صحيان.
+  final first = spans.isEmpty ? 0 : spans.first.start;
+  final startAbs = first == 0
+      ? ref.read(dayPlanProvider(night)).bedtime
+      : minutesPerDay + first;
+  var awake = 0;
+  for (var k = 1; k < spans.length; k++) {
+    final gap = spans[k].start - spans[k - 1].end;
+    if (gap > 0) awake += gap;
+  }
   await saveSleepLog(
     ref,
     night,
     SleepLog(
-      start: base.add(Duration(minutes: bed)),
+      start: base.add(Duration(minutes: startAbs)),
       end: base.add(Duration(minutes: minutesPerDay + wake)),
+      awake: awake,
     ),
   );
 }

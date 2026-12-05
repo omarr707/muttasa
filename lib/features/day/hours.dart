@@ -149,8 +149,9 @@ class FoldGap extends StatelessWidget {
 
 /// عنوان قسم صغير: «الليل» بقمر، «النهار» بشمس.
 class DayPart extends StatelessWidget {
-  const DayPart({super.key, required this.night, this.trailing});
+  const DayPart({super.key, required this.night, this.trailing, this.label});
   final bool night;
+  final String? label;
   final String? trailing;
 
   @override
@@ -167,7 +168,7 @@ class DayPart extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            night ? 'الليل' : 'النهار',
+            label ?? (night ? 'الليل' : 'النهار'),
             style: T.label.copyWith(color: c.ink2),
           ),
           if (trailing != null) ...[
@@ -218,42 +219,66 @@ class NightSection extends ConsumerWidget {
     );
     final midnight = date.at(0);
 
-    // النوم الفعلي إن سجّلته، وإلا المخطط.
-    final bedAbs = prev.bedtime < 12 * 60
-        ? prev.bedtime + minutesPerDay
-        : prev.bedtime;
-    var sleepFrom = (bedAbs - minutesPerDay).clamp(0, minutesPerDay);
-    var bedLabel = prev.bedtime;
+    // المخطط من المحرك: نوم الليل، أو نوم النهار بعد الوردية، أو فترتين.
+    final lateBed = (prev.bedtime - minutesPerDay).clamp(0, minutesPerDay);
+    final spans = [
+      for (final b in plan.busy)
+        if (b.kind == BusyKind.sleep && b.span.start < plan.wake)
+          Span(b.span.start == 0 ? lateBed : b.span.start, b.span.end),
+    ]..sort((a, b) => a.start.compareTo(b.start));
+    String from(Span sp) => fmtTime(
+      sp.start == lateBed && spans.first == sp
+          ? prev.bedtime % minutesPerDay
+          : sp.start,
+    );
+    final planned = spans.isEmpty
+        ? null
+        : 'مخطط: ${spans.map((sp) => '${from(sp)} – ${fmtTime(sp.end)}').join('، ')}';
+
+    // الفعلي إن سجّلته.
+    int? actualFrom;
+    int? actualTo;
     var wake = plan.wake;
     var woke = false;
     if (log?.start != null) {
-      final s = log!.start!.difference(midnight).inMinutes;
-      sleepFrom = s.clamp(0, minutesPerDay);
-      bedLabel = ((s % minutesPerDay) + minutesPerDay) % minutesPerDay;
+      final st = log!.start!.difference(midnight).inMinutes;
+      actualFrom = st.clamp(0, minutesPerDay);
       if (log.end != null) {
         final e = log.end!.difference(midnight).inMinutes;
-        if (e > 0 && e < 16 * 60) {
+        if (e > 0 && e < 20 * 60) {
+          actualTo = e;
           wake = e;
           woke = true;
         }
       } else if (isToday && log.sleeping) {
-        wake = now > plan.wake ? now : plan.wake;
+        actualTo = now;
+        if (now > wake) wake = now;
       }
     }
-    // «لسّا صاحي»: الساعات اللي فاتت مو نوم، والنوم يبدأ من الساعة الجاية.
+    final actual = log == null || log.start == null
+        ? null
+        : log.complete
+        ? 'فعلي: ${fmtTime(((log.start!.difference(midnight).inMinutes % minutesPerDay) + minutesPerDay) % minutesPerDay)} – ${fmtTime(wake)} · ${fmtDurShort(log.minutes)}'
+        : 'نايم من ${fmtTime(((log.start!.difference(midnight).inMinutes % minutesPerDay) + minutesPerDay) % minutesPerDay)}';
+    // «لسّا صاحي»: الساعات اللي فاتت مو نوم.
     final stillUp = ref.watch(
       appDataProvider.select((d) => d.meta[awakeKey(date.prev)] != null),
     );
-    if (isToday && stillUp && log?.start == null) {
-      final nextHour = ((now ~/ 60) + 1) * 60;
-      if (nextHour > sleepFrom) sleepFrom = nextHour;
+    final upTo = isToday && stillUp && log?.start == null
+        ? ((now ~/ 60) + 1) * 60
+        : 0;
+    bool asleepAt(int m) {
+      if (actualFrom != null) {
+        return m >= actualFrom && m < (actualTo ?? wake);
+      }
+      if (m < upTo) return false;
+      return spans.any((sp) => m >= sp.start && m < sp.end);
     }
+
     if (wake < 60) return const SizedBox.shrink();
-    final sleptMin = wake - (bedAbs - minutesPerDay);
-    final summary = log?.complete ?? false
-        ? 'نمت ${fmtTime(bedLabel)} – ${fmtTime(wake)} · ${fmtDurShort(log!.minutes)}'
-        : 'نوم ${fmtTime(bedLabel)} – ${fmtTime(wake)}'
-              '${sleptMin > 0 && sleptMin < 16 * 60 ? ' · ${fmtDurShort(sleptMin)}' : ''}';
+    final summary = actual ?? planned ?? 'نومك';
+    // نوم النهار بعد الوردية: القسم اسمه «قبل صحيانك».
+    final label = plan.wake > 12 * 60 ? 'قبل صحيانك' : null;
 
     final awakeNow = isToday && now < wake;
     final isOpen = open ?? awakeNow;
@@ -265,7 +290,7 @@ class NightSection extends ConsumerWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DayPart(night: true, trailing: fmtDayLong(date)),
+          DayPart(night: true, label: label, trailing: fmtDayLong(date)),
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 18),
             child: Material(
@@ -312,7 +337,7 @@ class NightSection extends ConsumerWidget {
 
     final rows = <(int, Widget)>[];
     for (var m = 0; m < wake; m += 60) {
-      rows.add((m, HourTick(minute: m, asleep: m >= sleepFrom)));
+      rows.add((m, HourTick(minute: m, asleep: asleepAt(m))));
     }
     for (final i in early) {
       rows.add((
@@ -346,8 +371,19 @@ class NightSection extends ConsumerWidget {
       children: [
         InkWell(
           onTap: awakeNow ? null : onToggle,
-          child: DayPart(night: true, trailing: fmtDayLong(date)),
+          child: DayPart(night: true, label: label, trailing: fmtDayLong(date)),
         ),
+        if (actual != null && planned != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 0, 2),
+            child: Text(
+              planned,
+              style: T.micro.copyWith(
+                color: c.muted,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 0, 4),
           child: Text(
