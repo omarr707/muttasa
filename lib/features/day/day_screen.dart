@@ -30,6 +30,7 @@ import 'season_card.dart';
 import 'item_card.dart';
 import 'hour_grid.dart';
 import 'hours.dart';
+import 'sleep_now.dart' show SleepNowStrip;
 import 'item_sheet.dart';
 import 'light_day_sheet.dart';
 import 'missed_sheet.dart';
@@ -508,6 +509,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            // «بنام الحين» شغّال: شريط النوم المؤقت فوق.
+                            if (isToday) const SleepNowStrip(),
                             // «صباح الخير» أول شي في اليوم (لين الظهر).
                             if (isToday) const WakeCard(),
                             if (isToday)

@@ -13,9 +13,10 @@ import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 import 'nap.dart';
+import 'sleep_now.dart';
 import 'sudden.dart' show showSuddenSheet;
 
-enum _Extra { list, fun, outings, habit, fasting, nap, sudden }
+enum _Extra { list, fun, outings, habit, fasting, nap, sudden, sleepNow }
 
 class _Tile {
   const _Tile(this.title, this.icon, this.desc, {this.kind, this.extra});
@@ -37,6 +38,12 @@ const _big = [
 
 /// الباقي صفوف بوصف قصير.
 const _rows = [
+  _Tile(
+    'بنام الحين',
+    Icons.bedtime_outlined,
+    'نوم مؤقت بمنبه، والتنبيهات تسكت إلا الصلاة',
+    extra: _Extra.sleepNow,
+  ),
   _Tile(
     'صار شي الحين',
     Icons.bolt,
@@ -225,6 +232,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return;
     case _Extra.sudden:
       return showSuddenSheet(context, ref);
+    case _Extra.sleepNow:
+      return showSleepNowSheet(context, ref);
     case _Extra.nap:
       final cfg = await editRuleConfig(context, napDefaults);
       if (cfg != null && context.mounted) {

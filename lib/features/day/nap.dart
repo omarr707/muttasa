@@ -1,3 +1,4 @@
+import 'sleep_now.dart' show adhocNapMinutes;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -26,7 +27,8 @@ int napMinutesOf(DayPlan plan, Map<String, String> meta) {
     final timer = (i.log?.actualSeconds ?? 0) ~/ 60;
     total += told ?? (timer > 0 ? timer : i.duration);
   }
-  return total;
+  // و«بنام الحين» اللي سجّلتها بنفسك.
+  return total + adhocNapMinutes(meta, plan.date);
 }
 
 /// إعداد القيلولة الافتراضي (بعد العصر، 45 دقيقة، كل يوم).

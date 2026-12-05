@@ -1166,4 +1166,25 @@ void main() {
       matchesGoldenFile('goldens/r17_dark.png'),
     );
   });
+
+  testWidgets('الجولة 17: بنام الحين', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: AfternoonClock.new,
+      data: d.copyWith(
+        meta: {
+          ...d.meta,
+          'sleepnow':
+              '{"s":"2026-11-26T14:37:00.000","a":"2026-11-26T15:02:00.000"}',
+        },
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_sleepnow.png'),
+    );
+  });
 }
