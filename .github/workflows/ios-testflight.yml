@@ -80,6 +80,15 @@ jobs:
           flutter build ios --release --config-only --no-codesign \
             --build-number=${{ github.run_number }}
 
+      # كل بناء سحابي يسوي شهادة تطوير جديدة، وآبل لها حد. نلغي اللي سوّاها
+      # البناء السحابي قبل (اسمها «Created via API») ونخلي شهادات جهازك.
+      - name: تنظيف شهادات البناء القديمة
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null \
+            || python3 -m pip install --quiet pyjwt cryptography
+          python3 ios/ci/clean_certs.py
+
       - name: الأرشفة والتوقيع
         if: steps.secrets.outputs.ready == 'true'
         run: |
