@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'account_page.dart';
 import 'feedback_sheet.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
 import '../../services/backup.dart';
+import '../../services/cloud/cloud.dart';
 import '../../services/location.dart';
 import '../../services/notifications.dart';
 import '../../state/providers.dart';
@@ -179,6 +181,14 @@ class SettingsScreen extends ConsumerWidget {
                   },
                 ),
                 SettingsRow(
+                  icon: Icons.cloud_sync_outlined,
+                  title: 'حسابك والمزامنة',
+                  subtitle: ref.watch(cloudProvider).signedIn
+                      ? 'متصل: ${ref.watch(cloudProvider).email ?? 'حسابك'}'
+                      : 'اختياري: احفظ بياناتك وانقلها لجوال ثاني',
+                  onTap: () => pushPage(context, const AccountPage()),
+                ),
+                SettingsRow(
                   icon: Icons.cloud_upload_outlined,
                   title: 'النسخ الاحتياطي',
                   subtitle: 'تصدير واسترجاع بملف',
@@ -187,7 +197,7 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   icon: Icons.lock_outline,
                   title: 'الخصوصية',
-                  subtitle: 'بياناتك على جهازك فقط، في قاعدة مشفّرة',
+                  subtitle: 'على جهازك في قاعدة مشفّرة، والسحابة اختيارية',
                   onTap: () => pushPage(context, const DataPage()),
                 ),
               ],
@@ -987,7 +997,7 @@ class DataPage extends ConsumerWidget {
               icon: Icons.lock_outline,
               title: 'على جهازك فقط',
               subtitle:
-                  'قاعدة مشفّرة. لا حساب ولا خادم في هذه المرحلة. أرقام جهات الاتصال لا تُرفع لأي مكان.',
+                  'قاعدة مشفّرة. الحساب اختياري: لو دخلت، تنحفظ نسخة في السحابة، والأرقام والصحة واليوميات تتشفّر على جهازك قبل ما ترتفع.',
             ),
           ],
         ),

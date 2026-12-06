@@ -15,6 +15,7 @@ import 'features/meds/meds.dart' show takeMed, snoozeMed;
 import 'router.dart';
 import 'services/contact_actions.dart';
 import 'services/backup.dart';
+import 'services/cloud/cloud.dart';
 import 'services/home_widget_sync.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart';
@@ -201,6 +202,8 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       (_, _) => _scheduleSoon(),
     );
     ref.listen(todayProvider, (_, _) => _onOpen());
+    // يبقي الحساب والمزامنة شغّالة طول ما التطبيق مفتوح.
+    ref.watch(cloudProvider.select((c) => c.signedIn));
     final router = ref.watch(routerProvider);
     final s = ref.watch(appDataProvider.select((d) => d.settings));
     useArabicDigits = s.arabicDigits;
