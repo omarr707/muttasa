@@ -39,6 +39,10 @@ dependencies:
   battery_plus: ^7.1.2
   workmanager: ^0.10.10
   home_widget: ^0.10.0
+  supabase_flutter: ^2.18.3
+  sign_in_with_apple: ^8.2.0
+  cryptography: ^2.9.0
+  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:

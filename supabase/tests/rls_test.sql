@@ -33,6 +33,11 @@ on conflict (user_id, collection, id) do update set payload = excluded.payload, 
 select pg_temp.ok((select payload from public.sync_records where id = 'settings') = '{"x":1}', 'older write ignored');
 
 insert into public.sync_records (collection, id, payload, updated_at, device_id)
+values ('kv', 'settings', '{"x":9}', 1000, 'devA2')
+on conflict (user_id, collection, id) do update set payload = excluded.payload, updated_at = excluded.updated_at, device_id = excluded.device_id;
+select pg_temp.ok((select payload from public.sync_records where id = 'settings') = '{"x":1}', 'equal-time write ignored (no ping-pong)');
+
+insert into public.sync_records (collection, id, payload, updated_at, device_id)
 values ('kv', 'settings', '{"x":2}', 1100, 'devA2')
 on conflict (user_id, collection, id) do update set payload = excluded.payload, updated_at = excluded.updated_at, device_id = excluded.device_id;
 select pg_temp.ok((select payload from public.sync_records where id = 'settings') = '{"x":2}', 'newer write wins');
@@ -75,8 +80,15 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok - A cannot set feedback status';
 end $$;
 
+-- مفتاح التشفير: مرة وحدة، وصاحبه فقط.
+insert into public.user_keys (data_key) values ('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+select pg_temp.ok((select count(*) from public.user_keys) = 1, 'A stores own data key');
+update public.user_keys set data_key = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=';
+select pg_temp.ok((select data_key from public.user_keys) like 'AAAA%', 'data key cannot be changed');
+
 -- ---------- مستخدم B ----------
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select count(*) from public.user_keys) = 0, 'B cannot read A key');
 select pg_temp.ok((select count(*) from public.sync_records) = 0, 'B cannot see A sync rows');
 select pg_temp.ok((select count(*) from public.devices) = 0, 'B cannot see A devices');
 select pg_temp.ok((select count(*) from public.feedback) = 0, 'B cannot see A feedback');
@@ -101,6 +113,7 @@ select pg_temp.ok((select count(*) from public.daily_metrics) = 0, 'anon cannot 
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000ad';
 select pg_temp.ok((select count(*) from public.sync_records) = 0, 'admin CANNOT read user sync data');
+select pg_temp.ok((select count(*) from public.user_keys) = 0, 'admin CANNOT read user keys');
 select pg_temp.ok((select count(*) from public.profiles) = 1, 'admin sees only own profile');
 select pg_temp.ok((select sum(signups_total) from public.admin_user_overview()) = 3, 'admin sees aggregated overview');
 select pg_temp.ok((select count(*) from public.feedback) = 2, 'admin reads all feedback');
@@ -144,6 +157,12 @@ do $$ begin
   raise exception 'FAIL: anon ran purge';
 exception when insufficient_privilege then raise notice 'ok - anon cannot run purge';
 end $$;
+do $$ begin
+  perform public.is_owner();
+  raise exception 'FAIL: anon ran is_owner';
+exception when insufficient_privilege then raise notice 'ok - anon cannot run is_owner';
+end $$;
+select pg_temp.ok((select count(*) from public.personas) = 13, 'anon still reads personas after revokes');
 do $$ begin
   perform public._publish_pack(gen_random_uuid());
   raise exception 'FAIL: anon ran _publish_pack';

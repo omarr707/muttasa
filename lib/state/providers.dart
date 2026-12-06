@@ -1148,6 +1148,11 @@ class AppController extends Notifier<AppData> {
     state = await _repo.loadAll();
   }
 
+  /// بعد سحب بيانات من السحابة: نقرأ القاعدة من جديد.
+  Future<void> reloadFromDb() async {
+    state = await _repo.loadAll();
+  }
+
   Future<void> resetAll() async {
     await _repo.wipe();
     state = const AppData();
