@@ -138,4 +138,17 @@ values ('00000000-0000-0000-0000-00000000000b', 'logs', 'old', '{}', 1, 1, 'd'),
        ('00000000-0000-0000-0000-00000000000b', 'logs', 'new', '{}', 1, (extract(epoch from now()) * 1000)::bigint, 'd');
 select pg_temp.ok(public.purge_deleted_sync_records() = 1, 'purge removes only rows deleted > 90 days ago');
 
+set role anon;
+do $$ begin
+  perform public.purge_deleted_sync_records();
+  raise exception 'FAIL: anon ran purge';
+exception when insufficient_privilege then raise notice 'ok - anon cannot run purge';
+end $$;
+do $$ begin
+  perform public._publish_pack(gen_random_uuid());
+  raise exception 'FAIL: anon ran _publish_pack';
+exception when insufficient_privilege then raise notice 'ok - anon cannot run _publish_pack';
+end $$;
+reset role;
+
 \echo ALL TESTS PASSED

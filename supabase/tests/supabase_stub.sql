@@ -13,3 +13,5 @@ grant usage on schema public, auth, extensions to anon, authenticated, service_r
 grant execute on function auth.uid() to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+-- مثل Supabase: الدوال الجديدة في public تُعطى لـ anon و authenticated تلقائيًا.
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;

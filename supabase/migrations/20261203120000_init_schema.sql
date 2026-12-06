@@ -166,7 +166,7 @@ returns integer language sql security definer set search_path = '' as $$
   )
   select count(*)::int from d;
 $$;
-revoke all on function public.purge_deleted_sync_records() from public;
+revoke all on function public.purge_deleted_sync_records() from public, anon, authenticated;
 
 -- ============================================================
 -- 3) مكتبة المحتوى
