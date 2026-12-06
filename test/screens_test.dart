@@ -1260,4 +1260,114 @@ void main() {
       matchesGoldenFile('goldens/r17_shift.png'),
     );
   });
+
+  AppData withMeds() {
+    final d = sample();
+    return d.copyWith(
+      rules: [
+        ...d.rules,
+        Rule(
+          id: 'meds-1',
+          key: 'meds',
+          validFrom: const Day(2026, 11, 1),
+          config: const MedsConfig(
+            meds: [
+              Med(
+                id: 'bp',
+                name: 'دواء الضغط',
+                dose: 'حبة وحدة',
+                start: Day(2026, 11, 1),
+                times: [MedTime(MedAnchor.fixed, 10 * 60)],
+                stock: 4,
+              ),
+              Med(
+                id: 'd',
+                name: 'فيتامين د',
+                form: MedForm.capsule,
+                dose: 'كبسولة',
+                start: Day(2026, 11, 1),
+                times: [MedTime(MedAnchor.fixed, 10 * 60)],
+              ),
+              Med(
+                id: 'ins',
+                name: 'إنسولين',
+                form: MedForm.injection,
+                dose: '10 وحدات',
+                start: Day(2026, 11, 1),
+                times: [MedTime(MedAnchor.lunch)],
+                important: true,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  testWidgets('الجولة 18: بنام الحين', (tester) async {
+    await pumpApp(tester, brightness: Brightness.dark);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بنام الحين'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_sleepnow.png'),
+    );
+    await tester.tap(find.text('لا، بس سجّل'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_sleepnow_noalarm.png'),
+    );
+  });
+
+  testWidgets('الجولة 18: الدواء في يومي', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 250));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_meds_day.png'),
+    );
+    await tester.tap(find.text('أخذته').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.textContaining('فيتامين د', findRichText: true).first,
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_meds_sheet.png'),
+    );
+  });
+
+  testWidgets('الجولة 18: أدويتي وإضافة دواء', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.tap(find.text('روتيني').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('أدويتي ومكمّلاتي'), 300);
+    await tester.tap(find.text('أدويتي ومكمّلاتي'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_meds_list.png'),
+    );
+    await tester.tap(find.text('دواء').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_med_editor.png'),
+    );
+  });
+
+  testWidgets('الجولة 18: تمرين الحركة', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.textContaining('حركة').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_move.png'),
+    );
+  });
 }

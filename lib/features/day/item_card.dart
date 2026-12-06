@@ -10,6 +10,7 @@ import '../../core/widgets.dart';
 import '../../services/contact_actions.dart';
 import '../../state/providers.dart';
 import '../goals/amount_sheet.dart';
+import '../meds/meds.dart' show MedLineTile;
 import 'ask_row.dart';
 import 'breathe_sheet.dart';
 import 'fun.dart';
@@ -1076,9 +1077,13 @@ class ReminderLineTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (line.kind == LineKind.med) {
+      return MedLineTile(line: line, date: date, showTime: showTime);
+    }
     final c = context.c;
     final today = ref.watch(todayProvider);
     final icon = switch (line.kind) {
+      LineKind.med => 'pill',
       LineKind.water => 'water',
       LineKind.stand => 'stand',
       LineKind.breathe => 'breathe',

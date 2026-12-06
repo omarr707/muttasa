@@ -1228,6 +1228,51 @@ class ScheduleEngine {
         );
       }
     }
+    // الأدوية: سطر لكل موعد، مربوط بوجباتك أو ساعة ثابتة.
+    final meds = _ruleOfKind<MedsConfig>(rules);
+    if (meds != null) {
+      int? mealAt(List<String> keys, {bool end = false}) {
+        for (final k in keys) {
+          final m = withStatus.where((i) => i.key == k).firstOrNull;
+          if (m != null) return end ? m.end : m.start;
+        }
+        return null;
+      }
+
+      int at(MedTime t) => switch (t.anchor) {
+        MedAnchor.wake => dayWake + 5,
+        MedAnchor.breakfast =>
+          mealAt(['meal:breakfast', 'meal:suhoor']) ?? dayWake + 30,
+        MedAnchor.lunch =>
+          mealAt(['meal:lunch', 'meal:iftar'], end: true) ?? 14 * 60,
+        MedAnchor.dinner => mealAt(['meal:dinner', 'meal:iftar']) ?? 20 * 60,
+        MedAnchor.bed => (bed < minutesPerDay ? bed : minutesPerDay) - 15,
+        MedAnchor.fixed => t.minute ?? 9 * 60,
+      };
+      for (final m in meds.meds) {
+        if (!m.dueOn(d)) continue;
+        final mins = [for (final t in m.times) at(t)]..sort();
+        for (var k = 0; k < mins.length; k++) {
+          final key = medLineKey(m.id, k + 1);
+          final st = _log(d, key)?.status;
+          lines.add(
+            ReminderLine(
+              key: key,
+              kind: LineKind.med,
+              minute: mins[k].clamp(0, minutesPerDay - 1),
+              title: m.name,
+              subtitle: m.dose.isEmpty ? m.form.label : m.dose,
+              done: st == ItemStatus.done,
+              skipped: st == ItemStatus.skipped,
+              sound: m.tone.file,
+              important: m.important,
+              renag: m.renag,
+              hideName: m.hideName,
+            ),
+          );
+        }
+      }
+    }
     // التدوين: سؤال واحد قبل النوم بـ 20 د. اختياري وما يدخل في الإنجاز.
     if (input.settings.journal && bed < minutesPerDay && !nightShiftTonight) {
       lines.add(
@@ -1264,15 +1309,7 @@ class ScheduleEngine {
         if (q == null) {
           moved.add(l);
         } else if (q.end + 5 < bed - 20) {
-          moved.add(
-            ReminderLine(
-              key: l.key,
-              kind: l.kind,
-              minute: q.end + 5,
-              title: l.title,
-              done: l.done,
-            ),
-          );
+          moved.add(l.at(q.end + 5));
         }
       }
       lines

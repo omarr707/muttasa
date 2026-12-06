@@ -30,6 +30,7 @@ import 'season_card.dart';
 import 'item_card.dart';
 import 'hour_grid.dart';
 import 'hours.dart';
+import '../meds/meds.dart' show showMedSheet;
 import 'sleep_now.dart' show SleepNowStrip;
 import 'item_sheet.dart';
 import 'light_day_sheet.dart';
@@ -187,6 +188,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     }
     if (key.startsWith('breathe#')) {
       showBreatheDialog(context, ref, date, lineKey: key);
+      return true;
+    }
+    if (key.startsWith('med:')) {
+      final l = plan.lines.where((l) => l.key == key).firstOrNull;
+      if (l != null) showMedSheet(context, ref, date, l.minute);
       return true;
     }
     if (key == 'sleepnow-alarm' || key == 'open-app') {
@@ -778,6 +784,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               )
               .firstOrNull
         : null;
+    final meds = plan.lines.where((l) => l.kind == LineKind.med).toList();
     final lines = _filter == _Filter.all && settings.showLines
         ? plan.lines
               .where((l) => l.kind != LineKind.sleep)
@@ -786,10 +793,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               // «بدأ صيامك» مكتوب في سطر الشريط نفسه.
               .where((l) => l.key != 'fast:start')
               .toList()
-        : <ReminderLine>[];
+        // الدواء يطلع دايمًا، حتى لو الخطوط الخفيفة مخفية.
+        : meds;
     final allLines = _filter == _Filter.all && settings.showLines
         ? plan.lines.where((l) => l.kind != LineKind.sleep).toList()
-        : <ReminderLine>[];
+        : meds;
     // أعمال الجمعة صارت داخل إطار «صلاة الجمعة» (والكهف داخل الصباح).
     const _FridayGroup? fridayGroup = null;
 

@@ -10,13 +10,14 @@ import '../settings/outings_screen.dart' show OutingsPage;
 import '../lists/task_lists.dart' show createTaskList;
 import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
+import '../meds/meds.dart' show addMedFlow;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 import 'nap.dart';
 import 'sleep_now.dart';
 import 'sudden.dart' show showSuddenSheet;
 
-enum _Extra { list, fun, outings, habit, fasting, nap, sudden, sleepNow }
+enum _Extra { list, fun, outings, habit, fasting, nap, sudden, sleepNow, med }
 
 class _Tile {
   const _Tile(this.title, this.icon, this.desc, {this.kind, this.extra});
@@ -49,6 +50,12 @@ const _rows = [
     Icons.bolt,
     'شي مفاجئ ما كان في جدولك، يبدأ الحين',
     extra: _Extra.sudden,
+  ),
+  _Tile(
+    'دواء',
+    Icons.medication_outlined,
+    'دواء أو مكمّل بوقته وصوت خاص له',
+    extra: _Extra.med,
   ),
   _Tile(
     'قائمة مهام',
@@ -234,6 +241,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return showSuddenSheet(context, ref);
     case _Extra.sleepNow:
       return showSleepNowSheet(context, ref);
+    case _Extra.med:
+      return addMedFlow(context, ref);
     case _Extra.nap:
       final cfg = await editRuleConfig(context, napDefaults);
       if (cfg != null && context.mounted) {

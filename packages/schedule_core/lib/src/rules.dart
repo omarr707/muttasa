@@ -1,6 +1,8 @@
 import 'day.dart';
 import 'recurrence.dart';
 
+part 'meds.dart';
+
 /// نوافذ الجلسات المفضلة.
 enum Window {
   afterFajr('بعد الفجر'),
@@ -45,6 +47,7 @@ enum RuleKind {
   health,
   mother,
   fasting,
+  meds,
 }
 
 /// قاعدة مؤرّخة. «من اليوم فصاعدًا» يغلق الصف القديم ويفتح صفًا جديدًا
@@ -162,6 +165,8 @@ sealed class RuleConfig {
         return MotherConfig.fromJson(j);
       case RuleKind.fasting:
         return FastingConfig.fromJson(j);
+      case RuleKind.meds:
+        return MedsConfig.fromJson(j);
     }
   }
 }

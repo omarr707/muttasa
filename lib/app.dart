@@ -11,6 +11,7 @@ import 'core/art/logo.dart';
 import 'core/art/scene.dart';
 import 'core/theme.dart';
 import 'features/day/now_tag.dart' show scrollToNowProvider;
+import 'features/meds/meds.dart' show takeMed, snoozeMed;
 import 'router.dart';
 import 'services/contact_actions.dart';
 import 'services/backup.dart';
@@ -155,7 +156,16 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     final ctrl = ref.read(appDataProvider.notifier);
     final plan = ref.read(dayPlanProvider(t.date));
     final item = plan.byKey(t.itemKey);
-    if (item != null && t.action == 'done') {
+    final medLine = t.itemKey.startsWith('med:')
+        ? plan.lines.where((l) => l.key == t.itemKey).firstOrNull
+        : null;
+    if (medLine != null && t.action == 'done') {
+      await takeMed(ref, t.date, medLine.key);
+      return;
+    } else if (medLine != null && t.action == 'snooze') {
+      await snoozeMed(ref, t.date, medLine);
+      return;
+    } else if (item != null && t.action == 'done') {
       await ctrl.markDone(t.date, item);
     } else if (item != null && t.action == 'call') {
       final person = ref

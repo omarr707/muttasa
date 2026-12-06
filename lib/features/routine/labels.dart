@@ -34,6 +34,7 @@ String ruleTitle(RuleConfig c) => switch (c) {
   HealthConfig() => 'صحتي',
   MotherConfig() => 'الحمل والطفل',
   FastingConfig() => 'الصيام المتقطع',
+  MedsConfig() => 'أدويتي',
 };
 
 String ruleIcon(RuleConfig c) => switch (c) {
@@ -49,6 +50,7 @@ String ruleIcon(RuleConfig c) => switch (c) {
   MotherConfig(:final stage) =>
     stage == MotherStage.pregnant ? 'pregnant' : 'baby',
   FastingConfig() => 'fast',
+  MedsConfig() => 'pill',
 };
 
 String ruleSummary(RuleConfig c, {String city = ''}) =>
@@ -129,6 +131,10 @@ String _ruleSummary(RuleConfig c, {String city = ''}) {
         if (stand) 'الحركة',
         if (breathe) 'التنفّس',
       ].join(' · ');
+    case MedsConfig(:final meds):
+      return meds.isEmpty
+          ? 'ما أضفت دواء بعد'
+          : meds.map((m) => m.name).take(3).join('، ');
     case HealthConfig(:final checks):
       return checks.isEmpty
           ? 'ما أضفت متابعة بعد'

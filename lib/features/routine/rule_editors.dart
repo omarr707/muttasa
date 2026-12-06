@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
+import '../meds/meds.dart' show MedsScreen;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -30,6 +31,7 @@ Future<RuleConfig?> editRuleConfig(
     HealthConfig() => _HealthEditor(initial: initial),
     MotherConfig() => _MotherEditor(initial: initial),
     FastingConfig() => FastingEditor(initial: initial),
+    MedsConfig() => const MedsScreen(),
   };
   return Navigator.of(context).push<RuleConfig>(
     MaterialPageRoute(builder: (_) => page, fullscreenDialog: true),

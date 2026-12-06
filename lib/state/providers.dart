@@ -618,6 +618,20 @@ class AppController extends Notifier<AppData> {
     );
   }
 
+  /// سطر الدواء: «أخذته» أو «تخطيت» (بدون صوت النجاح لـ«تخطيت»).
+  Future<void> setLineStatus(Day d, String key, ItemStatus s) async {
+    if (s == ItemStatus.done && d == _today) fx(FxSound.done);
+    await _putLog(
+      ItemLog(
+        date: d,
+        itemKey: key,
+        status: s,
+        doneAt: _nowMin,
+        category: 'med',
+      ),
+    );
+  }
+
   Future<void> toggleLine(Day d, String key, bool done) async {
     if (!done) return undo(d, key);
     if (d == _today) fx(FxSound.done);

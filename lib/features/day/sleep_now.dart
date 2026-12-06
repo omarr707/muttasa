@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
+import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'sleep_log.dart' show startSleep;
 
@@ -18,13 +20,23 @@ import 'sleep_log.dart' show startSleep;
 const sleepNowKey = 'sleepnow';
 
 class SleepNow {
-  const SleepNow(this.start, this.alarm);
+  const SleepNow(this.start, this.alarm, {this.wake, this.tone});
   final DateTime start;
+
+  /// وقت المنبه بصوت، أو null لو اخترت «لا، بس سجّل».
   final DateTime? alarm;
+
+  /// متى ناوي تصحى (حتى بدون منبه): نهاية السكوت.
+  final DateTime? wake;
+
+  /// صوت المنبه (ملف بدون امتداد)، أو null لصوت الجوال.
+  final String? tone;
 
   String encode() => jsonEncode({
     's': start.toIso8601String(),
     if (alarm != null) 'a': alarm!.toIso8601String(),
+    if (wake != null) 'w': wake!.toIso8601String(),
+    if (tone != null) 't': tone,
   });
 
   static SleepNow? decode(String? raw) {
@@ -33,14 +45,20 @@ class SleepNow {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       final s = DateTime.tryParse(j['s'] as String? ?? '');
       if (s == null) return null;
-      return SleepNow(s, DateTime.tryParse(j['a'] as String? ?? ''));
+      return SleepNow(
+        s,
+        DateTime.tryParse(j['a'] as String? ?? ''),
+        wake: DateTime.tryParse(j['w'] as String? ?? ''),
+        tone: j['t'] as String?,
+      );
     } catch (_) {
       return null;
     }
   }
 
-  /// نهاية السكوت: المنبه، أو 3 ساعات لو بدون منبه.
-  DateTime get quietUntil => alarm ?? start.add(const Duration(hours: 3));
+  /// نهاية السكوت: المنبه، أو وقت الصحيان، أو 3 ساعات.
+  DateTime get quietUntil =>
+      alarm ?? wake ?? start.add(const Duration(hours: 3));
 }
 
 SleepNow? sleepNowOf(Map<String, String> meta) =>
@@ -86,6 +104,8 @@ Future<void> showSleepNowSheet(BuildContext context, WidgetRef ref) async {
   );
 }
 
+const _lastKey = 'sleepnow.last';
+
 class _SleepNowSheet extends ConsumerStatefulWidget {
   const _SleepNowSheet({required this.plan, required this.now});
   final DayPlan plan;
@@ -95,109 +115,359 @@ class _SleepNowSheet extends ConsumerStatefulWidget {
 }
 
 class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
-  int? _alarm = 20;
-  bool _beforePrayer = true;
+  /// true = «أختار الساعة»، false = «بعد مدة».
+  bool _clock = false;
+  int _dur = 20;
+  late int _at = (widget.now + 60) ~/ 5 * 5 % minutesPerDay;
+  bool _alarm = true;
+  String? _tone = 'med_calm';
 
-  static const _choices = <int?>[20, 45, 60, 90, null];
+  /// صحّني للصلاة اللي داخل النومة: اختيارك (مطفأ افتراضيًا).
+  bool _forPrayer = false;
 
-  String _label(int? m) => switch (m) {
-    null => 'بدون منبه',
+  static const _choices = [20, 45, 60, 90, 120];
+  static const _tones = [
+    ('med_calm', 'هادي'),
+    ('med_bell', 'جرس ناعم'),
+    ('med_clear', 'واضح'),
+    (null, 'صوت الجوال'),
+  ];
+  AudioPlayer? _player;
+
+  @override
+  void initState() {
+    super.initState();
+    // نتذكّر آخر اختيار لك.
+    final raw = ref.read(appDataProvider).meta[_lastKey];
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      _clock = j['clock'] == true;
+      _dur = (j['dur'] as num?)?.toInt() ?? 20;
+      if (!_choices.contains(_dur)) _dur = 20;
+      _alarm = j['alarm'] != false;
+      _tone = j.containsKey('tone') ? j['tone'] as String? : 'med_calm';
+      _forPrayer = j['prayer'] == true;
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _player?.dispose();
+    super.dispose();
+  }
+
+  String _label(int m) => switch (m) {
     60 => 'ساعة',
     90 => 'ساعة ونص',
+    120 => 'ساعتين',
     _ => '${nums(m)} د',
   };
+
+  /// كم دقيقة لين الصحيان.
+  int get _minutes {
+    if (!_clock) return _dur;
+    var d = _at - widget.now;
+    if (d <= 0) d += minutesPerDay;
+    return d;
+  }
+
+  Future<void> _pickClock() async {
+    final v = await pickTime(context, initial: _at, title: 'متى تصحى؟');
+    if (v != null) setState(() => _at = v);
+  }
+
+  Future<void> _preview(String? f) async {
+    if (f == null) return;
+    try {
+      final p = _player ??= AudioPlayer();
+      await p.stop();
+      await p.play(AssetSource('sounds/$f.wav'));
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final now = widget.now;
-    final end = now + (_alarm ?? 180);
+    final mins = _minutes;
+    final end = now + mins;
     final prayer = widget.plan.items
         .where((i) => i.kind == ItemKind.prayer)
         .where((i) => i.start > now && i.start < end)
         .firstOrNull;
-    var wakeAt = _alarm == null ? null : now + _alarm!;
-    if (prayer != null && _beforePrayer) {
-      final before = prayer.start - 10;
-      wakeAt = wakeAt == null || before < wakeAt ? before : wakeAt;
-    }
+    var wakeAt = end;
+    if (prayer != null && _forPrayer) wakeAt = prayer.start - 10;
+    final napMins = wakeAt - now;
+
+    Widget seg(String label, bool on, VoidCallback tap) => Expanded(
+      child: GestureDetector(
+        onTap: tap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: on ? c.card : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: on ? Border.all(color: c.line) : null,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: T.label.copyWith(
+              color: on ? c.ink : c.muted,
+              fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Widget yn(IconData icon, String label, bool on, VoidCallback tap) =>
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: tap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: on ? c.accentSoft : null,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: on ? c.accent : c.line,
+                  width: on ? 1.5 : 1,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(icon, color: on ? c.accent : c.muted),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    style: T.label.copyWith(
+                      color: on ? c.accent : c.ink2,
+                      fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Icon(Icons.bedtime_outlined, color: c.accent),
-                const SizedBox(width: 8),
-                Text('بنام الحين', style: T.cardTitle.copyWith(color: c.ink)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'نوم مؤقت، والتنبيهات تسكت إلا الصلاة. «صحيت» تسجله في نومك.',
-              style: T.meta.copyWith(color: c.muted),
-            ),
-            const SizedBox(height: 14),
-            Text('صحّني بعد', style: T.label.copyWith(color: c.ink2)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final m in _choices)
-                  ChoiceChip(
-                    label: Text(_label(m)),
-                    selected: _alarm == m,
-                    onSelected: (_) => setState(() => _alarm = m),
+                IconSquare(Icons.bedtime, bg: c.accentSoft, fg: c.accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'بنام الحين',
+                        style: T.section.copyWith(color: c.ink),
+                      ),
+                      Text(
+                        'التنبيهات تسكت إلا الصلاة',
+                        style: T.meta.copyWith(color: c.muted),
+                      ),
+                    ],
                   ),
+                ),
               ],
+            ),
+            const SizedBox(height: 18),
+            Text('متى تصحى؟', style: T.cardTitle.copyWith(color: c.ink)),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: c.sunk,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Row(
+                children: [
+                  seg('بعد مدة', !_clock, () => setState(() => _clock = false)),
+                  seg('أختار الساعة', _clock, () {
+                    setState(() => _clock = true);
+                    _pickClock();
+                  }),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (!_clock)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final m in _choices)
+                    ChoiceChip(
+                      label: Text(_label(m)),
+                      selected: _dur == m,
+                      onSelected: (_) => setState(() => _dur = m),
+                    ),
+                ],
+              )
+            else
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _pickClock,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: c.sunk,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        fmtTime(_at),
+                        style: T.brand.copyWith(color: c.accent, fontSize: 28),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(Icons.edit_outlined, size: 18, color: c.muted),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.alarm, size: 18, color: c.accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'تصحى ${fmtTime(wakeAt % minutesPerDay)} · نومة ${fmtDurShort(napMins)}',
+                      style: T.label.copyWith(
+                        color: c.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (prayer != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
                 decoration: BoxDecoration(
-                  color: c.amberSoft,
+                  color: c.prayerSoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.mosque_outlined, color: c.amber, size: 20),
+                    Icon(Icons.mosque_outlined, color: c.prayer, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${prayer.title} ${fmtTime(prayer.start)} داخل نومك. نصحّيك قبلها بـ10 د؟',
+                        '${prayer.title} ${fmtTime(prayer.start)} داخل نومتك. صحّني قبلها بـ10 د',
                         style: T.meta.copyWith(color: c.ink),
                       ),
                     ),
                     Switch(
-                      value: _beforePrayer,
-                      onChanged: (v) => setState(() => _beforePrayer = v),
+                      value: _forPrayer,
+                      onChanged: (v) => setState(() => _forPrayer = v),
                     ),
                   ],
                 ),
               ),
             ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () async {
-                final t = ref.read(clockProvider);
-                final alarm = wakeAt == null
-                    ? null
-                    : t.add(Duration(minutes: wakeAt - now));
-                await ref
-                    .read(appDataProvider.notifier)
-                    .setMeta(sleepNowKey, SleepNow(t, alarm).encode());
-                if (context.mounted) Navigator.pop(context);
-              },
-              icon: const Icon(Icons.bedtime),
-              label: Text(
-                wakeAt == null
-                    ? 'نمت'
-                    : 'نمت · المنبه ${fmtTime(wakeAt % minutesPerDay)}',
+            const SizedBox(height: 18),
+            Text('نصحيك بصوت؟', style: T.cardTitle.copyWith(color: c.ink)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                yn(
+                  Icons.notifications_active_outlined,
+                  'إيه، منبّه',
+                  _alarm,
+                  () => setState(() => _alarm = true),
+                ),
+                const SizedBox(width: 8),
+                yn(
+                  Icons.notifications_off_outlined,
+                  'لا، بس سجّل',
+                  !_alarm,
+                  () => setState(() => _alarm = false),
+                ),
+              ],
+            ),
+            if (_alarm) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (f, l) in _tones)
+                    ChoiceChip(
+                      avatar: Icon(
+                        f == null ? Icons.vibration : Icons.play_arrow,
+                        size: 16,
+                      ),
+                      showCheckmark: false,
+                      label: Text(l),
+                      selected: _tone == f,
+                      onSelected: (_) {
+                        setState(() => _tone = f);
+                        _preview(f);
+                      },
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: () async {
+                  final t = ref.read(clockProvider);
+                  final wake = t.add(Duration(minutes: wakeAt - now));
+                  final ctrl = ref.read(appDataProvider.notifier);
+                  await ctrl.setMeta(
+                    _lastKey,
+                    jsonEncode({
+                      'clock': _clock,
+                      'dur': _dur,
+                      'alarm': _alarm,
+                      'tone': _tone,
+                      'prayer': _forPrayer,
+                    }),
+                  );
+                  await ctrl.setMeta(
+                    sleepNowKey,
+                    SleepNow(
+                      t,
+                      _alarm ? wake : null,
+                      wake: wake,
+                      tone: _alarm ? _tone : null,
+                    ).encode(),
+                  );
+                  if (context.mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Icons.bedtime),
+                label: Text(
+                  _alarm
+                      ? 'نمت · المنبه ${fmtTime(wakeAt % minutesPerDay)}'
+                      : 'نمت · بدون منبه',
+                  style: T.label.copyWith(fontSize: 15),
+                ),
               ),
             ),
           ],
@@ -268,7 +538,9 @@ class SleepNowStrip extends ConsumerWidget {
                   ),
                   Text(
                     s.alarm == null
-                        ? 'من ${fmtTime(m(s.start))} · بدون منبه'
+                        ? (s.wake == null
+                              ? 'من ${fmtTime(m(s.start))} · بدون منبه'
+                              : 'من ${fmtTime(m(s.start))} · تصحى ${fmtTime(m(s.wake!))} بدون منبه')
                         : 'من ${fmtTime(m(s.start))} · المنبه ${fmtTime(m(s.alarm!))}',
                     style: T.meta.copyWith(color: c.muted),
                   ),
