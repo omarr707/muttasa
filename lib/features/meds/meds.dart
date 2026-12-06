@@ -624,11 +624,15 @@ class _MedEditorState extends State<MedEditor> {
   late final _stock = TextEditingController(text: m.stock?.toString() ?? '');
   late _Dur _dur = m.end == null ? _Dur.always : _Dur.until;
   late int _courseDays = m.end == null ? 7 : m.end!.difference(m.start) + 1;
+  final _nameKey = GlobalKey();
+  final _nameFocus = FocusNode();
+  bool _moreFreq = false;
   AudioPlayer? _player;
 
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     _dose.dispose();
     _stock.dispose();
     _player?.dispose();
@@ -702,54 +706,167 @@ class _MedEditorState extends State<MedEditor> {
           onSelected: (_) => tap(),
         );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(editing ? m.name : 'دواء جديد'),
-        actions: [
-          if (editing)
-            IconButton(
-              tooltip: 'احذف',
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text('نحذف «${m.name}»؟'),
-                    content: const Text(
-                      'يختفي من الأيام الجاية. اللي سجّلته قبل يبقى.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('لا'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('احذف'),
-                      ),
-                    ],
+    final moreFreq =
+        _moreFreq || m.freq == MedFreq.monthly || m.freq == MedFreq.everyN;
+    final needs = <Need>[
+      if (_name.text.trim().isEmpty)
+        Need(_nameKey, 'اسم الدواء', focus: _nameFocus),
+    ];
+    final moreSummary = [
+      m.form.label,
+      if (m.scheduled)
+        switch (_dur) {
+          _Dur.always => 'مستمر',
+          _Dur.until => 'لين تاريخ',
+          _Dur.days => '${nums(_courseDays)} أيام',
+        },
+      m.tone.label,
+    ].join(' · ');
+
+    return FormPage(
+      title: editing ? m.name : 'دواء جديد',
+      saveLabel: editing ? 'احفظ' : 'أضف لجدولي',
+      onSave: _save,
+      needs: needs,
+      actions: [
+        if (editing)
+          IconButton(
+            tooltip: 'احذف',
+            onPressed: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text('نحذف «${m.name}»؟'),
+                  content: const Text(
+                    'يختفي من الأيام الجاية. اللي سجّلته قبل يبقى.',
                   ),
-                );
-                if (ok == true && context.mounted) {
-                  Navigator.pop(context, 'delete');
-                }
-              },
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('لا'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('احذف'),
+                    ),
+                  ],
+                ),
+              );
+              if (ok == true && context.mounted) {
+                Navigator.pop(context, 'delete');
+              }
+            },
+            icon: const Icon(Icons.delete_outline),
+          ),
+      ],
+      children: [
+        const SizedBox(height: 4),
+        TextField(
+          key: _nameKey,
+          focusNode: _nameFocus,
+          controller: _name,
+          autofocus: !editing,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'اسم الدواء',
+            hintText: 'مثل: دواء الضغط، فيتامين د',
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _dose,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText: 'الجرعة (اختياري)',
+            hintText: m.form == MedForm.injection
+                ? 'مثل: 10 وحدات'
+                : 'مثل: حبة وحدة',
+          ),
+        ),
+        const FieldLabel('كم مرة؟'),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            TextField(
-              controller: _name,
-              autofocus: !editing,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'اسم الدواء',
-                hintText: 'مثل: دواء الضغط، فيتامين د',
+            for (final f in MedFreq.values)
+              if (moreFreq || (f != MedFreq.monthly && f != MedFreq.everyN))
+                chip(f.label, m.freq == f, () {
+                  var n = m.copyWith(freq: f);
+                  if (f == MedFreq.weekly && m.days.length != 1) {
+                    n = n.copyWith(days: {widget.today.weekday});
+                  }
+                  if (f == MedFreq.monthly) {
+                    n = n.copyWith(monthDay: widget.today.day);
+                  }
+                  _set(n);
+                }),
+            if (!moreFreq)
+              ActionChip(
+                label: const Text('غيره…'),
+                onPressed: () => setState(() => _moreFreq = true),
+              ),
+          ],
+        ),
+        if (m.freq == MedFreq.days || m.freq == MedFreq.weekly) ...[
+          const SizedBox(height: 10),
+          WeekdayPicker(
+            selected: m.days,
+            onChanged: (d) {
+              if (d.isEmpty) return;
+              _set(
+                m.copyWith(
+                  days: m.freq == MedFreq.weekly && d.length > 1
+                      ? (d.difference(m.days))
+                      : d,
+                ),
+              );
+            },
+          ),
+        ],
+        if (m.freq == MedFreq.monthly)
+          _Stepper(
+            label: 'يوم ${nums(m.monthDay)} من كل شهر',
+            value: m.monthDay,
+            min: 1,
+            max: 31,
+            onChanged: (v) => _set(m.copyWith(monthDay: v)),
+          ),
+        if (m.freq == MedFreq.everyN)
+          _Stepper(
+            label: 'كل ${nums(m.everyN)} أيام',
+            value: m.everyN,
+            min: 2,
+            max: 60,
+            onChanged: (v) => _set(m.copyWith(everyN: v)),
+          ),
+        if (m.scheduled) ...[
+          const FieldLabel('متى؟'),
+          for (var k = 0; k < m.times.length; k++)
+            _TimeRow(
+              label: m.times.length > 1 ? 'المرة ${nums(k + 1)}' : null,
+              value: m.times[k].anchor == MedAnchor.fixed
+                  ? fmtTime(m.times[k].minute ?? 9 * 60)
+                  : m.times[k].anchor.label,
+              color: mc,
+              onTap: () => _pickTime(k),
+              onRemove: m.times.length > 1
+                  ? () => _set(m.copyWith(times: [...m.times]..removeAt(k)))
+                  : null,
+            ),
+          if (m.times.length < 6)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => _count(m.times.length + 1),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('مرة ثانية باليوم'),
               ),
             ),
+        ],
+        MoreOptions(
+          summary: moreSummary,
+          children: [
             const FieldLabel('النوع'),
             Wrap(
               spacing: 6,
@@ -764,128 +881,13 @@ class _MedEditorState extends State<MedEditor> {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _dose,
-              decoration: InputDecoration(
-                labelText: 'الجرعة (كما كتبها طبيبك)',
-                hintText: m.form == MedForm.injection
-                    ? 'مثل: 10 وحدات'
-                    : 'مثل: حبة وحدة',
-              ),
-            ),
-            const FieldLabel('كم مرة؟'),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final f in MedFreq.values)
-                  chip(f.label, m.freq == f, () {
-                    var n = m.copyWith(freq: f);
-                    if (f == MedFreq.weekly && m.days.length != 1) {
-                      n = n.copyWith(days: {widget.today.weekday});
-                    }
-                    if (f == MedFreq.monthly) {
-                      n = n.copyWith(monthDay: widget.today.day);
-                    }
-                    _set(n);
-                  }),
-              ],
-            ),
-            if (m.freq == MedFreq.days || m.freq == MedFreq.weekly) ...[
-              const SizedBox(height: 10),
-              WeekdayPicker(
-                selected: m.days,
-                onChanged: (d) {
-                  if (d.isEmpty) return;
-                  _set(
-                    m.copyWith(
-                      days: m.freq == MedFreq.weekly && d.length > 1
-                          ? (d.difference(m.days))
-                          : d,
-                    ),
-                  );
-                },
-              ),
-            ],
-            if (m.freq == MedFreq.monthly)
-              _Stepper(
-                label: 'يوم ${nums(m.monthDay)} من كل شهر',
-                value: m.monthDay,
-                min: 1,
-                max: 31,
-                onChanged: (v) => _set(m.copyWith(monthDay: v)),
-              ),
-            if (m.freq == MedFreq.everyN)
-              _Stepper(
-                label: 'كل ${nums(m.everyN)} أيام',
-                value: m.everyN,
-                min: 2,
-                max: 60,
-                onChanged: (v) => _set(m.copyWith(everyN: v)),
-              ),
             if (m.scheduled) ...[
-              _Stepper(
-                label: switch (m.times.length) {
-                  1 => 'مرة باليوم',
-                  2 => 'مرتين باليوم',
-                  final n => '${nums(n)} مرات باليوم',
-                },
-                value: m.times.length,
-                min: 1,
-                max: 6,
-                onChanged: _count,
-              ),
-              const FieldLabel('متى؟'),
-              for (var k = 0; k < m.times.length; k++) ...[
-                if (m.times.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4, top: 4),
-                    child: Text(
-                      'المرة ${nums(k + 1)}',
-                      style: T.micro.copyWith(color: c.muted),
-                    ),
-                  ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final a in MedAnchor.values)
-                      chip(
-                        a == MedAnchor.fixed && m.times[k].anchor == a
-                            ? fmtTime(m.times[k].minute ?? 9 * 60)
-                            : a.label,
-                        m.times[k].anchor == a,
-                        () async {
-                          var t = MedTime(a);
-                          if (a == MedAnchor.fixed) {
-                            final v = await pickTime(
-                              context,
-                              initial: m.times[k].minute ?? 9 * 60,
-                              title: 'وقت الدواء',
-                            );
-                            if (v == null) return;
-                            t = MedTime(a, v);
-                          }
-                          final ts = [...m.times]..[k] = t;
-                          _set(m.copyWith(times: ts));
-                        },
-                      ),
-                  ],
-                ),
-              ],
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'المربوط بوجبة يمشي معها لو تغيّر وقتها.',
-                  style: T.micro.copyWith(color: c.muted),
-                ),
-              ),
               const FieldLabel('المدة'),
               Segmented<_Dur>(
                 values: _Dur.values,
                 labels: const ['مستمر', 'لين تاريخ', 'عدد أيام'],
                 selected: _dur,
+                small: true,
                 onChanged: (v) async {
                   if (v == _Dur.until) {
                     final d = await showDatePicker(
@@ -929,7 +931,7 @@ class _MedEditorState extends State<MedEditor> {
                   ),
                 ),
             ],
-            const FieldLabel('التنبيه'),
+            const FieldLabel('صوت التنبيه'),
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -941,35 +943,34 @@ class _MedEditorState extends State<MedEditor> {
                   }, icon: t.file == null ? Icons.vibration : Icons.play_arrow),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             SettingsGroup(
               children: [
                 SettingsRow(
                   icon: Icons.replay,
-                  title: 'عاود ذكّرني بعد 10 د إذا ما سجّلت',
+                  title: 'عاود ذكّرني بعد 10 د',
                   toggle: m.renag,
                   onToggle: (v) => _set(m.copyWith(renag: v)),
                 ),
                 SettingsRow(
                   icon: Icons.priority_high,
-                  title: 'مهم',
-                  subtitle: 'ما يسكت مع النوم المؤقت والقيلولة',
+                  title: 'مهم: ما يسكت وأنا نايم',
                   toggle: m.important,
                   onToggle: (v) => _set(m.copyWith(important: v)),
                 ),
                 SettingsRow(
                   icon: Icons.lock_outline,
-                  title: 'إخفاء الاسم في القفل',
-                  subtitle: 'يطلع «وقت دوائك» بدل الاسم',
+                  title: 'أخفِ الاسم في شاشة القفل',
                   toggle: m.hideName,
                   onToggle: (v) => _set(m.copyWith(hideName: v)),
                 ),
-                SettingsRow(
-                  icon: Icons.pause_circle_outline,
-                  title: 'إيقاف مؤقت',
-                  toggle: m.paused,
-                  onToggle: (v) => _set(m.copyWith(paused: v)),
-                ),
+                if (editing)
+                  SettingsRow(
+                    icon: Icons.pause_circle_outline,
+                    title: 'إيقاف مؤقت',
+                    toggle: m.paused,
+                    onToggle: (v) => _set(m.copyWith(paused: v)),
+                  ),
               ],
             ),
             const SizedBox(height: 12),
@@ -977,21 +978,124 @@ class _MedEditorState extends State<MedEditor> {
               controller: _stock,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
-                labelText: 'باقي عندي (اختياري)',
-                hintText: 'ينقص مع كل «أخذته»، ونبيّن لك لما يقل',
+                labelText: 'كم باقي عندك؟ (اختياري)',
+                hintText: 'ينقص مع كل «أخذته»',
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              'تذكير وتسجيل بس. ما نقترح جرعة ولا وقت، والجرعة والوقت من طبيبك.',
-              style: T.micro.copyWith(color: c.muted),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _name.text.trim().isEmpty ? null : _save,
-              child: Text(editing ? 'احفظ' : 'أضف لجدولي'),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'تذكير وتسجيل بس. الجرعة والوقت من طبيبك.',
+          style: T.micro.copyWith(color: c.muted, fontWeight: FontWeight.w400),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickTime(int k) async {
+    final cur = m.times[k];
+    final picked = await showModalBottomSheet<MedTime>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 4),
+            for (final a in MedAnchor.values)
+              ListTile(
+                leading: Icon(
+                  a == MedAnchor.fixed ? Icons.schedule : Icons.restaurant,
+                  color: a == cur.anchor ? ctx.c.accent : ctx.c.muted,
+                ),
+                title: Text(a == MedAnchor.fixed ? 'ساعة محددة…' : a.label),
+                trailing: a == cur.anchor
+                    ? Icon(Icons.check, color: ctx.c.accent)
+                    : null,
+                onTap: () async {
+                  if (a != MedAnchor.fixed) {
+                    Navigator.pop(ctx, MedTime(a));
+                    return;
+                  }
+                  final v = await pickTime(
+                    ctx,
+                    initial: cur.minute ?? 9 * 60,
+                    title: 'وقت الدواء',
+                  );
+                  if (v != null && ctx.mounted) {
+                    Navigator.pop(ctx, MedTime(a, v));
+                  }
+                },
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Text(
+                'المربوط بوجبة يمشي معها لو تغيّر وقتها.',
+                style: T.micro.copyWith(color: ctx.c.muted),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    _set(m.copyWith(times: [...m.times]..[k] = picked));
+  }
+}
+
+/// سطر وقت الدواء: يفتح الاختيار بلمسة.
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({
+    required this.value,
+    required this.color,
+    required this.onTap,
+    this.label,
+    this.onRemove,
+  });
+  final String? label;
+  final String value;
+  final Color color;
+  final VoidCallback onTap;
+  final VoidCallback? onRemove;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: c.sunk,
+        borderRadius: BorderRadius.circular(R.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(R.md),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
+            child: Row(
+              children: [
+                Icon(Icons.schedule, size: 18, color: color),
+                const SizedBox(width: 8),
+                if (label != null) ...[
+                  Text(label!, style: T.micro.copyWith(color: c.muted)),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(value, style: T.label.copyWith(color: c.ink)),
+                ),
+                if (onRemove != null)
+                  IconButton(
+                    tooltip: 'شيل',
+                    onPressed: onRemove,
+                    icon: Icon(Icons.close, size: 18, color: c.muted),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Icon(Icons.chevron_right, size: 18, color: c.muted),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

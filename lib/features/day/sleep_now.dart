@@ -125,7 +125,7 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
   /// صحّني للصلاة اللي داخل النومة: اختيارك (مطفأ افتراضيًا).
   bool _forPrayer = false;
 
-  static const _choices = [20, 45, 60, 90, 120];
+  static const _choices = [20, 45, 60, 120];
   static const _tones = [
     ('med_calm', 'هادي'),
     ('med_bell', 'جرس ناعم'),
@@ -200,240 +200,218 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
     if (prayer != null && _forPrayer) wakeAt = prayer.start - 10;
     final napMins = wakeAt - now;
 
-    Widget seg(String label, bool on, VoidCallback tap) => Expanded(
-      child: GestureDetector(
-        onTap: tap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(
-            color: on ? c.card : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: on ? Border.all(color: c.line) : null,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: T.label.copyWith(
-              color: on ? c.ink : c.muted,
-              fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    Widget yn(IconData icon, String label, bool on, VoidCallback tap) =>
-        Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: tap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(
-                color: on ? c.accentSoft : null,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: on ? c.accent : c.line,
-                  width: on ? 1.5 : 1,
-                ),
-              ),
-              child: Column(
-                children: [
-                  Icon(icon, color: on ? c.accent : c.muted),
-                  const SizedBox(height: 4),
-                  Text(
-                    label,
-                    style: T.label.copyWith(
-                      color: on ? c.accent : c.ink2,
-                      fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    Widget chip(String label, bool on, VoidCallback tap, {IconData? icon}) =>
+        ChoiceChip(
+          avatar: icon == null ? null : Icon(icon, size: 16),
+          label: Text(label),
+          selected: on,
+          showCheckmark: false,
+          onSelected: (_) => tap(),
         );
+    final toneLabel = _tones
+        .firstWhere((t) => t.$1 == _tone, orElse: () => _tones.first)
+        .$2;
 
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                IconSquare(Icons.bedtime, bg: c.accentSoft, fg: c.accent),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        'بنام الحين',
-                        style: T.section.copyWith(color: c.ink),
-                      ),
-                      Text(
-                        'التنبيهات تسكت إلا الصلاة',
-                        style: T.meta.copyWith(color: c.muted),
+                      IconSquare(Icons.bedtime, bg: c.accentSoft, fg: c.accent),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'بنام الحين',
+                              style: T.section.copyWith(color: c.ink),
+                            ),
+                            Text(
+                              'التنبيهات تسكت إلا الصلاة',
+                              style: T.meta.copyWith(color: c.muted),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text('متى تصحى؟', style: T.cardTitle.copyWith(color: c.ink)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: c.sunk,
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Row(
-                children: [
-                  seg('بعد مدة', !_clock, () => setState(() => _clock = false)),
-                  seg('أختار الساعة', _clock, () {
-                    setState(() => _clock = true);
-                    _pickClock();
-                  }),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (!_clock)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final m in _choices)
-                    ChoiceChip(
-                      label: Text(_label(m)),
-                      selected: _dur == m,
-                      onSelected: (_) => setState(() => _dur = m),
-                    ),
-                ],
-              )
-            else
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: _pickClock,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: c.sunk,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  const SizedBox(height: 16),
+                  Text('متى تصحى؟', style: T.cardTitle.copyWith(color: c.ink)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      Text(
-                        fmtTime(_at),
-                        style: T.brand.copyWith(color: c.accent, fontSize: 28),
+                      for (final m in _choices)
+                        chip(
+                          'بعد ${_label(m)}',
+                          !_clock && _dur == m,
+                          () => setState(() {
+                            _clock = false;
+                            _dur = m;
+                          }),
+                        ),
+                      chip(
+                        _clock ? 'الساعة ${fmtTime(_at)}' : 'ساعة محددة…',
+                        _clock,
+                        () async {
+                          await _pickClock();
+                          setState(() => _clock = true);
+                        },
+                        icon: Icons.schedule,
                       ),
-                      const SizedBox(width: 8),
-                      Icon(Icons.edit_outlined, size: 18, color: c.muted),
                     ],
                   ),
-                ),
-              ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: c.accentSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.alarm, size: 18, color: c.accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'تصحى ${fmtTime(wakeAt % minutesPerDay)} · نومة ${fmtDurShort(napMins)}',
-                      style: T.label.copyWith(
-                        color: c.accent,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  const SizedBox(height: 12),
+                  // ملخص + الصلاة داخل النومة + المنبه، في بطاقة وحدة.
+                  Container(
+                    decoration: BoxDecoration(
+                      color: c.card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.line),
+                    ),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.wb_sunny_outlined,
+                                size: 18,
+                                color: c.accent,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'تصحى ${fmtTime(wakeAt % minutesPerDay)} · نومة ${fmtDurShort(napMins)}',
+                                  style: T.label.copyWith(
+                                    color: c.ink,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(height: 1, color: c.line),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            12,
+                            2,
+                            4,
+                            2,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _alarm
+                                    ? Icons.notifications_active_outlined
+                                    : Icons.notifications_off_outlined,
+                                size: 18,
+                                color: _alarm ? c.accent : c.muted,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'صحّني بصوت',
+                                  style: T.label.copyWith(color: c.ink),
+                                ),
+                              ),
+                              if (_alarm)
+                                PopupMenuButton<String?>(
+                                  tooltip: 'الصوت',
+                                  initialValue: _tone,
+                                  onSelected: (f) {
+                                    setState(() => _tone = f);
+                                    _preview(f);
+                                  },
+                                  itemBuilder: (_) => [
+                                    for (final (f, l) in _tones)
+                                      PopupMenuItem(value: f, child: Text(l)),
+                                  ],
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 8,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          toneLabel,
+                                          style: T.micro.copyWith(
+                                            color: c.accent,
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.expand_more,
+                                          size: 16,
+                                          color: c.accent,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              Switch(
+                                value: _alarm,
+                                onChanged: (v) => setState(() => _alarm = v),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (prayer != null) ...[
+                          Divider(height: 1, color: c.line),
+                          Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              12,
+                              2,
+                              4,
+                              2,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.mosque_outlined,
+                                  color: c.prayer,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'صحّني لـ${prayer.title} ${fmtTime(prayer.start)}',
+                                    style: T.label.copyWith(color: c.ink),
+                                  ),
+                                ),
+                                Switch(
+                                  value: _forPrayer,
+                                  onChanged: (v) =>
+                                      setState(() => _forPrayer = v),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            if (prayer != null) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                decoration: BoxDecoration(
-                  color: c.prayerSoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.mosque_outlined, color: c.prayer, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${prayer.title} ${fmtTime(prayer.start)} داخل نومتك. صحّني قبلها بـ10 د',
-                        style: T.meta.copyWith(color: c.ink),
-                      ),
-                    ),
-                    Switch(
-                      value: _forPrayer,
-                      onChanged: (v) => setState(() => _forPrayer = v),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 18),
-            Text('نصحيك بصوت؟', style: T.cardTitle.copyWith(color: c.ink)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                yn(
-                  Icons.notifications_active_outlined,
-                  'إيه، منبّه',
-                  _alarm,
-                  () => setState(() => _alarm = true),
-                ),
-                const SizedBox(width: 8),
-                yn(
-                  Icons.notifications_off_outlined,
-                  'لا، بس سجّل',
-                  !_alarm,
-                  () => setState(() => _alarm = false),
-                ),
-              ],
-            ),
-            if (_alarm) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final (f, l) in _tones)
-                    ChoiceChip(
-                      avatar: Icon(
-                        f == null ? Icons.vibration : Icons.play_arrow,
-                        size: 16,
-                      ),
-                      showCheckmark: false,
-                      label: Text(l),
-                      selected: _tone == f,
-                      onSelected: (_) {
-                        setState(() => _tone = f);
-                        _preview(f);
-                      },
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 18),
-            SizedBox(
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: SizedBox(
               height: 52,
               child: FilledButton.icon(
                 onPressed: () async {
@@ -470,8 +448,8 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart' show LinkedListsBlock;
+import 'sudden.dart' show isSudden;
 import 'item_card.dart';
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
@@ -205,10 +206,13 @@ class ParentFrame extends ConsumerWidget {
         if (hideDone && e.isDoneLike) continue;
         // العنصر اللي له زر (اتصل، أرسل، هنّئ، سجّل، مؤقت) يبقى بطاقة كاملة
         // داخل الإطار، عشان تنفّذ منه مباشرة.
-        final w = _hasAction(e)
+        // «صار شي» يبقى بشكله الخاص حتى داخل الإطار.
+        final w = isSudden(e) || _hasAction(e)
             ? _Grid(
                 time: e.start,
-                node: _dot(c.lineStrong),
+                node: isSudden(e)
+                    ? Icon(Icons.bolt, size: 14, color: c.now)
+                    : _dot(c.lineStrong),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: ItemCard(item: e, date: date),
