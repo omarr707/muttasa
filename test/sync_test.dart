@@ -86,8 +86,8 @@ void main() {
     await a.repo.setKv('calendar', '{"on":true}');
     await a.repo.setKv('meta.sync.cursor', '0');
     await a.repo.upsertLog(
-      ItemLog(
-        date: const Day(2026, 12, 6),
+      const ItemLog(
+        date: Day(2026, 12, 6),
         itemKey: 'walk',
         status: ItemStatus.done,
       ),
@@ -127,8 +127,8 @@ void main() {
   });
 
   test('الحذف ينتقل', () async {
-    final log = ItemLog(
-      date: const Day(2026, 12, 6),
+    final log = const ItemLog(
+      date: Day(2026, 12, 6),
       itemKey: 'read',
       status: ItemStatus.done,
     );
@@ -159,8 +159,8 @@ void main() {
       ]),
     );
     await a.repo.upsertLog(
-      ItemLog(
-        date: const Day(2026, 12, 6),
+      const ItemLog(
+        date: Day(2026, 12, 6),
         itemKey: 'quit:p1',
         status: ItemStatus.done,
       ),
@@ -200,7 +200,7 @@ void main() {
     );
     expect(SyncCodec.isSensitive(rule('meds')), isTrue);
     expect(SyncCodec.isSensitive(rule('walk')), isFalse);
-    final log = SyncRecord(
+    final log = const SyncRecord(
       collection: 'logs',
       id: 'l',
       itemKey: 'med:1',
