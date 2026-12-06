@@ -51,8 +51,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/day',
-                builder: (_, s) =>
-                    DayScreen(focusKey: s.uri.queryParameters['focus']),
+                builder: (_, s) => DayScreen(
+                  focusKey: s.uri.queryParameters['focus'],
+                  focusNonce: s.uri.queryParameters['n'],
+                ),
               ),
             ],
           ),

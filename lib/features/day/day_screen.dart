@@ -49,8 +49,11 @@ enum _Filter { all, done }
 
 /// «يومي»: تنفّذ فيه.
 class DayScreen extends ConsumerStatefulWidget {
-  const DayScreen({super.key, this.focusKey});
+  const DayScreen({super.key, this.focusKey, this.focusNonce});
   final String? focusKey;
+
+  /// يتغير مع كل ضغطة تنبيه، فنفس التنبيه مرتين يفتح مرتين.
+  final String? focusNonce;
   @override
   ConsumerState<DayScreen> createState() => _DayScreenState();
 }
@@ -141,7 +144,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (box is RenderBox && box.attached) {
         final y = box.localToGlobal(Offset.zero).dy;
         final h = MediaQuery.sizeOf(context).height;
-        away = y < 60 || y > h - 120;
+        away = y < 140 || y > h - 120;
       }
     }
     if (away != _awayFromNow) setState(() => _awayFromNow = away);
@@ -160,7 +163,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   void didUpdateWidget(DayScreen old) {
     super.didUpdateWidget(old);
-    if (widget.focusKey != null && widget.focusKey != old.focusKey) {
+    if (widget.focusKey != null &&
+        (widget.focusKey != old.focusKey ||
+            widget.focusNonce != old.focusNonce)) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _scrollTo(widget.focusKey),
       );
@@ -182,6 +187,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     }
     if (key.startsWith('breathe#')) {
       showBreatheDialog(context, ref, date, lineKey: key);
+      return true;
+    }
+    if (key == 'sleepnow-alarm' || key == 'open-app') {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
       return true;
     }
     if (key == 'journal' || key == 'sleep') {
@@ -503,24 +512,38 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                     ),
                   ),
                   ...[
+                    // الحالة الفعلية («نوم مؤقت · صحيت») وسطر «بعد كذا: …»
+                    // ثابتين فوق وأنت تنزل في اليوم.
+                    if (isToday)
+                      PinnedHeaderSliver(
+                        child: ColoredBox(
+                          color: c.page,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SleepNowStrip(),
+                                FriendLine(
+                                  plan: plan,
+                                  now: now,
+                                  waiting: missed.length,
+                                  onReview: () =>
+                                      showMissedSheet(context, ref, date),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // «بنام الحين» شغّال: شريط النوم المؤقت فوق.
-                            if (isToday) const SleepNowStrip(),
                             // «صباح الخير» أول شي في اليوم (لين الظهر).
                             if (isToday) const WakeCard(),
-                            if (isToday)
-                              FriendLine(
-                                plan: plan,
-                                now: now,
-                                waiting: missed.length,
-                                onReview: () =>
-                                    showMissedSheet(context, ref, date),
-                              ),
                             if (!date.isAfter(today)) ...[
                               const SizedBox(height: 8),
                               _HabitChips(date: date, plan: plan),

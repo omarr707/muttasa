@@ -96,11 +96,18 @@ class NotificationService {
       settings: InitializationSettings(android: android, iOS: darwin),
       onDidReceiveNotificationResponse: (r) {
         final t = _parse(r.payload, r.actionId);
-        if (t != null) taps.add(t);
+        if (t == null) return;
+        // التطبيق لسّا يقوم (ما فيه مستمع): نحفظه لين تجهز الواجهة،
+        // بدل ما يضيع الضغط وينفتح «يومي» على العموم.
+        if (taps.hasListener) {
+          taps.add(t);
+        } else {
+          launchTap = t;
+        }
       },
     );
     final launch = await _plugin.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp == true) {
+    if (launch?.didNotificationLaunchApp == true && launchTap == null) {
       launchTap = _parse(
         launch!.notificationResponse?.payload,
         launch.notificationResponse?.actionId,
