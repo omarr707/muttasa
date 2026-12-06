@@ -1266,11 +1266,11 @@ void main() {
     return d.copyWith(
       rules: [
         ...d.rules,
-        Rule(
+        const Rule(
           id: 'meds-1',
           key: 'meds',
-          validFrom: const Day(2026, 11, 1),
-          config: const MedsConfig(
+          validFrom: Day(2026, 11, 1),
+          config: MedsConfig(
             meds: [
               Med(
                 id: 'bp',
