@@ -41,6 +41,7 @@ import 'outing_slot.dart';
 import 'sleep_log.dart' show WakeCard;
 import '../night/night_page.dart';
 import 'conflict_sheet.dart';
+import 'account_nudge.dart';
 import 'welcome_back.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
@@ -98,6 +99,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       unawaited(ref.read(appDataProvider.notifier).enableLoveTouchOnce());
       if (_openNightIfAsleep()) return;
       if (await maybeWelcomeBack(context, ref)) return;
+      if (!mounted) return;
+      if (await maybeAccountNudge(context, ref)) return;
       if (!mounted) return;
       if (shouldShowFriday(ref, d)) {
         unawaited(showFridaySheet(context, ref, d));

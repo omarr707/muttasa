@@ -13,6 +13,7 @@ import '../../core/widgets.dart';
 import '../../services/cloud/cloud.dart';
 import '../../state/providers.dart';
 import 'account_page.dart';
+import 'feedback_sheet.dart' show appVersion;
 import 'settings_screen.dart';
 
 /// صورة المستخدم (أو أيقونة شخص محايدة) قبل التاريخ في «يومي».
@@ -78,12 +79,47 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _photoMenu(
+    BuildContext context,
+    WidgetRef ref,
+    UserProfile prof,
+  ) async {
+    if (prof.photo == null) return _pickPhoto(ref, prof);
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('غيّر الصورة'),
+              onTap: () => Navigator.pop(ctx, 'change'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.hide_image_outlined),
+              title: const Text('احذف الصورة'),
+              onTap: () => Navigator.pop(ctx, 'remove'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (pick == 'change') await _pickPhoto(ref, prof);
+    if (pick == 'remove') {
+      await ref
+          .read(appDataProvider.notifier)
+          .updateProfile(prof.copyWith(photo: () => null));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
     final prof = ref.watch(appDataProvider.select((d) => d.profile));
     if (prof == null) return const SizedBox.shrink();
     final ctrl = ref.read(appDataProvider.notifier);
+    final cloud = ref.watch(cloudProvider);
     return SettingsPage(
       title: 'ملفي',
       children: [
@@ -126,10 +162,22 @@ class ProfileScreen extends ConsumerWidget {
             style: T.meta.copyWith(color: c.muted),
           ),
         ),
+        const SizedBox(height: 8),
+        Center(child: _AccountBadge(cloud: cloud)),
         const SizedBox(height: 12),
         SettingsGroup(
-          title: 'الأساسيات',
+          title: 'حسابك',
           children: [
+            SettingsRow(
+              icon: Icons.cloud_sync_outlined,
+              title: 'حسابك والمزامنة',
+              subtitle: !cloud.signedIn
+                  ? 'اختياري: احفظ بياناتك وانقلها لجوال ثاني'
+                  : cloud.lastSyncAt == null
+                  ? 'ما تزامن للحين'
+                  : 'آخر مزامنة ${agoLabel(cloud.lastSyncAt!)}',
+              onTap: () => pushPage(context, const AccountPage()),
+            ),
             SettingsRow(
               icon: Icons.person_outline,
               title: 'الاسم',
@@ -141,19 +189,17 @@ class ProfileScreen extends ConsumerWidget {
                 }
               },
             ),
-            if (prof.photo != null)
-              SettingsRow(
-                icon: Icons.hide_image_outlined,
-                title: 'شيل الصورة',
-                onTap: () =>
-                    ctrl.updateProfile(prof.copyWith(photo: () => null)),
-              ),
             SettingsRow(
-              icon: Icons.cloud_sync_outlined,
-              title: 'حسابك والمزامنة',
-              value: ref.watch(cloudProvider).signedIn ? 'متصل' : 'سجّل دخولك',
-              onTap: () => pushPage(context, const AccountPage()),
+              icon: Icons.photo_camera_outlined,
+              title: 'الصورة',
+              value: prof.photo == null ? 'أضف صورة' : 'غيّر أو احذف',
+              onTap: () => _photoMenu(context, ref, prof),
             ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'يومك',
+          children: [
             SettingsRow(
               icon: Icons.bedtime_outlined,
               title: 'النوم والدوام',
@@ -168,6 +214,11 @@ class ProfileScreen extends ConsumerWidget {
               value: prof.city,
               onTap: () => pushPage(context, const PrayerTimesPage()),
             ),
+          ],
+        ),
+        SettingsGroup(
+          title: 'التطبيق',
+          children: [
             SettingsRow(
               icon: Icons.notifications_none,
               title: 'التنبيهات',
@@ -180,7 +231,7 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -217,7 +268,49 @@ class ProfileScreen extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        Center(
+          child: Text(
+            'مُتَّسَع ${nums(appVersion)}',
+            style: T.micro.copyWith(color: c.muted),
+          ),
+        ),
       ],
+    );
+  }
+}
+
+/// شارة صغيرة تحت الاسم: حالة الحساب.
+class _AccountBadge extends StatelessWidget {
+  const _AccountBadge({required this.cloud});
+  final CloudState cloud;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final on = cloud.signedIn;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: on ? c.accentSoft : c.card,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: on ? c.accent : c.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            on ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+            size: 14,
+            color: on ? c.accent : c.muted,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            accountBadge(cloud),
+            style: T.label.copyWith(color: on ? c.accent : c.muted),
+          ),
+        ],
+      ),
     );
   }
 }
