@@ -10,6 +10,7 @@ import 'package:muttasa/core/art/logo.dart';
 import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/features/night/night_page.dart';
 import 'package:muttasa/state/providers.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -181,6 +182,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('جدولك جاهز'), findsOneWidget);
     // نطفئ طلب الإذن في الاختبار.
+    await tester.ensureVisible(find.text('ذكّرني بالمهام'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ذكّرني بالمهام'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('افتح يومي'));
@@ -192,6 +195,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // بعد وقت النوم يفتح التطبيق على صفحة النوم: نرجع لـ«يومي».
+    if (find.text('لسّا صاحي').evaluate().isNotEmpty) {
+      await tester.tap(find.text('لسّا صاحي'));
+      await tester.pumpAndSettle();
+      await Navigator.of(tester.element(find.byType(NightPage))).maybePop();
+      await tester.pumpAndSettle();
+    }
     // «يومي» يمرّر للعنصر الحالي، فنرجع لأعلى الصفحة.
     await tester.drag(
       find.byType(CustomScrollView).first,
