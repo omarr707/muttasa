@@ -30,12 +30,20 @@ List<Widget> gapRows({
   required bool fold,
   required bool open,
   required VoidCallback onOpen,
+  void Function(int from, int to)? onSuggest,
 }) {
   if (to - from < 30) return const [];
   final hours = <int>[for (var m = ((from ~/ 60) + 1) * 60; m < to; m += 60) m];
   if (hours.isEmpty) return const [];
   if (fold && !open && to - from > foldAfterMinutes) {
-    return [FoldGap(from: from, to: to, onTap: onOpen)];
+    return [
+      FoldGap(
+        from: from,
+        to: to,
+        onTap: onOpen,
+        onSuggest: onSuggest == null ? null : () => onSuggest(from, to),
+      ),
+    ];
   }
   return [for (final m in hours) HourTick(minute: m)];
 }
@@ -106,10 +114,14 @@ class FoldGap extends StatelessWidget {
     required this.from,
     required this.to,
     required this.onTap,
+    this.onSuggest,
   });
   final int from;
   final int to;
   final VoidCallback onTap;
+
+  /// «اقترح»: يفتح «وقت متاح» لهالفراغ.
+  final VoidCallback? onSuggest;
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +149,26 @@ class FoldGap extends StatelessWidget {
                     style: T.meta.copyWith(color: c.ink2),
                   ),
                 ),
+                if (onSuggest != null) ...[
+                  InkWell(
+                    onTap: onSuggest,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        'اقترح',
+                        style: T.micro.copyWith(
+                          color: c.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Text('افتح', style: T.micro.copyWith(color: c.accent)),
               ],
             ),

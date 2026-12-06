@@ -22,12 +22,20 @@ bool isSudden(PlanItem i) => i.icon == suddenIcon && i.oneOffId != null;
 
 const _types = [
   ('guests', 'ضيوف', Icons.groups_outlined),
-  ('errand', 'مشوار', Icons.directions_car_outlined),
+  ('errand', 'مشوار', Icons.route_outlined),
+  ('car', 'السيارة', Icons.directions_car_outlined),
   ('call', 'اتصال مهم', Icons.call_outlined),
   ('med', 'دواء', Icons.medication_outlined),
   ('tired', 'تعبان', Icons.sick_outlined),
   ('emergency', 'طارئ', Icons.emergency_outlined),
   ('other', 'غيره', Icons.more_horiz),
+];
+
+/// «السيارة»: وش صار فيها، ومدته المتوقعة (null = ما أدري).
+const _carKinds = [
+  ('بنزين', Icons.local_gas_station_outlined, 15),
+  ('بنشر', Icons.tire_repair_outlined, 30),
+  ('عطل أو ورشة', Icons.build_outlined, null),
 ];
 
 /// null = «ما أدري»: نحجز ساعة، وتنتهي لما تضغط «خلص».
@@ -74,6 +82,10 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
   Med? _med;
   int? _next;
 
+  /// «السيارة»: بنزين، بنشر، عطل.
+  String? _car;
+  final _carKey = GlobalKey();
+
   @override
   void dispose() {
     _title.dispose();
@@ -82,6 +94,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
   }
 
   bool get _isMed => _type?.$1 == 'med';
+  bool get _isCar => _type?.$1 == 'car';
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +106,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       if (t == null) Need(_typeKey, 'وش صار'),
       if (t?.$1 == 'other' && _title.text.trim().isEmpty)
         Need(_titleKey, 'وش هو', focus: _titleFocus),
+      if (_isCar && _car == null) Need(_carKey, 'وش صار في السيارة'),
       if (_isMed && _med == null && _title.text.trim().isEmpty)
         Need(_medKey, 'اسم الدواء', focus: _titleFocus),
     ];
@@ -225,6 +239,29 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             ),
           ),
         ] else if (t != null) ...[
+          if (_isCar) ...[
+            KeyedSubtree(
+              key: _carKey,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (label, icon, mins) in _carKinds)
+                    ChoiceChip(
+                      avatar: Icon(icon, size: 18),
+                      label: Text(label),
+                      selected: _car == label,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() {
+                        _car = label;
+                        _dur = mins;
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Text('كم تتوقع ياخذ؟', style: T.label.copyWith(color: c.ink2)),
           const SizedBox(height: 6),
           Wrap(
@@ -253,6 +290,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                         'guests' => 'أبو خالد',
                         'call' => 'المدير',
                         'errand' => 'الصيدلية',
+                        'car' => 'المحطة أو الورشة',
                         _ => 'كلمة توضّح',
                       }}',
                 isDense: true,
@@ -320,6 +358,8 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       kind: OneOffKind.event,
       title: t.$1 == 'other'
           ? extra
+          : _isCar
+          ? [t.$2, ?_car, if (extra.isNotEmpty) extra].join(' · ')
           : (extra.isEmpty ? t.$2 : '${t.$2} · $extra'),
       date: today,
       start: now,
@@ -596,8 +636,11 @@ class SuddenCard extends ConsumerWidget {
 
 /// زر «صار شي» تحت على اليمين (و«+» على اليسار).
 class SuddenFab extends StatelessWidget {
-  const SuddenFab({super.key, required this.onTap});
+  const SuddenFab({super.key, required this.onTap, this.compact = false});
   final VoidCallback onTap;
+
+  /// وقت التمرير: أيقونة بس، عشان ما يغطي البطاقات.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -617,23 +660,32 @@ class SuddenFab extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: onTap,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.bolt, size: 20, color: Colors.white),
-                  SizedBox(width: 4),
-                  Text(
-                    'صار شي',
-                    style: TextStyle(
-                      fontFamily: fontDisplay,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 12 : 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.bolt, size: 20, color: Colors.white),
+                    if (!compact) ...[
+                      const SizedBox(width: 4),
+                      const Text(
+                        'صار شي',
+                        style: TextStyle(
+                          fontFamily: fontDisplay,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),

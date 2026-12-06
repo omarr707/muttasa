@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/art/logo.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'free_time_sheet.dart' show freeLabel;
 
 /// سطر الرفيق أعلى «يومي»: جملة وحدة عن وين أنت والجاي،
 /// وزر «راجع» إذا فيه أشياء تنتظر ردك. يحل محل بنر الحين وبنر «فاتتك».
@@ -131,8 +132,11 @@ class FriendLine extends StatelessWidget {
 
 /// «أنت هنا»: خط مرجاني بنقطة بين البطاقات الرئيسية، عليه الساعة.
 class HereLine extends StatelessWidget {
-  const HereLine({super.key, required this.now, this.free});
+  const HereLine({super.key, required this.now, this.free, this.onFree});
   final int now;
+
+  /// يفتح «وقت متاح» (أو «شي سريع» للقصير).
+  final VoidCallback? onFree;
 
   /// دقائق فاضية لين العنصر الجاي.
   final int? free;
@@ -164,19 +168,24 @@ class HereLine extends StatelessWidget {
             ),
           ),
           Expanded(child: Container(height: 2, color: c.now)),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: c.now,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              free != null && free! >= 5
-                  ? 'أنت هنا ${fmtTime(now)} · فاضي ${fmtDuration(free!)}'
-                  : 'أنت هنا ${fmtTime(now)}',
-              style: T.micro.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
+          GestureDetector(
+            onTap: free != null && free! >= 5 ? onFree : null,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: c.now,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                free != null && free! >= 5
+                    ? (onFree != null
+                          ? 'أنت هنا ${fmtTime(now)} · ${freeLabel(free!)}'
+                          : 'أنت هنا ${fmtTime(now)} · فاضي ${fmtDuration(free!)}')
+                    : 'أنت هنا ${fmtTime(now)}',
+                style: T.micro.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

@@ -31,7 +31,8 @@ class AccountPage extends ConsumerWidget {
               SettingsRow(
                 icon: Icons.cloud_off_outlined,
                 title: 'ما قدرنا نوصل للسحابة',
-                subtitle: 'تأكد من النت وافتح التطبيق من جديد. بياناتك على جهازك سليمة.',
+                subtitle:
+                    'تأكد من النت وافتح التطبيق من جديد. بياناتك على جهازك سليمة.',
               ),
             ],
           ),
@@ -145,7 +146,6 @@ class AccountPage extends ConsumerWidget {
     );
   }
 
-
   /// يشغّل خطوة دخول، ثم يربط الجهاز (ويسأل أول مرة لو لزم).
   static Future<void> _run(
     BuildContext context,
@@ -172,7 +172,8 @@ class AccountPage extends ConsumerWidget {
     } on PlatformException catch (_) {
       // المستخدم سكّر نافذة Apple.
     } catch (e) {
-      if ('$e'.contains('canceled') || '$e'.contains('AuthorizationErrorCode.canceled')) {
+      if ('$e'.contains('canceled') ||
+          '$e'.contains('AuthorizationErrorCode.canceled')) {
         return;
       }
       if (context.mounted) toast(context, 'ما ضبط الدخول. جرّب مرة ثانية.');
@@ -209,7 +210,10 @@ class AccountPage extends ConsumerWidget {
     }
   }
 
-  static Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+  static Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -271,7 +275,9 @@ Future<void> signedInLink(BuildContext context, WidgetRef ref) async {
   if (context.mounted) {
     toast(
       context,
-      mode == FirstLink.restore ? 'رجّعنا بياناتك' : 'بياناتك صارت محفوظة في السحابة',
+      mode == FirstLink.restore
+          ? 'رجّعنا بياناتك'
+          : 'بياناتك صارت محفوظة في السحابة',
     );
   }
 }

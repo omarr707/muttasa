@@ -537,6 +537,17 @@ enum WorkPattern {
   final String label;
 }
 
+/// كيف يروح للدوام: يحدد وش نقترح في الطريق.
+enum CommuteMode {
+  none('من البيت'),
+  drive('أسوق'),
+  ride('راكب'),
+  walk('مشي');
+
+  const CommuteMode(this.label);
+  final String label;
+}
+
 class WorkConfig extends RuleConfig {
   const WorkConfig({
     this.title = 'الدوام',
@@ -547,9 +558,19 @@ class WorkConfig extends RuleConfig {
     this.arriveFrom = 7 * 60,
     this.arriveTo = 10 * 60,
     this.breakMinutes = 30,
+    this.commute = CommuteMode.none,
+    this.commuteTo = 0,
+    this.commuteBack = 0,
   });
   final String title;
   final WorkPattern pattern;
+
+  /// الطريق: الوسيلة ومدة الذهاب والرجوع بالدقائق (0 = ما نحسبه).
+  final CommuteMode commute;
+  final int commuteTo;
+  final int commuteBack;
+  bool get hasCommute =>
+      commute != CommuteMode.none && (commuteTo > 0 || commuteBack > 0);
 
   /// دوام مرن: ساعات محددة باليوم ونطاق وصول. أيام الدوام = الأيام اللي لها
   /// فترات في [days]، وأوقاتها تنحسب من «وصلت».
@@ -572,6 +593,9 @@ class WorkConfig extends RuleConfig {
     int? arriveFrom,
     int? arriveTo,
     int? breakMinutes,
+    CommuteMode? commute,
+    int? commuteTo,
+    int? commuteBack,
   }) => WorkConfig(
     title: title ?? this.title,
     pattern: pattern ?? this.pattern,
@@ -581,6 +605,9 @@ class WorkConfig extends RuleConfig {
     arriveFrom: arriveFrom ?? this.arriveFrom,
     arriveTo: arriveTo ?? this.arriveTo,
     breakMinutes: breakMinutes ?? this.breakMinutes,
+    commute: commute ?? this.commute,
+    commuteTo: commuteTo ?? this.commuteTo,
+    commuteBack: commuteBack ?? this.commuteBack,
   );
 
   /// لكل يوم من الأسبوع (1..7) قائمة فترات.
@@ -605,6 +632,11 @@ class WorkConfig extends RuleConfig {
       'arriveTo': arriveTo,
       'breakMinutes': breakMinutes,
     },
+    if (commute != CommuteMode.none) ...{
+      'commute': commute.name,
+      'commuteTo': commuteTo,
+      'commuteBack': commuteBack,
+    },
   };
 
   factory WorkConfig.fromJson(Map<String, Object?> j) => WorkConfig(
@@ -621,6 +653,9 @@ class WorkConfig extends RuleConfig {
     arriveFrom: (j['arriveFrom'] as int?) ?? 7 * 60,
     arriveTo: (j['arriveTo'] as int?) ?? 10 * 60,
     breakMinutes: (j['breakMinutes'] as int?) ?? 30,
+    commute: CommuteMode.values.asNameMap()[j['commute']] ?? CommuteMode.none,
+    commuteTo: (j['commuteTo'] as int?) ?? 0,
+    commuteBack: (j['commuteBack'] as int?) ?? 0,
   );
 }
 

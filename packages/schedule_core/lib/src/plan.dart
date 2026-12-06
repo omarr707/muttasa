@@ -215,7 +215,11 @@ class SubItem {
   final int? minutes;
 }
 
-enum LineKind { water, stand, breathe, custom, sleep, med }
+enum LineKind { water, stand, breathe, custom, sleep, med, commute }
+
+/// مفتاح سطر الطريق: `commute:to:drive` أو `commute:back:ride`.
+String commuteLineKey(bool to, CommuteMode m) =>
+    'commute:${to ? 'to' : 'back'}:${m.name}';
 
 /// الخطوط الخفيفة: لا تحجز وقتًا ولا تُحسب.
 class ReminderLine {

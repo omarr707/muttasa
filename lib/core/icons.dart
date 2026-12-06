@@ -71,6 +71,12 @@ IconData iconFor(String name) => switch (name) {
   'list' => Icons.checklist,
   'cart' => Icons.shopping_cart_outlined,
   'bills' => Icons.receipt_long_outlined,
+  'car' => Icons.directions_car_outlined,
+  'bus' => Icons.directions_bus_outlined,
+  'road' => Icons.route_outlined,
+  'fuel' => Icons.local_gas_station_outlined,
+  'tyre' => Icons.tire_repair_outlined,
+  'wrench' => Icons.build_outlined,
   _ => Icons.star_outline,
 };
 

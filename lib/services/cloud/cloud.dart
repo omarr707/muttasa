@@ -169,7 +169,10 @@ class CloudController extends Notifier<CloudState> {
         await ref.read(appDataProvider.notifier).reloadFromDb();
       }
       final now = DateTime.now();
-      await engine.store.setLocal('meta.sync.lastAt', '${now.millisecondsSinceEpoch}');
+      await engine.store.setLocal(
+        'meta.sync.lastAt',
+        '${now.millisecondsSinceEpoch}',
+      );
       state = state.copyWith(phase: CloudPhase.signedIn, lastSyncAt: now);
     } catch (e) {
       state = state.copyWith(phase: CloudPhase.error, error: _friendly(e));

@@ -97,6 +97,9 @@ class _WorkEditorState extends State<_WorkEditor> {
   late int _arriveFrom = widget.initial.arriveFrom;
   late int _arriveTo = widget.initial.arriveTo;
   late int _flexBreak = widget.initial.breakMinutes;
+  late CommuteMode _commute = widget.initial.commute;
+  late int _commuteTo = widget.initial.commuteTo;
+  late int _commuteBack = widget.initial.commuteBack;
 
   void _applyPattern(WorkPattern p) {
     final base = switch (p) {
@@ -152,6 +155,9 @@ class _WorkEditorState extends State<_WorkEditor> {
           arriveFrom: _arriveFrom,
           arriveTo: _arriveTo,
           breakMinutes: _flexBreak,
+          commute: _commute,
+          commuteTo: _commute == CommuteMode.none ? 0 : _commuteTo,
+          commuteBack: _commute == CommuteMode.none ? 0 : _commuteBack,
         ),
       ),
       children: [
@@ -163,9 +169,60 @@ class _WorkEditorState extends State<_WorkEditor> {
           onSelected: (v) => setState(() => _flexible = v),
         ),
         if (_flexible) ..._flexFields(c) else ..._fixedFields(c),
+        ..._commuteFields(c),
       ],
     );
   }
+
+  static const _commuteMinutes = [10, 15, 20, 30, 45, 60, 90];
+
+  List<Widget> _commuteFields(MColors c) => [
+    const FieldLabel('كيف تروح؟'),
+    ChoiceChips<CommuteMode>(
+      values: const [
+        CommuteMode.drive,
+        CommuteMode.ride,
+        CommuteMode.walk,
+        CommuteMode.none,
+      ],
+      label: (m) => m.label,
+      selected: (m) => m == _commute,
+      onSelected: (m) => setState(() {
+        _commute = m;
+        if (m != CommuteMode.none) {
+          if (_commuteTo == 0) _commuteTo = 20;
+          if (_commuteBack == 0) _commuteBack = _commuteTo;
+        }
+      }),
+    ),
+    if (_commute != CommuteMode.none) ...[
+      const FieldLabel('كم ياخذ الطريق للدوام؟'),
+      ChoiceChips<int>(
+        values: _commuteMinutes,
+        label: (m) => fmtDuration(m),
+        selected: (m) => m == _commuteTo,
+        onSelected: (m) => setState(() {
+          if (_commuteBack == _commuteTo) _commuteBack = m;
+          _commuteTo = m;
+        }),
+      ),
+      const FieldLabel('والرجعة؟'),
+      ChoiceChips<int>(
+        values: _commuteMinutes,
+        label: (m) => fmtDuration(m),
+        selected: (m) => m == _commuteBack,
+        onSelected: (m) => setState(() => _commuteBack = m),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          'نحجز الطريق قبل الدوام وبعده، وننبهك «اطلع الحين» على الوقت. '
+          'وعليه اقتراح واحد يناسب طريقتك.',
+          style: TextStyle(color: c.muted, fontSize: 12),
+        ),
+      ),
+    ],
+  ];
 
   List<Widget> _flexFields(MColors c) => [
     const FieldLabel('ساعات الدوام باليوم'),
