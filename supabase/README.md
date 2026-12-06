@@ -39,3 +39,11 @@ supabase/tests/run.sh   # يحتاج Postgres محلي، ويستخدم بديل
 insert into public.admins (user_id, role)
 select id, 'owner' from auth.users where email = '<إيميل عمر>';
 ```
+
+## المشروع الحي
+
+- المشروع: **Muttasa** (`ozlbggwvicktxxmpzkgr`، منطقة طوكيو ap-northeast-1). طُبّق عليه الملفان يدويًا من SQL Editor بتاريخ 2026-12-06.
+- الرابط: `https://ozlbggwvicktxxmpzkgr.supabase.co`
+- المفتاح العام (آمن داخل التطبيق والموقع، تحميه الصلاحيات): `sb_publishable_CJwDfpRCq-U8eq0b7aa5oQ_6yon1Tq9`
+- مفتاح `service_role` ما ينحط أبدًا في التطبيق أو الموقع.
+- تحذيرات Supabase الأمنية الباقية (11) مقصودة: دوال يناديها التطبيق (`publish_pack` و`admin_user_overview` تفحص المشرف داخلها، `delete_my_account` تحذف حساب المتصل فقط، `record_daily_metrics` للقياس بدون حساب).
