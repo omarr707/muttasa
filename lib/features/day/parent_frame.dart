@@ -9,6 +9,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart' show LinkedListsBlock;
 import 'sudden.dart' show isSudden;
+import 'free_time_sheet.dart';
 import 'item_card.dart';
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
@@ -201,7 +202,31 @@ class ParentFrame extends ConsumerWidget {
 
     // صفوف الجسم بالترتيب، مع الاستراحة وخط الحين والنهاية.
     final rows = <(int, Widget)>[];
+    // شريط صحة واحد داخل الدوام بدل سطور الماء والحركة والتنفّس الكثيرة.
+    bool isHealth(Object e) =>
+        e is ReminderLine &&
+        (e.kind == LineKind.water ||
+            e.kind == LineKind.stand ||
+            e.kind == LineKind.breathe);
+    final health = i.kind == ItemKind.work
+        ? children.where(isHealth).cast<ReminderLine>().toList()
+        : const <ReminderLine>[];
+    final strip = health.length >= 2;
+    if (strip) {
+      final pending = health.where((l) => !l.done).toList();
+      final next = pending.isEmpty
+          ? health.last
+          : (isToday
+                ? pending.where((l) => l.minute + 10 > now).firstOrNull ??
+                      pending.last
+                : pending.first);
+      rows.add((
+        next.minute,
+        _HealthStrip(lines: health, next: next, date: date),
+      ));
+    }
     for (final e in children) {
+      if (strip && isHealth(e)) continue;
       if (e is PlanItem) {
         if (hideDone && e.isDoneLike) continue;
         // العنصر اللي له زر (اتصل، أرسل، هنّئ، سجّل، مؤقت) يبقى بطاقة كاملة
@@ -262,20 +287,36 @@ class ParentFrame extends ConsumerWidget {
           node: _dot(c.lineStrong, dashed: true),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: c.card,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: c.lineStrong, width: .8),
-              ),
-              child: Text(
-                'استراحة حتى ${fmtTime(b.end)} · وقت متاح',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: T.micro.copyWith(
-                  color: c.accent,
-                  fontWeight: FontWeight.w400,
+            child: GestureDetector(
+              onTap: isToday && now < b.end
+                  ? () {
+                      final at = now > b.start ? now : b.start;
+                      showFreeTimeSheet(
+                        context,
+                        ref,
+                        date,
+                        from: at,
+                        minutes: b.end - at,
+                      );
+                    }
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: c.lineStrong, width: .8),
+                ),
+                child: Text(
+                  isToday && now < b.end
+                      ? 'استراحة حتى ${fmtTime(b.end)} · ${b.end - b.start < quickFreeMinutes ? 'شي سريع' : 'اقترح'}'
+                      : 'استراحة حتى ${fmtTime(b.end)} · وقت متاح',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.micro.copyWith(
+                    color: c.accent,
+                    fontWeight: FontWeight.w400,
+                  ),
                 ),
               ),
             ),
@@ -929,6 +970,65 @@ class _LineRow extends ConsumerWidget {
       );
     }
     return Opacity(opacity: past ? .55 : 1, child: grid);
+  }
+}
+
+/// شريط الصحة: يبيّن التذكير الجاي بس، والباقي بضغطة «الكل».
+class _HealthStrip extends StatefulWidget {
+  const _HealthStrip({
+    required this.lines,
+    required this.next,
+    required this.date,
+  });
+  final List<ReminderLine> lines;
+  final ReminderLine next;
+  final Day date;
+  @override
+  State<_HealthStrip> createState() => _HealthStripState();
+}
+
+class _HealthStripState extends State<_HealthStrip> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final done = widget.lines.where((l) => l.done).length;
+    final toggle = Padding(
+      padding: const EdgeInsetsDirectional.only(start: 78, bottom: 2),
+      child: InkWell(
+        onTap: () => setState(() => _open = !_open),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Icon(Icons.favorite_outline, size: 13, color: c.muted),
+              const SizedBox(width: 6),
+              Text(
+                'صحتك في الدوام · ${nums(done)} من ${nums(widget.lines.length)}',
+                style: T.micro.copyWith(color: c.muted),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _open ? 'اطوِ' : 'الكل',
+                style: T.micro.copyWith(color: c.accent),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        toggle,
+        if (_open)
+          for (final l in widget.lines) _LineRow(line: l, date: widget.date)
+        else
+          _LineRow(line: widget.next, date: widget.date),
+      ],
+    );
   }
 }
 

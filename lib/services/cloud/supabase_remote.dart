@@ -59,10 +59,7 @@ class SupabaseRemote implements RemoteStore {
       return proposed;
     } on PostgrestException {
       // جهاز ثاني سبقنا: نقرأ اللي انحفظ.
-      final row = await client
-          .from('user_keys')
-          .select('data_key')
-          .single();
+      final row = await client.from('user_keys').select('data_key').single();
       return row['data_key'] as String;
     }
   }

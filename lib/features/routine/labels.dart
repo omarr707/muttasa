@@ -86,9 +86,13 @@ String _ruleSummary(RuleConfig c, {String city = ''}) {
         (p) => p.start == periods.first.start && p.end == periods.first.end,
       );
       final p = periods.first;
-      final brk = p.hasBreak
-          ? ' · استراحة ${fmtRange(p.breakStart!, p.breakEnd!)}'
-          : '';
+      final brk =
+          (p.hasBreak
+              ? ' · استراحة ${fmtRange(p.breakStart!, p.breakEnd!)}'
+              : '') +
+          (c.hasCommute
+              ? ' · الطريق ${fmtDuration(c.commuteTo)} ${c.commute.label}'
+              : '');
       if (same) {
         return '${pattern.label} ${fmtWeekdays(days.keys.toSet())}، ${fmtRange(p.start, p.end)}$brk';
       }

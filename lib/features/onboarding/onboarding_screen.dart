@@ -12,12 +12,15 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
 import '../../data/library.dart';
+import '../../services/cloud/cloud.dart';
 import '../../services/location.dart';
 import '../../services/notifications.dart';
 import '../../state/providers.dart';
 import '../routine/labels.dart';
 import '../routine/rule_editors.dart';
+import '../settings/account_page.dart';
 import '../settings/person_sheet.dart';
+import '../settings/settings_screen.dart' show pushPage;
 
 /// اهتمام في شاشة «وش تبغى يكون في يومك؟» وما يفعّله من القواعد.
 class _Interest {
@@ -467,6 +470,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           const SizedBox(height: 10),
           PrimaryButton(label: 'ابدأ', onPressed: () => _go(1)),
+          if (CloudController.available)
+            TextButton(
+              onPressed: () =>
+                  pushPage(context, const AccountPage(restore: true)),
+              child: Text(
+                'عندي حساب، رجّع بياناتي',
+                style: T.label.copyWith(color: c.accent),
+              ),
+            ),
         ],
       ),
     );
@@ -1373,6 +1385,30 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
           ],
         ),
+        if (CloudController.available)
+          SettingsGroup(
+            children: [
+              Consumer(
+                builder: (context, ref, _) {
+                  final cloud = ref.watch(cloudProvider);
+                  return SettingsRow(
+                    icon: cloud.signedIn
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_upload_outlined,
+                    title: cloud.signedIn
+                        ? 'جدولك ينحفظ في حسابك'
+                        : 'احفظ جدولك في حسابك',
+                    subtitle: cloud.signedIn
+                        ? accountBadge(cloud)
+                        : 'اختياري: يرجع لك لو غيّرت جوالك. تقدر تسويه بعدين',
+                    onTap: cloud.signedIn
+                        ? null
+                        : () => pushPage(context, const AccountPage()),
+                  );
+                },
+              ),
+            ],
+          ),
       ],
       next: 'افتح يومي',
       onNext: _city == null ? null : _finish,

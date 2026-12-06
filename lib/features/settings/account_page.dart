@@ -8,11 +8,15 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/cloud/cloud.dart';
+import '../../state/providers.dart';
 import 'settings_screen.dart' show SettingsPage;
 
 /// «حسابك والمزامنة»: اختياري. بدونه التطبيق يشتغل مثل ما هو على جهازك.
 class AccountPage extends ConsumerWidget {
-  const AccountPage({super.key});
+  const AccountPage({super.key, this.restore = false});
+
+  /// من صفحة البداية: «عندي حساب». بعد الدخول نرجع للبداية أو نفتح يومي.
+  final bool restore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,7 +31,8 @@ class AccountPage extends ConsumerWidget {
               SettingsRow(
                 icon: Icons.cloud_off_outlined,
                 title: 'ما قدرنا نوصل للسحابة',
-                subtitle: 'تأكد من النت وافتح التطبيق من جديد. بياناتك على جهازك سليمة.',
+                subtitle:
+                    'تأكد من النت وافتح التطبيق من جديد. بياناتك على جهازك سليمة.',
               ),
             ],
           ),
@@ -55,13 +60,18 @@ class AccountPage extends ConsumerWidget {
                 SettingsRow(
                   icon: Icons.apple,
                   title: 'Apple',
-                  onTap: () => _run(context, ref, ctrl.signInWithApple),
+                  onTap: () => _run(
+                    context,
+                    ref,
+                    ctrl.signInWithApple,
+                    restore: restore,
+                  ),
                 ),
               SettingsRow(
                 icon: Icons.mail_outline,
                 title: 'رمز على الإيميل',
                 subtitle: 'نرسل لك 6 أرقام، بدون كلمة مرور',
-                onTap: () => _emailFlow(context, ref),
+                onTap: () => _emailFlow(context, ref, restore: restore),
               ),
             ],
           ),
@@ -98,7 +108,7 @@ class AccountPage extends ConsumerWidget {
               title: switch (s.phase) {
                 CloudPhase.syncing => 'نزامن الحين…',
                 CloudPhase.error => s.error ?? 'ما زامنّا',
-                _ => last == null ? 'جاهز' : 'آخر مزامنة ${_ago(last)}',
+                _ => last == null ? 'جاهز' : 'آخر مزامنة ${agoLabel(last)}',
               },
               subtitle: 'تلقائي بعد كل تعديل، ولما ترجع للتطبيق',
               trailing: s.phase == CloudPhase.syncing
@@ -136,31 +146,34 @@ class AccountPage extends ConsumerWidget {
     );
   }
 
-  static String _ago(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return 'الحين';
-    if (d.inMinutes < 60) return 'قبل ${d.inMinutes} د';
-    if (d.inHours < 24) return 'قبل ${d.inHours} س';
-    return 'قبل ${d.inDays} يوم';
-  }
-
   /// يشغّل خطوة دخول، ثم يربط الجهاز (ويسأل أول مرة لو لزم).
   static Future<void> _run(
     BuildContext context,
     WidgetRef ref,
     Future<void> Function() step, {
     bool link = true,
+    bool restore = false,
   }) async {
     try {
       await step();
       if (!link || !context.mounted) return;
       await signedInLink(context, ref);
+      if (!restore || !context.mounted) return;
+      final found = ref.read(appDataProvider).onboarded;
+      toast(
+        context,
+        found
+            ? 'رجّعنا بياناتك'
+            : 'ما لقينا بيانات محفوظة. كمّل الأسئلة وتنحفظ في حسابك.',
+      );
+      Navigator.of(context).pop();
     } on AuthException catch (e) {
       if (context.mounted) toast(context, _authMsg(e));
     } on PlatformException catch (_) {
       // المستخدم سكّر نافذة Apple.
     } catch (e) {
-      if ('$e'.contains('canceled') || '$e'.contains('AuthorizationErrorCode.canceled')) {
+      if ('$e'.contains('canceled') ||
+          '$e'.contains('AuthorizationErrorCode.canceled')) {
         return;
       }
       if (context.mounted) toast(context, 'ما ضبط الدخول. جرّب مرة ثانية.');
@@ -181,7 +194,11 @@ class AccountPage extends ConsumerWidget {
     return 'ما ضبط الدخول: ${e.message}';
   }
 
-  static Future<void> _emailFlow(BuildContext context, WidgetRef ref) async {
+  static Future<void> _emailFlow(
+    BuildContext context,
+    WidgetRef ref, {
+    bool restore = false,
+  }) async {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       useRootNavigator: true,
@@ -189,11 +206,14 @@ class AccountPage extends ConsumerWidget {
       builder: (_) => const _EmailSheet(),
     );
     if (ok == true && context.mounted) {
-      await _run(context, ref, () async {});
+      await _run(context, ref, () async {}, restore: restore);
     }
   }
 
-  static Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+  static Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -255,7 +275,9 @@ Future<void> signedInLink(BuildContext context, WidgetRef ref) async {
   if (context.mounted) {
     toast(
       context,
-      mode == FirstLink.restore ? 'رجّعنا بياناتك' : 'بياناتك صارت محفوظة في السحابة',
+      mode == FirstLink.restore
+          ? 'رجّعنا بياناتك'
+          : 'بياناتك صارت محفوظة في السحابة',
     );
   }
 }
@@ -384,4 +406,19 @@ class _EmailSheetState extends ConsumerState<_EmailSheet> {
       ],
     );
   }
+}
+
+/// «قبل 5 د» وما شابه، لوقت آخر مزامنة.
+String agoLabel(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'الحين';
+  if (d.inMinutes < 60) return 'قبل ${d.inMinutes} د';
+  if (d.inHours < 24) return 'قبل ${d.inHours} س';
+  return 'قبل ${d.inDays} يوم';
+}
+
+/// وصف الحساب في سطر: «متصل بـ Apple» أو «متصل بالإيميل» أو «بدون حساب».
+String accountBadge(CloudState s) {
+  if (!s.signedIn) return 'بدون حساب';
+  return s.provider == 'apple' ? 'متصل بـ Apple' : 'متصل بالإيميل';
 }

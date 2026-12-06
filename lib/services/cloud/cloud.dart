@@ -38,12 +38,16 @@ class CloudState {
   const CloudState({
     this.phase = CloudPhase.off,
     this.email,
+    this.provider,
     this.lastSyncAt,
     this.error,
   });
 
   final CloudPhase phase;
   final String? email;
+
+  /// طريقة الدخول: apple أو email.
+  final String? provider;
   final DateTime? lastSyncAt;
   final String? error;
 
@@ -58,6 +62,7 @@ class CloudState {
   }) => CloudState(
     phase: phase ?? this.phase,
     email: email ?? this.email,
+    provider: provider,
     lastSyncAt: lastSyncAt ?? this.lastSyncAt,
     error: clearError ? null : (error ?? this.error),
   );
@@ -96,9 +101,13 @@ class CloudController extends Notifier<CloudState> {
     return CloudState(
       phase: CloudPhase.signedIn,
       email: user.email,
+      provider: _provider(user),
       lastSyncAt: _lastSync(),
     );
   }
+
+  static String? _provider(User user) =>
+      user.appMetadata['provider'] as String?;
 
   DateTime? _lastSync() {
     final v = ref.read(appDataProvider).meta['sync.lastAt'];
@@ -160,7 +169,10 @@ class CloudController extends Notifier<CloudState> {
         await ref.read(appDataProvider.notifier).reloadFromDb();
       }
       final now = DateTime.now();
-      await engine.store.setLocal('meta.sync.lastAt', '${now.millisecondsSinceEpoch}');
+      await engine.store.setLocal(
+        'meta.sync.lastAt',
+        '${now.millisecondsSinceEpoch}',
+      );
       state = state.copyWith(phase: CloudPhase.signedIn, lastSyncAt: now);
     } catch (e) {
       state = state.copyWith(phase: CloudPhase.error, error: _friendly(e));
@@ -246,7 +258,11 @@ class CloudController extends Notifier<CloudState> {
       await engine.resetCursors();
       await engine.store.setLocal(SyncEngine.userKey, user.id);
     }
-    state = CloudState(phase: CloudPhase.signedIn, email: user.email);
+    state = CloudState(
+      phase: CloudPhase.signedIn,
+      email: user.email,
+      provider: _provider(user),
+    );
     _start();
     await syncNow();
     if (mode == FirstLink.restore) {

@@ -20,6 +20,7 @@ import 'add_sheet.dart';
 import 'sudden.dart' show SuddenFab, showSuddenSheet;
 import 'breathe_sheet.dart';
 import 'flex_work.dart';
+import 'free_time_sheet.dart';
 import 'friend_line.dart';
 import 'friday_sheet.dart';
 import 'meals.dart';
@@ -41,6 +42,7 @@ import 'outing_slot.dart';
 import 'sleep_log.dart' show WakeCard;
 import '../night/night_page.dart';
 import 'conflict_sheet.dart';
+import 'account_nudge.dart';
 import 'welcome_back.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
@@ -99,6 +101,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (_openNightIfAsleep()) return;
       if (await maybeWelcomeBack(context, ref)) return;
       if (!mounted) return;
+      if (await maybeAccountNudge(context, ref)) return;
+      if (!mounted) return;
       if (shouldShowFriday(ref, d)) {
         unawaited(showFridaySheet(context, ref, d));
       }
@@ -133,7 +137,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   _rowKeys[_frameOf[k] ?? k]?.currentContext);
   }
 
+  /// «صار شي» يصغر لأيقونة وقت التمرير، ويرجع لما توقف.
+  bool _scrolling = false;
+
   bool _onScroll(ScrollNotification n) {
+    final moving = n is ScrollUpdateNotification && (n.scrollDelta ?? 0) != 0;
+    if (n is ScrollStartNotification || moving) {
+      if (!_scrolling) setState(() => _scrolling = true);
+    } else if (n is ScrollEndNotification && _scrolling) {
+      setState(() => _scrolling = false);
+    }
     if (n is! ScrollEndNotification && n is! ScrollUpdateNotification) {
       return false;
     }
@@ -330,7 +343,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            if (isToday) SuddenFab(onTap: () => showSuddenSheet(context, ref)),
+            if (isToday)
+              SuddenFab(
+                compact: _scrolling,
+                onTap: () => showSuddenSheet(context, ref),
+              ),
             const Spacer(),
             _Fabs(
               onAdd: () => showAddSheet(context, ref, date),
@@ -1107,6 +1124,18 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         fold: fold,
         open: _openGaps.contains(from),
         onOpen: () => setState(() => _openGaps.add(from)),
+        onSuggest: isToday && to - now >= quickFreeMinutes
+            ? (a, b) {
+                final at = a > now ? a : now;
+                showFreeTimeSheet(
+                  context,
+                  ref,
+                  date,
+                  from: at,
+                  minutes: b - at,
+                );
+              }
+            : null,
       ))
         _onRail(fast: fastAt(plan, from) != null, w),
     ];
@@ -1123,7 +1152,19 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             key: _hereKey,
             child: _onRail(
               fast: fastAt(plan, here!) != null,
-              HereLine(now: here, free: free),
+              HereLine(
+                now: here,
+                free: free,
+                onFree: free == null
+                    ? null
+                    : () => showFreeTimeSheet(
+                        context,
+                        ref,
+                        date,
+                        from: here,
+                        minutes: free,
+                      ),
+              ),
             ),
           ),
         );

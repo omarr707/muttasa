@@ -23,6 +23,7 @@ import 'night.dart' show showJournalSheet;
 import 'nap.dart';
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
+import 'commute_sheet.dart';
 import 'sudden.dart';
 import 'water_sheet.dart';
 
@@ -1089,11 +1090,14 @@ class ReminderLineTile extends ConsumerWidget {
       LineKind.breathe => 'breathe',
       LineKind.sleep => 'sleep',
       LineKind.custom => line.key == 'journal' ? 'journal' : 'bell',
+      LineKind.commute => commuteIcon(commuteModeOf(line.key)),
     };
     final color = line.kind == LineKind.water ? c.water : c.muted;
     VoidCallback? onTap;
     if (!date.isAfter(today)) {
-      if (line.key == 'journal') {
+      if (line.kind == LineKind.commute) {
+        onTap = () => showCommuteSheet(context, ref, date, line);
+      } else if (line.key == 'journal') {
         onTap = () => showJournalSheet(context, ref, date);
       } else if (line.kind == LineKind.water) {
         onTap = () => showWaterSheet(context, ref, date);
@@ -1126,15 +1130,26 @@ class ReminderLineTile extends ConsumerWidget {
                 color: line.done ? c.good : color,
               ),
               const SizedBox(width: 6),
-              Text(
-                showTime
-                    ? '${fmtTime(line.minute)} · ${line.title}'
-                    : line.title,
-                style: T.micro.copyWith(
-                  color: line.done ? c.muted : c.ink2,
-                  fontWeight: FontWeight.w400,
-                  decoration: line.done ? TextDecoration.lineThrough : null,
-                  decorationColor: c.muted,
+              Flexible(
+                child: Text(
+                  [
+                    if (showTime) fmtTime(line.minute),
+                    line.title,
+                    if (line.kind == LineKind.commute) ...[
+                      if ((int.tryParse(line.subtitle ?? '') ?? 0) > 0)
+                        fmtDuration(int.parse(line.subtitle!)),
+                      if (!line.done &&
+                          commuteIdea(commuteModeOf(line.key), date).isNotEmpty)
+                        commuteIdea(commuteModeOf(line.key), date),
+                    ],
+                  ].join(' · '),
+                  overflow: TextOverflow.ellipsis,
+                  style: T.micro.copyWith(
+                    color: line.done ? c.muted : c.ink2,
+                    fontWeight: FontWeight.w400,
+                    decoration: line.done ? TextDecoration.lineThrough : null,
+                    decorationColor: c.muted,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

@@ -84,7 +84,10 @@ class SyncCodec {
       final list = jsonDecode(quitsJson) as List;
       return {
         for (final q in list.cast<Map>())
-          if (q['kind'] == 'private') ...['quit:${q['id']}', 'quiturge:${q['id']}'],
+          if (q['kind'] == 'private') ...[
+            'quit:${q['id']}',
+            'quiturge:${q['id']}',
+          ],
       };
     } catch (_) {
       return const {};

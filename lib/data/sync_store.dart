@@ -81,11 +81,10 @@ class SyncStore {
     'logs',
   ];
 
-  static Map<String, Object?> _strip(Map<String, Object?> j) =>
-      Map.of(j)
-        ..remove('updatedAt')
-        ..remove('deletedAt')
-        ..remove('deviceId');
+  static Map<String, Object?> _strip(Map<String, Object?> j) => Map.of(j)
+    ..remove('updatedAt')
+    ..remove('deletedAt')
+    ..remove('deviceId');
 
   /// الصفوف اللي تغيّرت على هذا الجهاز بعد [since].
   /// صفوف المفاتيح (kv) ما فيها جهاز، فتُرسل كلها بعد [since]؛ والسيرفر يتجاهل المكرر.
@@ -104,30 +103,40 @@ class SyncStore {
         ),
       );
     }
-    for (final r in await (db.select(db.ruleRows)..where(
-          (t) =>
-              t.updatedAt.isBiggerThanValue(since) &
-              t.deviceId.equals(deviceId),
-        ))
-        .get()) {
+    for (final r
+        in await (db.select(db.ruleRows)..where(
+              (t) =>
+                  t.updatedAt.isBiggerThanValue(since) &
+                  t.deviceId.equals(deviceId),
+            ))
+            .get()) {
       out.add(_rec('rules', r.id, r.toJson(), r.updatedAt, r.deletedAt));
     }
-    for (final r in await (db.select(db.oneOffRows)..where(
-          (t) =>
-              t.updatedAt.isBiggerThanValue(since) &
-              t.deviceId.equals(deviceId),
-        ))
-        .get()) {
+    for (final r
+        in await (db.select(db.oneOffRows)..where(
+              (t) =>
+                  t.updatedAt.isBiggerThanValue(since) &
+                  t.deviceId.equals(deviceId),
+            ))
+            .get()) {
       out.add(
-        _rec('one_offs', r.id, r.toJson(), r.updatedAt, r.deletedAt, day: r.date),
+        _rec(
+          'one_offs',
+          r.id,
+          r.toJson(),
+          r.updatedAt,
+          r.deletedAt,
+          day: r.date,
+        ),
       );
     }
-    for (final r in await (db.select(db.overrideRows)..where(
-          (t) =>
-              t.updatedAt.isBiggerThanValue(since) &
-              t.deviceId.equals(deviceId),
-        ))
-        .get()) {
+    for (final r
+        in await (db.select(db.overrideRows)..where(
+              (t) =>
+                  t.updatedAt.isBiggerThanValue(since) &
+                  t.deviceId.equals(deviceId),
+            ))
+            .get()) {
       out.add(
         _rec(
           'overrides',
@@ -140,22 +149,31 @@ class SyncStore {
         ),
       );
     }
-    for (final r in await (db.select(db.carryRows)..where(
-          (t) =>
-              t.updatedAt.isBiggerThanValue(since) &
-              t.deviceId.equals(deviceId),
-        ))
-        .get()) {
+    for (final r
+        in await (db.select(db.carryRows)..where(
+              (t) =>
+                  t.updatedAt.isBiggerThanValue(since) &
+                  t.deviceId.equals(deviceId),
+            ))
+            .get()) {
       out.add(
-        _rec('carries', r.id, r.toJson(), r.updatedAt, r.deletedAt, day: r.toDate),
+        _rec(
+          'carries',
+          r.id,
+          r.toJson(),
+          r.updatedAt,
+          r.deletedAt,
+          day: r.toDate,
+        ),
       );
     }
-    for (final r in await (db.select(db.logRows)..where(
-          (t) =>
-              t.updatedAt.isBiggerThanValue(since) &
-              t.deviceId.equals(deviceId),
-        ))
-        .get()) {
+    for (final r
+        in await (db.select(db.logRows)..where(
+              (t) =>
+                  t.updatedAt.isBiggerThanValue(since) &
+                  t.deviceId.equals(deviceId),
+            ))
+            .get()) {
       out.add(
         _rec(
           'logs',
@@ -202,14 +220,13 @@ class SyncStore {
   Future<int?> _localUpdatedAt(SyncRecord r) async {
     switch (r.collection) {
       case 'kv':
-        return (await (db.select(db.kvEntries)
-                  ..where((t) => t.key.equals(r.id)))
-                .getSingleOrNull())
-            ?.updatedAt;
+        return (await (db.select(
+          db.kvEntries,
+        )..where((t) => t.key.equals(r.id))).getSingleOrNull())?.updatedAt;
       case 'rules':
-        return (await (db.select(db.ruleRows)..where((t) => t.id.equals(r.id)))
-                .getSingleOrNull())
-            ?.updatedAt;
+        return (await (db.select(
+          db.ruleRows,
+        )..where((t) => t.id.equals(r.id))).getSingleOrNull())?.updatedAt;
       case 'one_offs':
         return (await (db.select(
           db.oneOffRows,
@@ -223,9 +240,9 @@ class SyncStore {
           db.carryRows,
         )..where((t) => t.id.equals(r.id))).getSingleOrNull())?.updatedAt;
       case 'logs':
-        return (await (db.select(db.logRows)..where((t) => t.id.equals(r.id)))
-                .getSingleOrNull())
-            ?.updatedAt;
+        return (await (db.select(
+          db.logRows,
+        )..where((t) => t.id.equals(r.id))).getSingleOrNull())?.updatedAt;
     }
     return null;
   }

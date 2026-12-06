@@ -36,7 +36,8 @@ class SyncEngine {
   static const userKey = 'meta.sync.user';
   static const _batch = 200;
 
-  Future<int> _int(String k) async => int.tryParse(await store.kv(k) ?? '') ?? 0;
+  Future<int> _int(String k) async =>
+      int.tryParse(await store.kv(k) ?? '') ?? 0;
 
   Future<int> pushChanges() async {
     final since = await _int(pushedKey);
@@ -49,9 +50,7 @@ class SyncEngine {
         encoded.sublist(i, (i + _batch).clamp(0, encoded.length)),
       );
     }
-    final top = changes
-        .map((r) => r.updatedAt)
-        .reduce((a, b) => a > b ? a : b);
+    final top = changes.map((r) => r.updatedAt).reduce((a, b) => a > b ? a : b);
     if (top > since) await store.setLocal(pushedKey, '$top');
     return encoded.length;
   }
@@ -68,7 +67,9 @@ class SyncEngine {
         if (d == null) continue;
         if (d.collection == 'kv' && d.id == 'quits') {
           decoded.add(
-            d.withPayload(SyncCodec.mergeQuits(d.payload, await store.kv('quits'))),
+            d.withPayload(
+              SyncCodec.mergeQuits(d.payload, await store.kv('quits')),
+            ),
           );
         } else {
           decoded.add(d);

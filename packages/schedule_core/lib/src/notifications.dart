@@ -234,6 +234,30 @@ NotificationPlan planNotifications(
       );
     }
   }
+  // الطريق: «اطلع الحين عشان توصل» على وقت الطلعة للدوام.
+  if (s.notifyEnabled.contains(NotifyKind.routine)) {
+    for (final l in plan.lines.where(
+      (l) =>
+          l.kind == LineKind.commute &&
+          !l.done &&
+          l.key.startsWith('commute:to:'),
+    )) {
+      if (isToday && l.minute <= now) continue;
+      final mins = int.tryParse(l.subtitle ?? '') ?? 0;
+      candidates.add(
+        PlannedNotification(
+          id: notificationId(d, l.key),
+          date: d,
+          minute: l.minute,
+          kind: NotifyKind.routine,
+          itemKey: l.key,
+          title: 'اطلع الحين عشان توصل',
+          body:
+              'الدوام ${fmtTime(l.minute + mins)}، والطريق ${fmtDuration(mins)}',
+        ),
+      );
+    }
+  }
   if (s.eveningReview && plan.bedtime < minutesPerDay) {
     final at = plan.bedtime - 30;
     if (!isToday || at > now) {

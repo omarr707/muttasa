@@ -45,14 +45,9 @@ class FakeRemote implements RemoteStore {
 }
 
 class Device {
-  Device(this.name, FakeRemote remote, String key)
-    : db = AppDatabase.memory() {
+  Device(this.name, FakeRemote remote, String key) : db = AppDatabase.memory() {
     repo = Repository(db, name);
-    engine = SyncEngine(
-      SyncStore(db, name),
-      remote,
-      SyncCodec.fromBase64(key),
-    );
+    engine = SyncEngine(SyncStore(db, name), remote, SyncCodec.fromBase64(key));
   }
   final String name;
   final AppDatabase db;
@@ -82,7 +77,10 @@ void main() {
 
   test('ينقل البيانات من جهاز لجهاز ويشفّر الحساس', () async {
     await a.repo.setKv('settings', '{"x":1}');
-    await a.repo.setKv('people', '[{"id":"p1","name":"أمي","phone":"0500","addedAt":"2026-12-01"}]');
+    await a.repo.setKv(
+      'people',
+      '[{"id":"p1","name":"أمي","phone":"0500","addedAt":"2026-12-01"}]',
+    );
     await a.repo.setKv('calendar', '{"on":true}');
     await a.repo.setKv('meta.sync.cursor', '0');
     await a.repo.upsertLog(
@@ -96,7 +94,10 @@ void main() {
 
     // ما ارتفع: التقويم وحالة المزامنة.
     expect(remote.rows.keys, isNot(contains('kv/calendar')));
-    expect(remote.rows.keys.where((k) => k.startsWith('kv/meta.sync')), isEmpty);
+    expect(
+      remote.rows.keys.where((k) => k.startsWith('kv/meta.sync')),
+      isEmpty,
+    );
     // الناس مشفّرين، والإعدادات لا.
     expect(remote.rows['kv/people']!.$1.payload, startsWith('enc:v1:'));
     expect(remote.rows['kv/settings']!.$1.payload, '{"x":1}');
@@ -172,7 +173,8 @@ void main() {
     expect(await codec.decrypt(enc), isNot(contains('p1')));
 
     await b.engine.sync();
-    final merged = jsonDecode((await SyncStore(b.db, 'B').kv('quits'))!) as List;
+    final merged =
+        jsonDecode((await SyncStore(b.db, 'B').kv('quits'))!) as List;
     final ids = merged.map((e) => (e as Map)['id']).toSet();
     expect(ids, {'q1', 'p2'});
   });

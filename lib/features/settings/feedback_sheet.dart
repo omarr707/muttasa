@@ -12,7 +12,8 @@ import '../../services/crash_log.dart';
 /// بريد الدعم. فاضي = نرسل عن طريق المشاركة (واتساب، بريد…).
 const supportEmail = '';
 
-const appVersion = '0.19.0';
+/// لازم يطابق version في pubspec.yaml (اختبار app_version_test يتأكد).
+const appVersion = '0.23.0';
 
 /// «أرسل ملاحظة»: نوعها، نصها، ومعها آخر الأعطال إذا وافق.
 Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {

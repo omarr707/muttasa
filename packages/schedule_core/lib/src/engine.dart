@@ -436,6 +436,49 @@ class ScheduleEngine {
         }
       }
     }
+    // الطريق: قبل أول فترة وبعد آخر فترة. يحجز الوقت ويطلع سطر خفيف.
+    int? commuteStart;
+    if (work != null && !workOff && work.hasCommute) {
+      final periods = workPeriodsOn(d, work);
+      if (periods.isNotEmpty) {
+        final first = periods.first.start;
+        final last = periods.last;
+        if (work.commuteTo > 0 && first - work.commuteTo >= 0) {
+          commuteStart = first - work.commuteTo;
+          busy.add(Busy(Span(commuteStart, first), BusyKind.fixed, 'الطريق'));
+          lines.add(
+            ReminderLine(
+              key: commuteLineKey(true, work.commute),
+              kind: LineKind.commute,
+              minute: commuteStart,
+              title: 'الطريق للدوام',
+              subtitle: '${work.commuteTo}',
+              done:
+                  _log(d, commuteLineKey(true, work.commute))?.status ==
+                  ItemStatus.done,
+            ),
+          );
+        }
+        final back = last.end + work.commuteBack;
+        if (work.commuteBack > 0 &&
+            !last.crossesMidnight &&
+            back <= minutesPerDay) {
+          busy.add(Busy(Span(last.end, back), BusyKind.fixed, 'الطريق'));
+          lines.add(
+            ReminderLine(
+              key: commuteLineKey(false, work.commute),
+              kind: LineKind.commute,
+              minute: last.end,
+              title: 'الطريق للبيت',
+              subtitle: '${work.commuteBack}',
+              done:
+                  _log(d, commuteLineKey(false, work.commute))?.status ==
+                  ItemStatus.done,
+            ),
+          );
+        }
+      }
+    }
     if (!nightShiftTonight && bed + 15 < minutesPerDay) {
       busy.add(
         Busy(Span(bed + 15, minutesPerDay), BusyKind.sleep, 'وقت النوم'),
@@ -1063,11 +1106,12 @@ class ScheduleEngine {
           'work' => firstWork?.start,
           // الطريق: قبل الدوام مباشرة (أو بعده لو ما فيه وقت قبل).
           'commute' =>
-            firstWork == null
-                ? null
-                : (firstWork.start - f.duration >= dayWake
-                      ? firstWork.start - f.duration
-                      : workSpans.last.end),
+            commuteStart ??
+                (firstWork == null
+                    ? null
+                    : (firstWork.start - f.duration >= dayWake
+                          ? firstWork.start - f.duration
+                          : workSpans.last.end)),
           'walk' => walk?.start,
           _ => firstWork?.start,
         };
