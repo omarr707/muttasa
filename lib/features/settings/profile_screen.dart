@@ -10,7 +10,9 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../services/cloud/cloud.dart';
 import '../../state/providers.dart';
+import 'account_page.dart';
 import 'settings_screen.dart';
 
 /// صورة المستخدم (أو أيقونة شخص محايدة) قبل التاريخ في «يومي».
@@ -147,6 +149,12 @@ class ProfileScreen extends ConsumerWidget {
                     ctrl.updateProfile(prof.copyWith(photo: () => null)),
               ),
             SettingsRow(
+              icon: Icons.cloud_sync_outlined,
+              title: 'حسابك والمزامنة',
+              value: ref.watch(cloudProvider).signedIn ? 'متصل' : 'سجّل دخولك',
+              onTap: () => pushPage(context, const AccountPage()),
+            ),
+            SettingsRow(
               icon: Icons.bedtime_outlined,
               title: 'النوم والدوام',
               value: prof.wakeFajr != null
@@ -189,7 +197,7 @@ class ProfileScreen extends ConsumerWidget {
                   children: [
                     const Text('الاشتراك', style: T.cardTitle),
                     Text(
-                      'المزامنة بين أجهزتك والمزايا الإضافية',
+                      'مزايا إضافية للمشتركين',
                       style: T.meta.copyWith(color: c.ink2),
                     ),
                   ],
