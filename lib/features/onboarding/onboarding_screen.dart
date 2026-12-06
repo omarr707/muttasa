@@ -262,6 +262,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   bool _showAll = false;
   bool _workTouched = false;
   bool _sleepTouched = false;
+  SleepPattern _pattern = SleepPattern.night;
 
   /// التزامات الجامعة والمدرسة وغيرها، تدخل الجدول أولًا.
   final List<ClassConfig> _commitments = [];
@@ -810,8 +811,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         );
     return _page(
       title: 'كيف يمشي يومك؟',
-      subtitle: 'نبني الجدول حول نومك ودوامك، وتقدر تغيّره بعدين.',
+      subtitle:
+          'نبني الجدول حول نومك ودوامك. تقدر تتخطى وتغيّره بعدين من ملفك.',
       children: [
+        Text('متى تنام وتصحى عادة؟', style: T.label.copyWith(color: c.muted)),
+        const SizedBox(height: 8),
+        Segmented<SleepPattern>(
+          values: SleepPattern.values,
+          labels: [for (final v in SleepPattern.values) v.label],
+          selected: _pattern,
+          onChanged: (v) => setState(() => _pattern = v),
+        ),
+        if (_pattern == SleepPattern.shift) ...[
+          const SizedBox(height: 6),
+          Text(
+            'اختر «ورديات» تحت وحط ورديتك الليلية، وبعدها نحجز لك 7 ساعات نوم بالنهار.',
+            style: T.meta.copyWith(color: c.muted),
+          ),
+        ],
+        if (_pattern == SleepPattern.split) ...[
+          const SizedBox(height: 6),
+          Text(
+            'نخلي فترتين: تصحى 3:00 ص ساعة وترجع تنام. تعدّلها من ملفك.',
+            style: T.meta.copyWith(color: c.muted),
+          ),
+        ],
+        const SizedBox(height: 12),
         Text('متى تصحى؟', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
         Segmented<bool>(
@@ -1374,6 +1399,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       wake: _wake,
       sleep: _sleep,
       wakeFajr: _wakeFajr,
+      sleepPattern: _pattern,
       joinedAt: now,
       weekend: co.weekend,
       currency: co.currency,

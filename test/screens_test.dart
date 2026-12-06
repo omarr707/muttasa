@@ -43,6 +43,26 @@ class SaturdayClock extends FixedClock {
   DateTime build() => DateTime(2026, 11, 28, 6, 0);
 }
 
+class AfterMidnightClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 0, 58);
+}
+
+class GapClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 3, 20);
+}
+
+class DaySleepClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 9, 40);
+}
+
+class AfternoonClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 15, 5);
+}
+
 class NightClock extends FixedClock {
   @override
   DateTime build() => DateTime(2026, 11, 26, 21, 10);
@@ -764,7 +784,7 @@ void main() {
     await tester.tap(find.text('ساعات'));
     await tester.pumpAndSettle();
     await shot(tester, 'hour_grid');
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -150));
     await tester.pumpAndSettle();
     await shot(tester, 'hour_grid2');
   });
@@ -1114,5 +1134,318 @@ void main() {
     await tester.tap(find.text('أضيفهم بعدين'));
     await tester.pumpAndSettle();
     await shot(tester, 'onboard_summary');
+  });
+
+  testWidgets('الجولة 17: كل الساعات وتفتح على الحين', (tester) async {
+    await pumpApp(tester, clock: AfternoonClock.new);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_now.png'),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_back.png'),
+    );
+  });
+
+  testWidgets('الجولة 17: بعد نص الليل', (tester) async {
+    await pumpApp(tester, clock: AfterMidnightClock.new);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('لسّا صاحي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_night.png'),
+    );
+  });
+
+  testWidgets('الجولة 17: داكن', (tester) async {
+    await pumpApp(
+      tester,
+      clock: AfternoonClock.new,
+      brightness: Brightness.dark,
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_dark.png'),
+    );
+  });
+
+  testWidgets('الجولة 17: بنام الحين', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: AfternoonClock.new,
+      data: d.copyWith(
+        meta: {
+          ...d.meta,
+          'sleepnow':
+              '{"s":"2026-11-26T14:37:00.000","a":"2026-11-26T15:02:00.000"}',
+        },
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_sleepnow.png'),
+    );
+  });
+
+  testWidgets('نمط النوم: على فترتين، صاحي في الفجوة', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: GapClock.new,
+      data: d.copyWith(
+        profile: d.profile!.copyWith(
+          sleepPattern: SleepPattern.split,
+          wake: 7 * 60,
+          sleep: 23 * 60,
+        ),
+      ),
+    );
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_split.png'),
+    );
+  });
+
+  testWidgets('نمط النوم: نوم النهار بعد الوردية الليلية', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: DaySleepClock.new,
+      data: d.copyWith(
+        profile: d.profile!.copyWith(sleepPattern: SleepPattern.shift),
+        rules: [
+          for (final r in d.rules)
+            if (r.key == 'work')
+              Rule(
+                id: 'work',
+                key: 'work',
+                validFrom: r.validFrom,
+                config: WorkConfig(
+                  pattern: WorkPattern.night,
+                  days: {
+                    for (final wd in [7, 1, 2, 3, 4])
+                      wd: [const WorkPeriod(22 * 60, 6 * 60)],
+                  },
+                ),
+              )
+            else if (!r.key.startsWith('kid'))
+              r,
+        ],
+      ),
+    );
+    // نايم الحين: شاشة النوم. نقول «لسّا صاحي» ونرجع ليومي.
+    if (find.text('لسّا صاحي').evaluate().isNotEmpty) {
+      await tester.tap(find.text('لسّا صاحي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+    }
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r17_shift.png'),
+    );
+  });
+
+  AppData withMeds() {
+    final d = sample();
+    return d.copyWith(
+      rules: [
+        ...d.rules,
+        const Rule(
+          id: 'meds-1',
+          key: 'meds',
+          validFrom: Day(2026, 11, 1),
+          config: MedsConfig(
+            meds: [
+              Med(
+                id: 'bp',
+                name: 'دواء الضغط',
+                dose: 'حبة وحدة',
+                start: Day(2026, 11, 1),
+                times: [MedTime(MedAnchor.fixed, 10 * 60)],
+                stock: 4,
+              ),
+              Med(
+                id: 'd',
+                name: 'فيتامين د',
+                form: MedForm.capsule,
+                dose: 'كبسولة',
+                start: Day(2026, 11, 1),
+                times: [MedTime(MedAnchor.fixed, 10 * 60)],
+              ),
+              Med(
+                id: 'ins',
+                name: 'إنسولين',
+                form: MedForm.injection,
+                dose: '10 وحدات',
+                start: Day(2026, 11, 1),
+                times: [MedTime(MedAnchor.lunch)],
+                important: true,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  testWidgets('الجولة 18: بنام الحين', (tester) async {
+    await pumpApp(tester, brightness: Brightness.dark);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بنام الحين'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_sleepnow.png'),
+    );
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_sleepnow_noalarm.png'),
+    );
+  });
+
+  testWidgets('الجولة 18: الدواء في يومي', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 250));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_meds_day.png'),
+    );
+    await tester.tap(find.text('أخذته').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.textContaining('فيتامين د', findRichText: true).first,
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_meds_sheet.png'),
+    );
+  });
+
+  testWidgets('الجولة 18: أدويتي وإضافة دواء', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.tap(find.text('روتيني').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('أدويتي ومكمّلاتي'), 300);
+    await tester.tap(find.text('أدويتي ومكمّلاتي'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_meds_list.png'),
+    );
+    await tester.tap(find.text('دواء').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_med_editor.png'),
+    );
+  });
+
+  testWidgets('الجولة 18: تمرين الحركة', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.textContaining('حركة').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r18_move.png'),
+    );
+  });
+
+  testWidgets('الجولة 19: الإضافة والحفظ الثابت', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r19_add.png'),
+    );
+    await tester.scrollUntilVisible(
+      find.text('فترة'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('فترة'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r19_period.png'),
+    );
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'جلسة مع عميل');
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r19_period_ready.png'),
+    );
+  });
+
+  testWidgets('الجولة 19: صار شي', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r19_sudden.png'),
+    );
+    await tester.tap(find.text('دواء').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r19_sudden_med.png'),
+    );
+    await tester.tap(find.text('ضيوف').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سجّل'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صار شي الحين'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اتصال مهم').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('15').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سجّل'));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r19_sudden_day.png'),
+    );
+  });
+
+  testWidgets('الجولة 19: الدواء المبسّط', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('دواء'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r19_med_editor.png'),
+    );
   });
 }

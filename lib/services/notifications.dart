@@ -7,6 +7,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
 import 'package:schedule_core/schedule_core.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../features/day/sleep_now.dart' show SleepNow;
+
 /// ما يُرسل عند الضغط على تنبيه أو زر داخله.
 class NotificationTap {
   const NotificationTap({
@@ -69,6 +71,21 @@ class NotificationService {
           ],
         ),
         DarwinNotificationCategory(
+          'med',
+          actions: [
+            DarwinNotificationAction.plain(
+              'done',
+              'أخذته',
+              options: {DarwinNotificationActionOption.foreground},
+            ),
+            DarwinNotificationAction.plain(
+              'snooze',
+              'بعد 10 د',
+              options: {DarwinNotificationActionOption.foreground},
+            ),
+          ],
+        ),
+        DarwinNotificationCategory(
           'contact',
           actions: [
             DarwinNotificationAction.plain(
@@ -94,11 +111,18 @@ class NotificationService {
       settings: InitializationSettings(android: android, iOS: darwin),
       onDidReceiveNotificationResponse: (r) {
         final t = _parse(r.payload, r.actionId);
-        if (t != null) taps.add(t);
+        if (t == null) return;
+        // التطبيق لسّا يقوم (ما فيه مستمع): نحفظه لين تجهز الواجهة،
+        // بدل ما يضيع الضغط وينفتح «يومي» على العموم.
+        if (taps.hasListener) {
+          taps.add(t);
+        } else {
+          launchTap = t;
+        }
       },
     );
     final launch = await _plugin.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp == true) {
+    if (launch?.didNotificationLaunchApp == true && launchTap == null) {
       launchTap = _parse(
         launch!.notificationResponse?.payload,
         launch.notificationResponse?.actionId,
@@ -115,9 +139,145 @@ class NotificationService {
           AndroidNotificationChannel(ch.$1, ch.$2, importance: ch.$3),
         );
       }
+      // الأدوية: قناة لكل صوت (أندرويد يربط الصوت بالقناة).
+      for (final t in MedTone.values) {
+        await androidImpl.createNotificationChannel(_medChannel(t.file));
+      }
       _exact = await androidImpl.canScheduleExactNotifications() ?? false;
     }
     _ready = true;
+  }
+
+  static AndroidNotificationChannel _medChannel(
+    String? sound,
+  ) => AndroidNotificationChannel(
+    'med_${sound ?? 'system'}',
+    sound == null
+        ? 'الأدوية'
+        : 'الأدوية · ${MedTone.values.firstWhere((t) => t.file == sound).label}',
+    importance: Importance.high,
+    sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
+  );
+
+  NotificationDetails _details(PlannedNotification n) {
+    if (n.med || n.itemKey == 'sleepnow-alarm' && n.sound != null) {
+      final ch = _medChannel(n.sound);
+      return NotificationDetails(
+        android: AndroidNotificationDetails(
+          ch.id,
+          ch.name,
+          importance: Importance.high,
+          priority: Priority.high,
+          sound: ch.sound,
+          category: AndroidNotificationCategory.reminder,
+          actions: !n.med
+              ? null
+              : const [
+                  AndroidNotificationAction(
+                    'done',
+                    'أخذته',
+                    showsUserInterface: true,
+                  ),
+                  AndroidNotificationAction(
+                    'snooze',
+                    'بعد 10 د',
+                    showsUserInterface: true,
+                  ),
+                ],
+        ),
+        iOS: DarwinNotificationDetails(
+          categoryIdentifier: n.med ? 'med' : null,
+          sound: n.sound == null ? null : '${n.sound}.wav',
+          interruptionLevel: n.important || !n.med
+              ? InterruptionLevel.timeSensitive
+              : InterruptionLevel.active,
+        ),
+      );
+    }
+    final ch = _channels[n.kind]!;
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        ch.$1,
+        ch.$2,
+        importance: ch.$3,
+        priority: n.kind == NotifyKind.prayer
+            ? Priority.max
+            : Priority.defaultPriority,
+        category: n.kind == NotifyKind.prayer
+            ? AndroidNotificationCategory.reminder
+            : null,
+        actions: !n.actionable
+            ? null
+            : [
+                if (n.contact)
+                  const AndroidNotificationAction(
+                    'call',
+                    'اتصل',
+                    showsUserInterface: true,
+                  ),
+                const AndroidNotificationAction(
+                  'snooze',
+                  'بعد ساعة',
+                  showsUserInterface: true,
+                ),
+                const AndroidNotificationAction(
+                  'done',
+                  'تمّ',
+                  showsUserInterface: true,
+                ),
+              ],
+      ),
+      iOS: DarwinNotificationDetails(
+        categoryIdentifier: !n.actionable
+            ? null
+            : (n.contact ? 'contact' : 'item'),
+        // مستوى الانتباه time-sensitive للصلاة والمواعيد فقط.
+        interruptionLevel:
+            (n.kind == NotifyKind.prayer || n.kind == NotifyKind.appointments)
+            ? InterruptionLevel.timeSensitive
+            : InterruptionLevel.active,
+      ),
+    );
+  }
+
+  /// تنبيه واحد بعد [minutes] (دواء «بعد 10 د»).
+  Future<void> snooze({
+    required Day date,
+    required String itemKey,
+    required String title,
+    required String body,
+    String? sound,
+    int minutes = 10,
+  }) async {
+    if (!_ready) return;
+    final when = tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
+    final n = PlannedNotification(
+      id: notificationId(date, '$itemKey#snooze'),
+      date: date,
+      minute: 0,
+      kind: NotifyKind.appointments,
+      itemKey: itemKey,
+      title: title,
+      body: body,
+      actionable: true,
+      med: true,
+      sound: sound,
+    );
+    try {
+      await _plugin.zonedSchedule(
+        id: n.id,
+        scheduledDate: when,
+        title: title,
+        body: body,
+        payload: '${date.key}|$itemKey',
+        androidScheduleMode: _exact
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle,
+        notificationDetails: _details(n),
+      );
+    } catch (e) {
+      debugPrint('تعذّر التأجيل: $e');
+    }
   }
 
   NotificationTap? _parse(String? payload, String? action) {
@@ -165,7 +325,6 @@ class NotificationService {
       await _plugin.cancelAllPendingNotifications();
       final cap = defaultTargetPlatform == TargetPlatform.iOS ? 60 : 240;
       for (final n in list.take(cap)) {
-        final ch = _channels[n.kind]!;
         final when = tz.TZDateTime.from(n.when, tz.local);
         if (when.isBefore(tz.TZDateTime.now(tz.local))) continue;
         await _plugin.zonedSchedule(
@@ -177,50 +336,7 @@ class NotificationService {
           androidScheduleMode: _exact
               ? AndroidScheduleMode.exactAllowWhileIdle
               : AndroidScheduleMode.inexactAllowWhileIdle,
-          notificationDetails: NotificationDetails(
-            android: AndroidNotificationDetails(
-              ch.$1,
-              ch.$2,
-              importance: ch.$3,
-              priority: n.kind == NotifyKind.prayer
-                  ? Priority.max
-                  : Priority.defaultPriority,
-              category: n.kind == NotifyKind.prayer
-                  ? AndroidNotificationCategory.reminder
-                  : null,
-              actions: !n.actionable
-                  ? null
-                  : [
-                      if (n.contact)
-                        const AndroidNotificationAction(
-                          'call',
-                          'اتصل',
-                          showsUserInterface: true,
-                        ),
-                      const AndroidNotificationAction(
-                        'snooze',
-                        'بعد ساعة',
-                        showsUserInterface: true,
-                      ),
-                      const AndroidNotificationAction(
-                        'done',
-                        'تمّ',
-                        showsUserInterface: true,
-                      ),
-                    ],
-            ),
-            iOS: DarwinNotificationDetails(
-              categoryIdentifier: !n.actionable
-                  ? null
-                  : (n.contact ? 'contact' : 'item'),
-              // مستوى الانتباه time-sensitive للصلاة والمواعيد فقط.
-              interruptionLevel:
-                  (n.kind == NotifyKind.prayer ||
-                      n.kind == NotifyKind.appointments)
-                  ? InterruptionLevel.timeSensitive
-                  : InterruptionLevel.active,
-            ),
-          ),
+          notificationDetails: _details(n),
         );
       }
     } catch (e) {
@@ -239,22 +355,48 @@ List<PlannedNotification> notificationWindow(
   int now, {
   List<Goal> goals = const [],
   bool? ios,
+  SleepNow? sleepNow,
 }) {
   final isIos = ios ?? defaultTargetPlatform == TargetPlatform.iOS;
-  List<PlannedNotification> dayOf(int k) => planNotifications(
-    engine.day(today.add(k)),
-    s,
-    today: today,
-    now: now,
-    // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
-    extra: [
-      ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
-    ],
-  ).send;
-  if (!isIos) return [for (var k = 0; k < 7; k++) ...dayOf(k)];
+  // «بنام الحين»: سكوت إلا الصلاة لين المنبه.
+  bool quietNow(PlannedNotification n) =>
+      sleepNow != null &&
+      n.kind != NotifyKind.prayer &&
+      !n.important &&
+      n.when.isAfter(sleepNow.start) &&
+      n.when.isBefore(sleepNow.quietUntil);
+  List<PlannedNotification> dayOf(int k) {
+    final plan = engine.day(today.add(k));
+    // وقت القيلولة ساكت مثل وقت النوم، إلا الصلاة والقيلولة نفسها.
+    final naps = plan.items.where((i) => i.icon == 'nap').toList();
+    return planNotifications(
+      plan,
+      s,
+      today: today,
+      now: now,
+      // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
+      extra: [
+        ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
+      ],
+    ).send.where((n) {
+      if (quietNow(n)) return false;
+      if (n.kind == NotifyKind.prayer || n.important) return true;
+      return !naps.any(
+        (i) => n.itemKey != i.key && n.minute > i.start && n.minute < i.end,
+      );
+    }).toList();
+  }
+
+  final alarm = sleepNowAlarm(sleepNow);
+  if (!isIos) {
+    return [?alarm, for (var k = 0; k < 7; k++) ...dayOf(k)];
+  }
 
   const cap = 60;
-  final out = <PlannedNotification>[for (var k = 0; k < 2; k++) ...dayOf(k)];
+  final out = <PlannedNotification>[
+    ?alarm,
+    for (var k = 0; k < 2; k++) ...dayOf(k),
+  ];
   var lastDay = today.add(1);
   for (var k = 2; k < 10 && out.length < cap - 1; k++) {
     final key = [
@@ -305,3 +447,21 @@ Future<bool?> askNotificationPermission(
     ],
   ),
 );
+
+/// منبه «بنام الحين»: تنبيه بصوت وأعلى أهمية في وقته.
+PlannedNotification? sleepNowAlarm(SleepNow? s) {
+  final a = s?.alarm;
+  if (a == null || a.isBefore(DateTime.now())) return null;
+  final d = Day.fromDateTime(a);
+  return PlannedNotification(
+    id: notificationId(d, 'sleepnow-alarm'),
+    date: d,
+    minute: a.hour * 60 + a.minute,
+    kind: NotifyKind.prayer,
+    itemKey: 'sleepnow-alarm',
+    title: 'صحّ النوم',
+    body: 'خلص نومك المؤقت. افتح مُتَّسَع واضغط «صحيت».',
+    sound: s!.tone,
+    important: true,
+  );
+}

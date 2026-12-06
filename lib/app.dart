@@ -1,3 +1,4 @@
+import 'features/day/sleep_now.dart' show sleepNowOf;
 import 'dart:async';
 
 import 'package:battery_plus/battery_plus.dart';
@@ -10,6 +11,7 @@ import 'core/art/logo.dart';
 import 'core/art/scene.dart';
 import 'core/theme.dart';
 import 'features/day/now_tag.dart' show scrollToNowProvider;
+import 'features/meds/meds.dart' show takeMed, snoozeMed;
 import 'router.dart';
 import 'services/contact_actions.dart';
 import 'services/backup.dart';
@@ -36,7 +38,9 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
   bool _saver = false;
 
   /// افتتاح الشعار عند تشغيل التطبيق (ما يظهر في الاختبارات).
-  late bool _intro = widget.notifications;
+  /// ما نعرضه إذا انفتح التطبيق من تنبيه: نروح للحدث مباشرة.
+  late bool _intro =
+      widget.notifications && NotificationService.instance.launchTap == null;
   bool _introFading = false;
 
   Future<void> _checkSaver() async {
@@ -56,11 +60,16 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     WidgetsBinding.instance.addPostFrameCallback((_) => _onOpen());
     if (widget.notifications) {
       _taps = NotificationService.instance.taps.stream.listen(_handleTap);
-      final launch = NotificationService.instance.launchTap;
-      if (launch != null) {
-        NotificationService.instance.launchTap = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _handleTap(launch));
-      }
+      _takeLaunchTap();
+    }
+  }
+
+  /// ضغطة تنبيه وصلت قبل ما نسمع (فتح بارد أو رجوع من الخلفية).
+  void _takeLaunchTap() {
+    final launch = NotificationService.instance.launchTap;
+    if (launch != null) {
+      NotificationService.instance.launchTap = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handleTap(launch));
     }
   }
 
@@ -78,13 +87,14 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) _pausedAt = DateTime.now();
     if (state == AppLifecycleState.resumed) {
+      if (widget.notifications) _takeLaunchTap();
       _onOpen();
       _checkSaver();
       // رجع بعد أكثر من دقيقتين: نمرّر للعنصر الحالي. أقل من كذا: مكانه.
       final away = _pausedAt == null
           ? Duration.zero
           : DateTime.now().difference(_pausedAt!);
-      if (away > const Duration(minutes: 2)) {
+      if (away > const Duration(minutes: 2) && !_fromTap) {
         ref.read(scrollToNowProvider.notifier).request();
       }
     }
@@ -127,17 +137,35 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
           today,
           now,
           goals: ref.read(appDataProvider).goals,
+          sleepNow: sleepNowOf(ref.read(appDataProvider).meta),
         ),
       );
       unawaited(syncHomeWidget(engine.day(today), now));
     });
   }
 
+  /// آخر ضغطة تنبيه: نمنع «ارجع للحين» التلقائي يغطي على الحدث.
+  DateTime? _tapAt;
+  bool get _fromTap =>
+      _tapAt != null &&
+      DateTime.now().difference(_tapAt!) < const Duration(seconds: 5);
+  int _tapSeq = 0;
+
   Future<void> _handleTap(NotificationTap t) async {
+    _tapAt = DateTime.now();
     final ctrl = ref.read(appDataProvider.notifier);
     final plan = ref.read(dayPlanProvider(t.date));
     final item = plan.byKey(t.itemKey);
-    if (item != null && t.action == 'done') {
+    final medLine = t.itemKey.startsWith('med:')
+        ? plan.lines.where((l) => l.key == t.itemKey).firstOrNull
+        : null;
+    if (medLine != null && t.action == 'done') {
+      await takeMed(ref, t.date, medLine.key);
+      return;
+    } else if (medLine != null && t.action == 'snooze') {
+      await snoozeMed(ref, t.date, medLine);
+      return;
+    } else if (item != null && t.action == 'done') {
       await ctrl.markDone(t.date, item);
     } else if (item != null && t.action == 'call') {
       final person = ref
@@ -151,12 +179,16 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       if (slot != null) await ctrl.postponeHour(t.date, item, slot);
     }
     ref.read(selectedDayProvider.notifier).set(t.date);
+    // دايمًا نمرّر المفتاح: الماء والحركة والتنفّس سطور خفيفة مو عناصر،
+    // وكانت تفتح «يومي» بدون ما تفتح نافذتها. والرقم يخلي نفس التنبيه
+    // مرتين يفتح مرتين.
+    _tapSeq++;
     ref
         .read(routerProvider)
         .go(
-          item == null
+          t.itemKey == 'open-app'
               ? '/day'
-              : '/day?focus=${Uri.encodeQueryComponent(t.itemKey)}',
+              : '/day?focus=${Uri.encodeQueryComponent(t.itemKey)}&n=$_tapSeq',
         );
   }
 
@@ -164,6 +196,10 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
   Widget build(BuildContext context) {
     // أي تغيير في الجدول يعيد حساب التنبيهات القادمة.
     ref.listen(engineProvider, (_, _) => _scheduleSoon());
+    ref.listen(
+      appDataProvider.select((d) => d.meta['sleepnow']),
+      (_, _) => _scheduleSoon(),
+    );
     ref.listen(todayProvider, (_, _) => _onOpen());
     final router = ref.watch(routerProvider);
     final s = ref.watch(appDataProvider.select((d) => d.settings));

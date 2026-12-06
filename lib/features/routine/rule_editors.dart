@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
+import '../meds/meds.dart' show MedsScreen;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -30,6 +31,7 @@ Future<RuleConfig?> editRuleConfig(
     HealthConfig() => _HealthEditor(initial: initial),
     MotherConfig() => _MotherEditor(initial: initial),
     FastingConfig() => FastingEditor(initial: initial),
+    MedsConfig() => const MedsScreen(),
   };
   return Navigator.of(context).push<RuleConfig>(
     MaterialPageRoute(builder: (_) => page, fullscreenDialog: true),
@@ -47,25 +49,22 @@ class _EditorScaffold extends StatelessWidget {
     required this.children,
     required this.onSave,
     this.canSave = true,
+    this.needs = const [],
   });
   final String title;
   final List<Widget> children;
   final VoidCallback onSave;
   final bool canSave;
+  final List<Need> needs;
 
+  /// زر «احفظ» ثابت فوق الكيبورد، ويوديك للناقص.
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        children: [
-          ...children,
-          const SizedBox(height: 24),
-          PrimaryButton(label: 'احفظ', onPressed: canSave ? onSave : null),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => FormPage(
+    title: title,
+    saveLabel: 'احفظ',
+    onSave: canSave ? onSave : null,
+    needs: needs,
+    children: children,
   );
 }
 
@@ -626,10 +625,13 @@ class _FlexEditorState extends State<_FlexEditor> {
   late bool _quiet = widget.initial.quiet;
   late bool _companion = widget.initial.companion;
   late final List<FrameStep> _steps = [...widget.initial.steps];
+  final _titleKey = GlobalKey();
+  final _titleFocus = FocusNode();
 
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
     _book.dispose();
     super.dispose();
   }
@@ -694,6 +696,10 @@ class _FlexEditorState extends State<_FlexEditor> {
       canSave:
           _title.text.trim().isNotEmpty &&
           (_rec != _RecType.weekdays || _days.isNotEmpty),
+      needs: [
+        if (_title.text.trim().isEmpty)
+          Need(_titleKey, 'الاسم', focus: _titleFocus),
+      ],
       onSave: () => Navigator.pop(
         context,
         FlexConfig(
@@ -728,21 +734,13 @@ class _FlexEditorState extends State<_FlexEditor> {
       ),
       children: [
         const FieldLabel('الاسم'),
-        TextField(controller: _title, onChanged: (_) => setState(() {})),
-        if (!isMeal && !isQuran) ...[
-          const FieldLabel('الأيقونة'),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final ic in pickableIcons)
-                IconButton.filledTonal(
-                  isSelected: ic == _icon,
-                  onPressed: () => setState(() => _icon = ic),
-                  icon: Icon(iconFor(ic)),
-                ),
-            ],
-          ),
-        ],
+        TextField(
+          key: _titleKey,
+          focusNode: _titleFocus,
+          controller: _title,
+          autofocus: _title.text.isEmpty,
+          onChanged: (_) => setState(() {}),
+        ),
         const FieldLabel('التكرار'),
         ChoiceChips<_RecType>(
           values: _RecType.values,
@@ -776,20 +774,11 @@ class _FlexEditorState extends State<_FlexEditor> {
         ],
         const FieldLabel('مدة الجلسة'),
         ChoiceChips<int>(
-          values: const [5, 10, 15, 20, 25, 30, 45, 60, 90, 120],
+          values: const [10, 15, 20, 30, 45, 60, 90],
           label: fmtDuration,
           selected: (v) => v == _duration,
           onSelected: (v) => setState(() => _duration = v),
         ),
-        if (!isMeal) ...[
-          const FieldLabel('جلسات باليوم'),
-          ChoiceChips<int>(
-            values: const [1, 2, 3],
-            label: (n) => '$n',
-            selected: (n) => n == _perDay,
-            onSelected: (n) => setState(() => _perDay = n),
-          ),
-        ],
         for (var i = 0; i < _perDay; i++) ...[
           FieldLabel(_perDay == 1 ? 'الفترة المفضلة' : 'فترة الجلسة ${i + 1}'),
           ChoiceChips<Window>(
@@ -804,221 +793,258 @@ class _FlexEditorState extends State<_FlexEditor> {
             }),
           ),
         ],
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('وقت مفضل'),
-          subtitle: Text(
-            _preferred == null
-                ? 'نختار أول وقت فاضي داخل الفترة'
-                : 'نبدأ البحث من ${fmtTime(_preferred!)}',
-          ),
-          value: _preferred != null,
-          onChanged: (v) => setState(() => _preferred = v ? 17 * 60 : null),
-        ),
-        if (_preferred != null)
-          TimeField(
-            label: 'الوقت المفضل',
-            value: _preferred!,
-            onChanged: (v) => setState(() => _preferred = v),
-          ),
-        if (!isMeal) ...[
-          const FieldLabel('طريقة التسجيل'),
-          ChoiceChips<TrackMode>(
-            values: const [
-              TrackMode.confirm,
-              TrackMode.start,
-              TrackMode.autocount,
-            ],
-            label: (t) => switch (t) {
-              TrackMode.confirm => 'تأكيد سريع',
-              TrackMode.start => 'مؤقت «ابدأ»',
-              _ => 'تُحسب ما لم أستثنها',
-            },
-            selected: (t) => t == _track,
-            onSelected: (t) => setState(() => _track = t),
-          ),
-          if (!isQuran && _duration >= 45) ...[
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.crop_free),
-              title: const Text('اجعله إطار'),
-              subtitle: const Text('تشوف خطواته داخله في يومي'),
-              value: _asFrame,
-              onChanged: (v) => setState(() {
-                _asFrame = v;
-                if (v && _steps.isEmpty) {
-                  final (steps, quiet) = framePreset(_icon, _title.text);
-                  _steps.addAll(steps);
-                  if (quiet) _quiet = true;
-                }
-              }),
-            ),
-            if (_asFrame) ...[
-              for (var k = 0; k < _steps.length; k++)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 4, 2),
-                  decoration: BoxDecoration(
-                    color: c.card,
-                    borderRadius: BorderRadius.circular(R.md),
-                    border: Border.all(color: c.line),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(_steps[k].title)),
-                      Text(
-                        fmtDurShort(_steps[k].minutes),
-                        style: TextStyle(color: c.muted, fontSize: 12),
-                      ),
-                      if (k > 0)
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: 'قبل',
-                          onPressed: () => setState(() {
-                            final s = _steps.removeAt(k);
-                            _steps.insert(k - 1, s);
-                          }),
-                          icon: const Icon(Icons.arrow_upward, size: 18),
-                        ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: 'احذف',
-                        onPressed: () => setState(() => _steps.removeAt(k)),
-                        icon: const Icon(Icons.close, size: 18),
-                      ),
-                    ],
-                  ),
-                ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: _addStep,
-                  icon: const Icon(Icons.add),
-                  label: const Text('أضف خطوة'),
-                ),
+        MoreOptions(
+          summary: 'الأيقونة، عدد الجلسات، الوقت المفضل، التسجيل',
+          children: [
+            if (!isMeal && !isQuran) ...[
+              const FieldLabel('الأيقونة'),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final ic in pickableIcons)
+                    IconButton.filledTonal(
+                      isSelected: ic == _icon,
+                      onPressed: () => setState(() => _icon = ic),
+                      icon: Icon(iconFor(ic)),
+                    ),
+                ],
               ),
-              Text(
-                'مجموع الخطوات ${fmtDurShort(_steps.fold(0, (a, s) => a + s.minutes))} من ${fmtDurShort(_duration)}. الباقي وقت حر داخل الإطار.',
-                style: TextStyle(color: c.muted, fontSize: 12),
+            ],
+            if (!isMeal) ...[
+              const FieldLabel('جلسات باليوم'),
+              ChoiceChips<int>(
+                values: const [1, 2, 3],
+                label: (n) => '$n',
+                selected: (n) => n == _perDay,
+                onSelected: (n) => setState(() => _perDay = n),
               ),
             ],
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.notifications_paused_outlined),
-              title: const Text('وقت هادي'),
-              subtitle: const Text('بدون تواصل ولا تذكيرات خفيفة داخله'),
-              value: _quiet,
-              onChanged: (v) => setState(() => _quiet = v),
-            ),
-          ],
-          if (widget.initial.kind == RuleKind.habit && !_asFrame)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.headphones_outlined),
-              title: const Text('مصاحب'),
-              subtitle: const Text(
-                'يمشي مع نشاط ثاني (استماع أثناء الدوام أو المشي)، ما يحجز وقت ويطلع شريط جنب الجدول',
+              title: const Text('وقت مفضل'),
+              subtitle: Text(
+                _preferred == null
+                    ? 'نختار أول وقت فاضي داخل الفترة'
+                    : 'نبدأ البحث من ${fmtTime(_preferred!)}',
               ),
-              value: _companion,
-              onChanged: (v) => setState(() => _companion = v),
+              value: _preferred != null,
+              onChanged: (v) => setState(() => _preferred = v ? 17 * 60 : null),
             ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('وقت اختياري'),
-            subtitle: const Text(
-              'يدخل في الحد اليومي للوقت الاختياري، فلا يزدحم يومك',
-            ),
-            value: _optional,
-            onChanged: (v) => setState(() => _optional = v),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('أتابع الصفحات'),
-            value: _pages != null,
-            onChanged: (v) =>
-                setState(() => _pages = v ? (isQuran ? 4 : 20) : null),
-          ),
-          if (_pages != null && isQuran) ...[
-            const FieldLabel('النوع'),
-            ChoiceChips<bool>(
-              values: const [false, true],
-              label: (k) => k ? 'ختمة بموعد' : 'ورد ثابت',
-              selected: (k) => k == (_khatmaBy != null),
-              onSelected: (k) => setState(
-                () => _khatmaBy = k
-                    ? (_khatmaBy ?? Day.fromDateTime(DateTime.now()).add(60))
-                    : null,
+            if (_preferred != null)
+              TimeField(
+                label: 'الوقت المفضل',
+                value: _preferred!,
+                onChanged: (v) => setState(() => _preferred = v),
               ),
-            ),
-            if (_khatmaBy != null) ...[
-              const FieldLabel('أختم قبل'),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SmallButton(
-                  icon: Icons.event_outlined,
-                  label: fmtDayLong(_khatmaBy!),
-                  onTap: () async {
-                    final today = Day.fromDateTime(DateTime.now());
-                    final d = await showDatePicker(
-                      context: context,
-                      firstDate: today.next.at(0),
-                      lastDate: today.add(800).at(0),
-                      initialDate: _khatmaBy!.at(0),
-                      helpText: 'موعد الختمة',
-                    );
-                    if (d != null) {
-                      setState(() => _khatmaBy = Day.fromDateTime(d));
+            if (!isMeal) ...[
+              const FieldLabel('طريقة التسجيل'),
+              ChoiceChips<TrackMode>(
+                values: const [
+                  TrackMode.confirm,
+                  TrackMode.start,
+                  TrackMode.autocount,
+                ],
+                label: (t) => switch (t) {
+                  TrackMode.confirm => 'تأكيد سريع',
+                  TrackMode.start => 'مؤقت «ابدأ»',
+                  _ => 'تُحسب ما لم أستثنها',
+                },
+                selected: (t) => t == _track,
+                onSelected: (t) => setState(() => _track = t),
+              ),
+              if (!isQuran && _duration >= 45) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.crop_free),
+                  title: const Text('اجعله إطار'),
+                  subtitle: const Text('تشوف خطواته داخله في يومي'),
+                  value: _asFrame,
+                  onChanged: (v) => setState(() {
+                    _asFrame = v;
+                    if (v && _steps.isEmpty) {
+                      final (steps, quiet) = framePreset(_icon, _title.text);
+                      _steps.addAll(steps);
+                      if (quiet) _quiet = true;
                     }
-                  },
+                  }),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                nums(
-                  'نقسم المتبقي من ${604 - _startPage + 1} صفحة على أيام القراءة، ونعيد الحساب كل ما سجّلت.',
-                ),
-                style: TextStyle(color: c.muted, fontSize: 12),
-              ),
-            ],
-          ],
-          if (_pages != null && _khatmaBy == null) ...[
-            const FieldLabel('صفحات اليوم'),
-            ChoiceChips<int>(
-              values: isQuran
-                  ? const [1, 2, 4, 6, 10, 20]
-                  : const [5, 10, 20, 30, 50],
-              label: (n) => '$n',
-              selected: (n) => n == _pages,
-              onSelected: (n) => setState(() => _pages = n),
-            ),
-            if (!isQuran) ...[
-              const FieldLabel('اسم الكتاب'),
-              TextField(
-                controller: _book,
-                decoration: const InputDecoration(hintText: 'كتابك الحالي'),
-              ),
-            ],
-            const FieldLabel('أبدأ من صفحة'),
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => setState(() => _startPage++),
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-                Text(
-                  '$_startPage',
-                  style: const TextStyle(fontFamily: fontDisplay, fontSize: 17),
-                ),
-                IconButton(
-                  onPressed: _startPage > 1
-                      ? () => setState(() => _startPage--)
-                      : null,
-                  icon: const Icon(Icons.remove_circle_outline),
+                if (_asFrame) ...[
+                  for (var k = 0; k < _steps.length; k++)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        12,
+                        2,
+                        4,
+                        2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.card,
+                        borderRadius: BorderRadius.circular(R.md),
+                        border: Border.all(color: c.line),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(_steps[k].title)),
+                          Text(
+                            fmtDurShort(_steps[k].minutes),
+                            style: TextStyle(color: c.muted, fontSize: 12),
+                          ),
+                          if (k > 0)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              tooltip: 'قبل',
+                              onPressed: () => setState(() {
+                                final s = _steps.removeAt(k);
+                                _steps.insert(k - 1, s);
+                              }),
+                              icon: const Icon(Icons.arrow_upward, size: 18),
+                            ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'احذف',
+                            onPressed: () => setState(() => _steps.removeAt(k)),
+                            icon: const Icon(Icons.close, size: 18),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: _addStep,
+                      icon: const Icon(Icons.add),
+                      label: const Text('أضف خطوة'),
+                    ),
+                  ),
+                  Text(
+                    'مجموع الخطوات ${fmtDurShort(_steps.fold(0, (a, s) => a + s.minutes))} من ${fmtDurShort(_duration)}. الباقي وقت حر داخل الإطار.',
+                    style: TextStyle(color: c.muted, fontSize: 12),
+                  ),
+                ],
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.notifications_paused_outlined),
+                  title: const Text('وقت هادي'),
+                  subtitle: const Text('بدون تواصل ولا تذكيرات خفيفة داخله'),
+                  value: _quiet,
+                  onChanged: (v) => setState(() => _quiet = v),
                 ),
               ],
-            ),
+              if (widget.initial.kind == RuleKind.habit && !_asFrame)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.headphones_outlined),
+                  title: const Text('مصاحب'),
+                  subtitle: const Text(
+                    'يمشي مع نشاط ثاني (استماع أثناء الدوام أو المشي)، ما يحجز وقت ويطلع شريط جنب الجدول',
+                  ),
+                  value: _companion,
+                  onChanged: (v) => setState(() => _companion = v),
+                ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('وقت اختياري'),
+                subtitle: const Text(
+                  'يدخل في الحد اليومي للوقت الاختياري، فلا يزدحم يومك',
+                ),
+                value: _optional,
+                onChanged: (v) => setState(() => _optional = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('أتابع الصفحات'),
+                value: _pages != null,
+                onChanged: (v) =>
+                    setState(() => _pages = v ? (isQuran ? 4 : 20) : null),
+              ),
+              if (_pages != null && isQuran) ...[
+                const FieldLabel('النوع'),
+                ChoiceChips<bool>(
+                  values: const [false, true],
+                  label: (k) => k ? 'ختمة بموعد' : 'ورد ثابت',
+                  selected: (k) => k == (_khatmaBy != null),
+                  onSelected: (k) => setState(
+                    () => _khatmaBy = k
+                        ? (_khatmaBy ??
+                              Day.fromDateTime(DateTime.now()).add(60))
+                        : null,
+                  ),
+                ),
+                if (_khatmaBy != null) ...[
+                  const FieldLabel('أختم قبل'),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SmallButton(
+                      icon: Icons.event_outlined,
+                      label: fmtDayLong(_khatmaBy!),
+                      onTap: () async {
+                        final today = Day.fromDateTime(DateTime.now());
+                        final d = await showDatePicker(
+                          context: context,
+                          firstDate: today.next.at(0),
+                          lastDate: today.add(800).at(0),
+                          initialDate: _khatmaBy!.at(0),
+                          helpText: 'موعد الختمة',
+                        );
+                        if (d != null) {
+                          setState(() => _khatmaBy = Day.fromDateTime(d));
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    nums(
+                      'نقسم المتبقي من ${604 - _startPage + 1} صفحة على أيام القراءة، ونعيد الحساب كل ما سجّلت.',
+                    ),
+                    style: TextStyle(color: c.muted, fontSize: 12),
+                  ),
+                ],
+              ],
+              if (_pages != null && _khatmaBy == null) ...[
+                const FieldLabel('صفحات اليوم'),
+                ChoiceChips<int>(
+                  values: isQuran
+                      ? const [1, 2, 4, 6, 10, 20]
+                      : const [5, 10, 20, 30, 50],
+                  label: (n) => '$n',
+                  selected: (n) => n == _pages,
+                  onSelected: (n) => setState(() => _pages = n),
+                ),
+                if (!isQuran) ...[
+                  const FieldLabel('اسم الكتاب'),
+                  TextField(
+                    controller: _book,
+                    decoration: const InputDecoration(hintText: 'كتابك الحالي'),
+                  ),
+                ],
+                const FieldLabel('أبدأ من صفحة'),
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => setState(() => _startPage++),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                    Text(
+                      '$_startPage',
+                      style: const TextStyle(
+                        fontFamily: fontDisplay,
+                        fontSize: 17,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _startPage > 1
+                          ? () => setState(() => _startPage--)
+                          : null,
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                  ],
+                ),
+              ],
+            ],
           ],
-        ],
+        ),
       ],
     );
   }
@@ -1664,95 +1690,95 @@ class _HealthCheckSheetState extends State<_HealthCheckSheet> {
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
+  final _titleKey = GlobalKey();
+  final _titleFocus = FocusNode();
+  final _daysKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SheetHeader('متابعة صحية'),
-              ChoiceChips<HealthCheckKind>(
-                values: HealthCheckKind.values,
-                label: (k) => k.label,
-                selected: (k) => k == _kind,
-                onSelected: (k) => setState(() {
-                  if (HealthCheckKind.values.any(
-                    (x) => x.label == _title.text.trim(),
-                  )) {
-                    _title.text = k.label;
-                  }
-                  _kind = k;
-                }),
-              ),
-              const FieldLabel('الاسم'),
-              TextField(controller: _title),
-              const FieldLabel('الأوقات (حسب كلام طبيبك)'),
-              for (var k = 0; k < _times.length; k++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TimeField(
-                          label: 'المرة ${nums(k + 1)}',
-                          value: _times[k],
-                          onChanged: (v) => setState(() => _times[k] = v),
-                        ),
-                      ),
-                      if (_times.length > 1)
-                        IconButton(
-                          tooltip: 'احذف الوقت',
-                          onPressed: () => setState(() => _times.removeAt(k)),
-                          icon: const Icon(Icons.close),
-                        ),
-                    ],
-                  ),
-                ),
-              if (_times.length < 6)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    onPressed: () => setState(
-                      () => _times.add((_times.last + 180) % minutesPerDay),
-                    ),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('وقت ثاني'),
-                  ),
-                ),
-              const FieldLabel('الأيام'),
-              WeekdayPicker(
-                selected: _days,
-                onChanged: (d) => setState(() => _days = d),
-              ),
-              const SizedBox(height: 16),
-              PrimaryButton(
-                label: 'احفظ',
-                onPressed: _title.text.trim().isEmpty || _days.isEmpty
-                    ? null
-                    : () => Navigator.pop(
-                        context,
-                        HealthCheck(
-                          id: widget.initial?.id ?? newId().substring(0, 8),
-                          kind: _kind,
-                          title: _title.text.trim(),
-                          times: [..._times]..sort(),
-                          days: _days,
-                        ),
-                      ),
-              ),
-            ],
-          ),
+    return FormSheet(
+      title: 'متابعة صحية',
+      saveLabel: 'احفظ',
+      needs: [
+        if (_title.text.trim().isEmpty)
+          Need(_titleKey, 'الاسم', focus: _titleFocus),
+        if (_days.isEmpty) Need(_daysKey, 'الأيام'),
+      ],
+      onSave: () => Navigator.pop(
+        context,
+        HealthCheck(
+          id: widget.initial?.id ?? newId().substring(0, 8),
+          kind: _kind,
+          title: _title.text.trim(),
+          times: [..._times]..sort(),
+          days: _days,
         ),
       ),
+      children: [
+        ChoiceChips<HealthCheckKind>(
+          values: HealthCheckKind.values,
+          label: (k) => k.label,
+          selected: (k) => k == _kind,
+          onSelected: (k) => setState(() {
+            if (HealthCheckKind.values.any(
+              (x) => x.label == _title.text.trim(),
+            )) {
+              _title.text = k.label;
+            }
+            _kind = k;
+          }),
+        ),
+        const FieldLabel('الاسم'),
+        TextField(
+          key: _titleKey,
+          focusNode: _titleFocus,
+          controller: _title,
+          onChanged: (_) => setState(() {}),
+        ),
+        const FieldLabel('الأوقات (حسب كلام طبيبك)'),
+        for (var k = 0; k < _times.length; k++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TimeField(
+                    label: 'المرة ${nums(k + 1)}',
+                    value: _times[k],
+                    onChanged: (v) => setState(() => _times[k] = v),
+                  ),
+                ),
+                if (_times.length > 1)
+                  IconButton(
+                    tooltip: 'احذف الوقت',
+                    onPressed: () => setState(() => _times.removeAt(k)),
+                    icon: const Icon(Icons.close),
+                  ),
+              ],
+            ),
+          ),
+        if (_times.length < 6)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(
+                () => _times.add((_times.last + 180) % minutesPerDay),
+              ),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('وقت ثاني'),
+            ),
+          ),
+        const FieldLabel('الأيام'),
+        WeekdayPicker(
+          key: _daysKey,
+          selected: _days,
+          onChanged: (d) => setState(() => _days = d),
+        ),
+      ],
     );
   }
 }

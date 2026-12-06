@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show ContactsSettingsPage;
 import '../settings/season_screens.dart';
 import '../settings/settings_screen.dart' show pushPage;
+import '../meds/meds.dart';
 import 'labels.dart';
 import 'preview.dart';
 import 'rule_editors.dart';
@@ -83,8 +84,11 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
               r.kind == RuleKind.klass,
         )
         .toList();
-    final habitRules = all.where((r) => !fixedRules.contains(r)).toList()
-      ..sort((a, b) => _order(a).compareTo(_order(b)));
+    final habitRules =
+        all
+            .where((r) => !fixedRules.contains(r) && r.kind != RuleKind.meds)
+            .toList()
+          ..sort((a, b) => _order(a).compareTo(_order(b)));
 
     return [
       const SectionTitle('التزاماتي'),
@@ -118,6 +122,8 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         expand: true,
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
+      const SectionTitle('أدويتي'),
+      _MedsTile(),
       const SectionTitle('ناسي'),
       _PeopleTile(),
       const SectionTitle('وش نتابع؟'),
@@ -664,6 +670,26 @@ ClassConfig _commitmentPreset(CommitmentType t, Set<int> weekend) {
 }
 
 /// «ناسي»: الأشخاص وتكرار التواصل معهم (كانت في الإعدادات).
+class _MedsTile extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(engineProvider);
+    final meds = medsOf(ref).where((m) => !m.paused).toList();
+    return SettingsGroup(
+      children: [
+        SettingsRow(
+          icon: Icons.medication_outlined,
+          title: 'أدويتي ومكمّلاتي',
+          subtitle: meds.isEmpty
+              ? 'ذكّرني بدوائي في وقته، بصوت خاص له'
+              : meds.map((m) => m.name).take(3).join('، '),
+          onTap: () => openMeds(context),
+        ),
+      ],
+    );
+  }
+}
+
 class _PeopleTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -324,9 +324,14 @@ class ScheduleEngine {
         ctx.ramadan && _season.lastTen && (ctx.hijri?.day ?? 0) >= 21;
     final suhoorLead = _season.suhoorBefore.clamp(30, 60) + (lastTen ? 45 : 15);
     final baseWake = wakeOn(d);
-    final wake = ctx.fasting && pr.fajr - suhoorLead < baseWake
+    final nightWake = ctx.fasting && pr.fajr - suhoorLead < baseWake
         ? (pr.fajr - suhoorLead).clamp(0, minutesPerDay)
         : baseWake;
+    // بعد وردية ليلية يبدأ اليوم من صحيان نوم النهار، فالنوافذ تبدأ منه.
+    final tail = _nightTail(d);
+    final wake = tail == null
+        ? nightWake
+        : tail + 30 + _p.shiftSleep.clamp(3 * 60, 10 * 60);
     final bed = bedtimeOn(d);
     final busy = <Busy>[];
     final fixed = <PlanItem>[];
@@ -335,18 +340,19 @@ class ScheduleEngine {
     final unplaced = <Unplaced>[];
 
     // 1) النوم المحجوز.
-    final tail = _nightTail(d);
     int dayWake = wake;
     if (tail != null) {
+      // بعد الوردية الليلية: نوم النهار بالمدة اللي تختارها.
       final sleepStart = tail + 30;
+      final sleepLen = _p.shiftSleep.clamp(3 * 60, 10 * 60);
       busy.add(
         Busy(
-          Span(sleepStart, sleepStart + 7 * 60),
+          Span(sleepStart, sleepStart + sleepLen),
           BusyKind.sleep,
-          'وقت النوم',
+          'نوم النهار',
         ),
       );
-      dayWake = sleepStart + 7 * 60;
+      dayWake = sleepStart + sleepLen;
       fixed.add(
         PlanItem(
           key: 'work#tail',
@@ -364,6 +370,18 @@ class ScheduleEngine {
         ),
       );
       busy.add(Busy(Span(0, tail), BusyKind.work, 'الدوام', key: 'work#tail'));
+    } else if (_p.sleepPattern == SleepPattern.split &&
+        _p.splitAt > 30 &&
+        _p.splitAt + _p.splitAwake + 30 < wake) {
+      // على فترتين: نوم، ثم صاحي شوي، ثم نوم لين الصحيان.
+      busy.add(Busy(Span(0, _p.splitAt), BusyKind.sleep, 'الفترة الأولى'));
+      busy.add(
+        Busy(
+          Span(_p.splitAt + _p.splitAwake, wake),
+          BusyKind.sleep,
+          'الفترة الثانية',
+        ),
+      );
     } else {
       busy.add(Busy(Span(0, wake), BusyKind.sleep, 'وقت النوم'));
     }
@@ -1210,6 +1228,51 @@ class ScheduleEngine {
         );
       }
     }
+    // الأدوية: سطر لكل موعد، مربوط بوجباتك أو ساعة ثابتة.
+    final meds = _ruleOfKind<MedsConfig>(rules);
+    if (meds != null) {
+      int? mealAt(List<String> keys, {bool end = false}) {
+        for (final k in keys) {
+          final m = withStatus.where((i) => i.key == k).firstOrNull;
+          if (m != null) return end ? m.end : m.start;
+        }
+        return null;
+      }
+
+      int at(MedTime t) => switch (t.anchor) {
+        MedAnchor.wake => dayWake + 5,
+        MedAnchor.breakfast =>
+          mealAt(['meal:breakfast', 'meal:suhoor']) ?? dayWake + 30,
+        MedAnchor.lunch =>
+          mealAt(['meal:lunch', 'meal:iftar'], end: true) ?? 14 * 60,
+        MedAnchor.dinner => mealAt(['meal:dinner', 'meal:iftar']) ?? 20 * 60,
+        MedAnchor.bed => (bed < minutesPerDay ? bed : minutesPerDay) - 15,
+        MedAnchor.fixed => t.minute ?? 9 * 60,
+      };
+      for (final m in meds.meds) {
+        if (!m.dueOn(d)) continue;
+        final mins = [for (final t in m.times) at(t)]..sort();
+        for (var k = 0; k < mins.length; k++) {
+          final key = medLineKey(m.id, k + 1);
+          final st = _log(d, key)?.status;
+          lines.add(
+            ReminderLine(
+              key: key,
+              kind: LineKind.med,
+              minute: mins[k].clamp(0, minutesPerDay - 1),
+              title: m.name,
+              subtitle: m.dose.isEmpty ? m.form.label : m.dose,
+              done: st == ItemStatus.done,
+              skipped: st == ItemStatus.skipped,
+              sound: m.tone.file,
+              important: m.important,
+              renag: m.renag,
+              hideName: m.hideName,
+            ),
+          );
+        }
+      }
+    }
     // التدوين: سؤال واحد قبل النوم بـ 20 د. اختياري وما يدخل في الإنجاز.
     if (input.settings.journal && bed < minutesPerDay && !nightShiftTonight) {
       lines.add(
@@ -1246,15 +1309,7 @@ class ScheduleEngine {
         if (q == null) {
           moved.add(l);
         } else if (q.end + 5 < bed - 20) {
-          moved.add(
-            ReminderLine(
-              key: l.key,
-              kind: l.kind,
-              minute: q.end + 5,
-              title: l.title,
-              done: l.done,
-            ),
-          );
+          moved.add(l.at(q.end + 5));
         }
       }
       lines
@@ -1699,6 +1754,8 @@ class ScheduleEngine {
 
   /// البحث بخطوة 5 دقائق: من الوقت المفضل داخل النافذة، ثم من أول النافذة.
   static int? _search(List<Busy> busy, int dur, Span w, int? preferred) {
+    // نافذة مقلوبة (مثلًا الصباح كله داخل نوم النهار بعد الوردية).
+    if (w.end <= w.start) return null;
     int align(int m) => ((m + _step - 1) ~/ _step) * _step;
     final ws = align(w.start);
     final pref = preferred == null
@@ -2263,6 +2320,63 @@ class ScheduleEngine {
           ),
         );
       }
+    }
+    // «لفتة حب»: مرتين بالأسبوع (الأحد والأربعاء)، تتنقل بين الأفكار.
+    for (final p in input.people.where(
+      (p) => p.relation.spouse && p.features.contains('loveTouch'),
+    )) {
+      final sunday = d.weekday == DateTime.sunday;
+      if (!sunday && d.weekday != DateTime.wednesday) continue;
+      final all = loveTouches(p);
+      final week = d.difference(p.addedAt).abs() ~/ 7;
+      final pool = [
+        for (final t in all)
+          if ((t.$3 == LoveSlot.home) == sunday) t,
+      ];
+      final t = pool[week % pool.length];
+      final end = bed.clamp(0, minutesPerDay);
+      // آخر الدوام = طريق البيت؛ بدون دوام: العصر.
+      final workEnds = [
+        for (final b in busy)
+          if (b.kind == BusyKind.work && b.key != 'work#tail') b.span.end,
+      ];
+      final workEnd = workEnds.isEmpty
+          ? null
+          : workEnds.reduce((a, b) => a > b ? a : b);
+      final call = t.$3 == LoveSlot.call;
+      final (Span span, int pref) = switch (t.$3) {
+        LoveSlot.home =>
+          workEnd != null && workEnd < end
+              ? (Span(workEnd, end), workEnd)
+              : (
+                  Span((16 * 60).clamp(wake, end), end),
+                  (17 * 60).clamp(wake, end),
+                ),
+        LoveSlot.call => (
+          Span((12 * 60).clamp(wake, end), end),
+          (13 * 60).clamp(wake, end),
+        ),
+        LoveSlot.night => (
+          Span((20 * 60).clamp(wake, end), end),
+          (end - 45).clamp(wake, end),
+        ),
+      };
+      final f = _Flex(
+        key: 'loveTouch:${p.id}',
+        kind: ItemKind.contact,
+        title: t.$1,
+        subtitle: t.$2,
+        icon: call ? 'call' : 'love',
+        duration: call ? 5 : 10,
+        window: Window.any,
+        span: span,
+        preferred: pref,
+        track: TrackMode.confirm,
+        category: 'contacts',
+        isExtra: true,
+        personId: p.id,
+      );
+      out.add(call ? atWork(f) : f);
     }
     if (c.occasions) {
       for (final p in input.people) {

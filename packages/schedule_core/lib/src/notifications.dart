@@ -21,7 +21,19 @@ class PlannedNotification {
     this.actionable = false,
     this.contact = false,
     this.suggestion = false,
+    this.med = false,
+    this.sound,
+    this.important = false,
   });
+
+  /// تنبيه دواء: أزرار «أخذته» و«بعد 10 د»، وما يسقط بالحد ولا الهدوء.
+  final bool med;
+
+  /// ملف صوت (بدون امتداد)، أو null للافتراضي.
+  final String? sound;
+
+  /// ما يسكت مع النوم المؤقت والقيلولة.
+  final bool important;
 
   /// اقتراح أو عبارة: أول ما يسقط إذا تعدّى الحد اليومي.
   final bool suggestion;
@@ -239,6 +251,40 @@ NotificationPlan planNotifications(
     }
   }
 
+  // الأدوية: تذكير في وقته، وواحد ثاني بعد 10 د إذا طلبته وما سجّلت.
+  final meds = <PlannedNotification>[];
+  for (final l in plan.lines.where(
+    (l) => l.kind == LineKind.med && !l.done && !l.skipped,
+  )) {
+    final again = l.renag;
+    for (final (m, k, t) in [
+      (l.minute, l.key, false),
+      if (again) (l.minute + 10, '${l.key}#again', true),
+    ]) {
+      if (isToday && m <= now) continue;
+      final hide = l.hideName;
+      meds.add(
+        PlannedNotification(
+          id: notificationId(d, k),
+          date: d,
+          minute: m,
+          kind: NotifyKind.appointments,
+          itemKey: l.key,
+          title: t ? 'ما سجّلت دواءك' : (hide ? 'وقت دوائك' : 'وقت ${l.title}'),
+          body: t
+              ? (hide
+                    ? 'نذكّرك مرة ثانية بس'
+                    : '${l.title} · نذكّرك مرة ثانية بس')
+              : (l.subtitle ?? 'سجّله بلمسة'),
+          actionable: true,
+          med: true,
+          sound: l.sound,
+          important: l.important,
+        ),
+      );
+    }
+  }
+
   final prayers = candidates.where((c) => c.kind == NotifyKind.prayer).toList();
   final others = <PlannedNotification>[];
   for (final c in candidates.where((c) => c.kind != NotifyKind.prayer)) {
@@ -266,7 +312,8 @@ NotificationPlan planNotifications(
       ),
     );
   }
-  final send = [...prayers, ...kept]..sort((a, b) => a.minute - b.minute);
+  final send = [...prayers, ...meds, ...kept]
+    ..sort((a, b) => a.minute - b.minute);
   dropped.sort((a, b) => a.minute - b.minute);
   return NotificationPlan(send, dropped);
 }

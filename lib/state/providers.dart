@@ -539,6 +539,22 @@ class AppController extends Notifier<AppData> {
     state = state.copyWith(contacts: c);
   }
 
+  /// مرة وحدة: «لفتة حب» تتفعّل للزوج أو الزوجة المضافين قبلها.
+  Future<void> enableLoveTouchOnce() async {
+    if (state.meta['mig.loveTouch'] != null) return;
+    await setMeta('mig.loveTouch', '1');
+    final list = [
+      for (final p in state.people)
+        p.relation.spouse && !p.features.contains('loveTouch')
+            ? p.copyWith(features: {...p.features, 'loveTouch'})
+            : p,
+    ];
+    if (list.any((p) => !state.people.contains(p))) {
+      await _repo.savePeople(list);
+      state = state.copyWith(people: list);
+    }
+  }
+
   Future<void> savePerson(Person p) async {
     final list = [...state.people];
     final i = list.indexWhere((e) => e.id == p.id);
@@ -599,6 +615,20 @@ class AppController extends Notifier<AppData> {
     await _putLog(
       (cur ?? ItemLog(date: d, itemKey: key, status: ItemStatus.pending))
           .copyWith(value: v, category: 'light'),
+    );
+  }
+
+  /// سطر الدواء: «أخذته» أو «تخطيت» (بدون صوت النجاح لـ«تخطيت»).
+  Future<void> setLineStatus(Day d, String key, ItemStatus s) async {
+    if (s == ItemStatus.done && d == _today) fx(FxSound.done);
+    await _putLog(
+      ItemLog(
+        date: d,
+        itemKey: key,
+        status: s,
+        doneAt: _nowMin,
+        category: 'med',
+      ),
     );
   }
 
@@ -854,6 +884,14 @@ class AppController extends Notifier<AppData> {
   Future<void> addOneOff(OneOff o) async {
     await _repo.upsertOneOff(o);
     state = state.copyWith(oneOffs: [...state.oneOffs, o]);
+  }
+
+  /// تعديل حدث لمرة وحدة (مثل إنهاء «صار شي» بوقته الحقيقي).
+  Future<void> updateOneOff(OneOff o) async {
+    await _repo.upsertOneOff(o);
+    state = state.copyWith(
+      oneOffs: [for (final x in state.oneOffs) x.id == o.id ? o : x],
+    );
   }
 
   Future<void> deleteOneOff(String id) async {
