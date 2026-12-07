@@ -49,6 +49,62 @@ Future<void> showItemSheet(
 
   if (i.kind == ItemKind.work) {
     final off = ref.read(dayPlanProvider(date)).workOff;
+    final engine = ref.read(engineProvider);
+    final flexible = engine
+        .rulesOn(date)
+        .map((r) => r.config)
+        .whereType<WorkConfig>()
+        .any((w) => w.flexible);
+    // الدوام الثابت: «وصلت» و«طلعت» الفعلية تعيد ترتيب اليوم حولها.
+    if (!off && !flexible && date == today) {
+      final now = ref.read(nowMinuteProvider);
+      final arrived = engine.arrivedAt(date);
+      final leftKey = recordKey(date, workLeaveKey);
+      final left = ref.read(appDataProvider).overrides[leftKey]?.start;
+      Future<void> set(String key, int m, String why) => ctrl.setOverride(
+        DayOverride(date: date, itemKey: key, start: m, reason: why),
+      );
+      if (arrived == null && now < i.end) {
+        actions.add(
+          _Action(
+            Icons.login,
+            now > i.start ? 'وصلت الحين (${fmtTime(now)})' : 'وصلت الحين',
+            () => set(workArriveKey, now, 'وصلت'),
+          ),
+        );
+      }
+      actions.add(
+        _Action(
+          Icons.edit_calendar_outlined,
+          arrived == null ? 'وصلت في وقت ثاني' : 'عدّل وقت وصولك',
+          () async {
+            final m = await pickTime(
+              context,
+              initial: arrived ?? i.start,
+              title: 'متى وصلت؟',
+            );
+            if (m != null) await set(workArriveKey, m, 'وصلت');
+          },
+        ),
+      );
+      if (left == null && now > i.start && now < i.end) {
+        actions.add(
+          _Action(
+            Icons.logout,
+            'طلعت الحين (${fmtTime(now)})',
+            () => set(workLeaveKey, now, 'طلعت بدري'),
+          ),
+        );
+      }
+      if (arrived != null || left != null) {
+        actions.add(
+          _Action(Icons.undo, 'رجّع الدوام لوقته', () async {
+            await ctrl.clearOverride(date, workArriveKey);
+            await ctrl.clearOverride(date, workLeaveKey);
+          }),
+        );
+      }
+    }
     actions.add(
       _Action(
         Icons.beach_access_outlined,

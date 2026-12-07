@@ -74,4 +74,25 @@ void main() {
     expect(back.commuteTo, 15);
     expect(WorkConfig.fromJson(morningWork().toJson()).hasCommute, isFalse);
   });
+
+  test('الدوام الثابت: «وصلت» متأخر يحرّك البداية، و«طلعت» يحرّك النهاية', () {
+    final rules = [...basicRules, rule('work', morningWork())];
+    final arrive = DayOverride(date: thu, itemKey: workArriveKey, start: 540);
+    final leave = DayOverride(date: thu, itemKey: workLeaveKey, start: 900);
+    final e = ScheduleEngine(
+      input(
+        rules: rules,
+        overrides: {
+          recordKey(thu, workArriveKey): arrive,
+          recordKey(thu, workLeaveKey): leave,
+        },
+      ),
+    );
+    final w = e.day(thu).items.firstWhere((i) => i.kind == ItemKind.work);
+    expect((w.start, w.end), (540, 900));
+    expect(w.subtitle, contains('وصلت'));
+    // الاستراحة 12:00 داخل الفترة فتبقى.
+    expect(w.workBreak, const Span(720, 750));
+  });
 }
+

@@ -212,6 +212,10 @@ class ParentFrame extends ConsumerWidget {
         ? children.where(isHealth).cast<ReminderLine>().toList()
         : const <ReminderLine>[];
     final strip = health.length >= 2;
+    // ظاهرة كلها افتراضيًا، و«اطوِ» يخلّي التذكير الجاي بس (يتذكّر اختيارك).
+    final folded =
+        strip &&
+        ref.watch(appDataProvider.select((d) => d.meta[healthFoldKey] == '1'));
     if (strip) {
       final pending = health.where((l) => !l.done).toList();
       final next = pending.isEmpty
@@ -221,12 +225,13 @@ class ParentFrame extends ConsumerWidget {
                       pending.last
                 : pending.first);
       rows.add((
-        next.minute,
-        _HealthStrip(lines: health, next: next, date: date),
+        folded ? next.minute : health.first.minute,
+        _HealthHead(lines: health, folded: folded),
       ));
+      if (folded) rows.add((next.minute, _LineRow(line: next, date: date)));
     }
     for (final e in children) {
-      if (strip && isHealth(e)) continue;
+      if (folded && isHealth(e)) continue;
       if (e is PlanItem) {
         if (hideDone && e.isDoneLike) continue;
         // العنصر اللي له زر (اتصل، أرسل، هنّئ، سجّل، مؤقت) يبقى بطاقة كاملة
@@ -324,7 +329,15 @@ class ParentFrame extends ConsumerWidget {
         ),
       ));
     }
-    rows.sort((a, b) => a.$1.compareTo(b.$1));
+    // ترتيب ثابت: المتساوي في الوقت يبقى بترتيب إضافته (العنوان قبل سطوره).
+    final order = [for (final (k, r) in rows.indexed) (k, r)]
+      ..sort((a, b) {
+        final c = a.$2.$1.compareTo(b.$2.$1);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    rows
+      ..clear()
+      ..addAll(order.map((x) => x.$2));
     // «أنت هنا»: خط ينبض في مكان الوقت الحالي بين الأبناء.
     // إذا فيه ابن جاري، «أنت هنا» داخل بطاقته؛ الخط بين الأبناء فقط.
     final liveChild = items.any(
@@ -973,31 +986,25 @@ class _LineRow extends ConsumerWidget {
   }
 }
 
-/// شريط الصحة: يبيّن التذكير الجاي بس، والباقي بضغطة «الكل».
-class _HealthStrip extends StatefulWidget {
-  const _HealthStrip({
-    required this.lines,
-    required this.next,
-    required this.date,
-  });
+/// مفتاح «اطوِ» لسطور الصحة داخل الدوام.
+const healthFoldKey = 'work.health.fold';
+
+/// عنوان سطور الصحة: العدد و«اطوِ» / «الكل».
+class _HealthHead extends ConsumerWidget {
+  const _HealthHead({required this.lines, required this.folded});
   final List<ReminderLine> lines;
-  final ReminderLine next;
-  final Day date;
-  @override
-  State<_HealthStrip> createState() => _HealthStripState();
-}
-
-class _HealthStripState extends State<_HealthStrip> {
-  bool _open = false;
+  final bool folded;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final done = widget.lines.where((l) => l.done).length;
-    final toggle = Padding(
-      padding: const EdgeInsetsDirectional.only(start: 78, bottom: 2),
+    final done = lines.where((l) => l.done).length;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 78, top: 2),
       child: InkWell(
-        onTap: () => setState(() => _open = !_open),
+        onTap: () => ref
+            .read(appDataProvider.notifier)
+            .setMeta(healthFoldKey, folded ? '' : '1'),
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -1006,28 +1013,18 @@ class _HealthStripState extends State<_HealthStrip> {
               Icon(Icons.favorite_outline, size: 13, color: c.muted),
               const SizedBox(width: 6),
               Text(
-                'صحتك في الدوام · ${nums(done)} من ${nums(widget.lines.length)}',
+                'صحتك في الدوام · ${nums(done)} من ${nums(lines.length)}',
                 style: T.micro.copyWith(color: c.muted),
               ),
               const SizedBox(width: 6),
               Text(
-                _open ? 'اطوِ' : 'الكل',
+                folded ? 'الكل' : 'اطوِ',
                 style: T.micro.copyWith(color: c.accent),
               ),
             ],
           ),
         ),
       ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        toggle,
-        if (_open)
-          for (final l in widget.lines) _LineRow(line: l, date: widget.date)
-        else
-          _LineRow(line: widget.next, date: widget.date),
-      ],
     );
   }
 }
