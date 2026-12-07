@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../car/car_model.dart' show carDues, carOf;
+import '../car/car_page.dart' show openCarPage;
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -124,6 +126,8 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
       ),
       const SectionTitle('أدويتي'),
       _MedsTile(),
+      const SectionTitle('سيارتي'),
+      _CarTile(),
       const SectionTitle('ناسي'),
       _PeopleTile(),
       const SectionTitle('وش نتابع؟'),
@@ -684,6 +688,31 @@ class _MedsTile extends ConsumerWidget {
               ? 'ذكّرني بدوائي في وقته، بصوت خاص له'
               : meds.map((m) => m.name).take(3).join('، '),
           onTap: () => openMeds(context),
+        ),
+      ],
+    );
+  }
+}
+
+/// «سيارتي»: الصيانة بالكيلو أو بالشهور، والأوراق بتاريخها.
+class _CarTile extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meta = ref.watch(appDataProvider.select((d) => d.meta));
+    final today = ref.watch(todayProvider);
+    final car = carOf(meta);
+    final due = carDues(meta, today).firstOrNull;
+    return SettingsGroup(
+      children: [
+        SettingsRow(
+          icon: Icons.directions_car_outlined,
+          title: car?.name ?? 'سيارتي',
+          subtitle: car == null
+              ? 'الزيت والكفرات والاستمارة بمواعيدها'
+              : due == null
+              ? 'سجّل آخر صيانة عشان نذكّرك'
+              : '${due.task.title} · ${due.text}',
+          onTap: () => openCarPage(context),
         ),
       ],
     );

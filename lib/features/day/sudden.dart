@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
 import '../../state/providers.dart';
+import '../car/car_page.dart' show logCarFromSudden;
 import '../meds/meds.dart' show medsOf, takeMed, takePrn;
 import 'reorder_sheet.dart' show showReorderSheet;
 
@@ -460,6 +461,15 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       note: 'sudden:${t.$1}',
     );
     await ctrl.addOneOff(o);
+    // «السيارة»: يدخل سجل السيارة في «سجلّاتي» بعد.
+    if (_isCar && _car != null) {
+      await logCarFromSudden(
+        ref,
+        [_car!, if (extra.isNotEmpty) extra].join(' · '),
+        today,
+        now,
+      );
+    }
     if (!mounted) return;
     Navigator.pop(context);
     toast(context, 'انسجّل «${o.title}» من ${fmtTime(now)}');

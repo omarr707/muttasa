@@ -6,6 +6,8 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../logs/log_page.dart' show openLogPage;
+import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import 'message_sheet.dart' show showMessageSheet;
 
 class _Action {
@@ -75,7 +77,7 @@ Future<void> showItemSheet(
           _Action(
             Icons.login,
             'داومت الحين (${fmtTime(now)})'
-                '${follow ? ' · تطلع ${fmtTime(leave)}' : ''}',
+            '${follow ? ' · تطلع ${fmtTime(leave)}' : ''}',
             () => set(workArriveKey, now, 'وصلت'),
           ),
         );
@@ -241,6 +243,22 @@ Future<void> showItemSheet(
         Icons.undo,
         'تراجع عن «${statusLabel(i, isToday: false, now: 0)}»',
         () => ctrl.undo(date, i.key),
+      ),
+    );
+  }
+
+  // «افتح السجل»: لكل نشاط ينسجّل (قراءات، دواء، نوم، دوام، مؤقتات…).
+  if (hasLogPage(i, ref.read(appDataProvider))) {
+    actions.add(
+      _Action(
+        Icons.insights_outlined,
+        'افتح السجل',
+        () => openLogPage(
+          context,
+          id: seriesIdOf(i),
+          title: i.kind == ItemKind.work ? 'ساعات الدوام' : i.title,
+          icon: i.icon,
+        ),
       ),
     );
   }

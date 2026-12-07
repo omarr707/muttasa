@@ -1,3 +1,4 @@
+import '../features/car/car_model.dart' show carNotifications;
 import '../features/day/sleep_now.dart' show sleepNowOf;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -62,7 +63,7 @@ Future<void> refreshNotificationsInBackground() async {
         c.read(nowMinuteProvider),
         goals: data.goals,
         sleepNow: sleepNowOf(data.meta),
-      ),
+      )..addAll(carNotifications(data.meta, c.read(todayProvider))),
     );
     await syncHomeWidget(
       c.read(engineProvider).day(c.read(todayProvider)),

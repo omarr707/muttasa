@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../car/car_page.dart' show CarDayCard;
 import '../../core/hijri.dart';
 import '../settings/profile_screen.dart';
 import 'ask_duration.dart';
@@ -1235,6 +1236,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       const Padding(
         padding: EdgeInsetsDirectional.only(start: 18),
         child: RewardCard(),
+      ),
+      Padding(
+        padding: const EdgeInsetsDirectional.only(start: 18),
+        child: CarDayCard(date: date),
       ),
     ];
     // داخل فترة النوم (بعد منتصف الليل أو بعد موعد النوم) «أنت هنا» في

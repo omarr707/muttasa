@@ -1,3 +1,4 @@
+import '../logs/log_page.dart' show openLogPage;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -202,10 +203,29 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
           children: [
             SheetHeader(
               'سجّل الماء',
-              trailing: TextButton.icon(
-                onPressed: _goal,
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: const Text('الهدف'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'افتح السجل',
+                    onPressed: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      openLogPage(
+                        nav.context,
+                        id: 'water',
+                        title: 'الماء',
+                        icon: 'water',
+                      );
+                    },
+                    icon: const Icon(Icons.insights_outlined, size: 20),
+                  ),
+                  TextButton.icon(
+                    onPressed: _goal,
+                    icon: const Icon(Icons.settings_outlined, size: 18),
+                    label: const Text('الهدف'),
+                  ),
+                ],
               ),
             ),
             Row(
