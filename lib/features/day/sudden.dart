@@ -163,6 +163,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       needs: needs,
       onSave: _save,
       children: [
+        ?_workTile(context),
         KeyedSubtree(
           key: _typeKey,
           child: GridView.count(
@@ -299,6 +300,97 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           ),
         ],
       ],
+    );
+  }
+
+  /// «داومت / طلعت من الدوام»: أول خيار في «صار شي» لما يكون الدوام قريب.
+  /// يسجّل الوقت الفعلي على طول ويعيد ترتيب اليوم حوله.
+  Widget? _workTile(BuildContext context) {
+    final today = ref.watch(todayProvider);
+    final now = ref.watch(nowMinuteProvider);
+    final plan = ref.watch(dayPlanProvider(today));
+    if (plan.workOff) return null;
+    final engine = ref.watch(engineProvider);
+    final cfgs = engine
+        .rulesOn(today)
+        .map((r) => r.config)
+        .whereType<WorkConfig>();
+    if (cfgs.isEmpty || cfgs.any((w) => w.flexible)) return null;
+    final works = plan.items.where((i) => i.kind == ItemKind.work).toList();
+    if (works.isEmpty) return null;
+    final start = works.map((i) => i.start).reduce((a, b) => a < b ? a : b);
+    final end = works.map((i) => i.end).reduce((a, b) => a > b ? a : b);
+    final ov = ref.watch(appDataProvider).overrides;
+    final arrived = ov[recordKey(today, workArriveKey)]?.start;
+    final left = ov[recordKey(today, workLeaveKey)]?.start;
+    final follow = cfgs.any((w) => w.leaveFollowsArrive);
+    final c = context.c;
+    String? label;
+    String? sub;
+    IconData icon;
+    String key;
+    if (arrived == null && left == null && now >= start - 180 && now < end) {
+      label = 'داومت الحين';
+      sub = follow
+          ? 'تطلع ${fmtTime((now + end - start) % minutesPerDay)}'
+          : 'دوامك ${fmtTime(start)}';
+      icon = Icons.login;
+      key = workArriveKey;
+    } else if (left == null && now > start && now < end + 240) {
+      label = 'طلعت من الدوام';
+      sub = 'الحين ${fmtTime(now)}';
+      icon = Icons.logout;
+      key = workLeaveKey;
+    } else {
+      return null;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          Fx.tap();
+          final ctrl = ref.read(appDataProvider.notifier);
+          final nav = Navigator.of(context);
+          await ctrl.setOverride(
+            DayOverride(
+              date: today,
+              itemKey: key,
+              start: now,
+              reason: key == workArriveKey
+                  ? 'وصلت'
+                  : (now < end ? 'طلعت بدري' : 'طلعت متأخر'),
+            ),
+          );
+          if (!context.mounted) return;
+          toast(context, '$label ${fmtTime(now)} · رتّبنا يومك');
+          nav.pop();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: c.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: c.line),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: c.ink2),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: T.body.copyWith(color: c.ink)),
+                    Text(sub, style: T.label.copyWith(color: c.muted)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_left, color: c.muted),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
