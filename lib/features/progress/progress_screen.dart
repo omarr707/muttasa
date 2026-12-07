@@ -7,15 +7,16 @@ import '../../state/providers.dart';
 import '../day/night.dart' show JournalPage;
 import '../day/stats_view.dart';
 import '../goals/goals_screen.dart';
+import '../logs/records_view.dart';
 
-/// «تقدّمي»: كل شي عن وين وصلت في مكان واحد: إنجازك، أهدافك، ودفترك.
+/// «تقدّمي»: كل شي عن وين وصلت في مكان واحد: إنجازك، أهدافك، سجلّاتك، ودفترك.
 class ProgressScreen extends ConsumerStatefulWidget {
   const ProgressScreen({super.key});
   @override
   ConsumerState<ProgressScreen> createState() => _ProgressScreenState();
 }
 
-enum _Part { stats, goals, journal }
+enum _Part { stats, goals, records, journal }
 
 class _ProgressScreenState extends ConsumerState<ProgressScreen> {
   var _part = _Part.stats;
@@ -44,7 +45,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Segmented<_Part>(
                 values: _Part.values,
-                labels: const ['إنجازي', 'أهدافي', 'دفتري'],
+                labels: const ['إنجازي', 'أهدافي', 'سجلّاتي', 'دفتري'],
                 selected: _part,
                 onChanged: (p) => setState(() => _part = p),
               ),
@@ -56,6 +57,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                   child: StatsView(date: today),
                 ),
                 _Part.goals => const GoalsScreen(embedded: true),
+                _Part.records => const RecordsView(),
                 _Part.journal => const JournalPage(embedded: true),
               },
             ),

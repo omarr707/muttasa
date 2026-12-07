@@ -561,9 +561,14 @@ class WorkConfig extends RuleConfig {
     this.commute = CommuteMode.none,
     this.commuteTo = 0,
     this.commuteBack = 0,
+    this.leaveFollowsArrive = false,
   });
   final String title;
   final WorkPattern pattern;
+
+  /// الدوام الثابت: لو تأخرت أو بكّرت، الخروج يتبع وقت وصولك عشان تكمل
+  /// ساعاتك (true)، أو يبقى على وقته (false).
+  final bool leaveFollowsArrive;
 
   /// الطريق: الوسيلة ومدة الذهاب والرجوع بالدقائق (0 = ما نحسبه).
   final CommuteMode commute;
@@ -596,6 +601,7 @@ class WorkConfig extends RuleConfig {
     CommuteMode? commute,
     int? commuteTo,
     int? commuteBack,
+    bool? leaveFollowsArrive,
   }) => WorkConfig(
     title: title ?? this.title,
     pattern: pattern ?? this.pattern,
@@ -608,6 +614,7 @@ class WorkConfig extends RuleConfig {
     commute: commute ?? this.commute,
     commuteTo: commuteTo ?? this.commuteTo,
     commuteBack: commuteBack ?? this.commuteBack,
+    leaveFollowsArrive: leaveFollowsArrive ?? this.leaveFollowsArrive,
   );
 
   /// لكل يوم من الأسبوع (1..7) قائمة فترات.
@@ -637,6 +644,7 @@ class WorkConfig extends RuleConfig {
       'commuteTo': commuteTo,
       'commuteBack': commuteBack,
     },
+    if (leaveFollowsArrive) 'leaveFollowsArrive': true,
   };
 
   factory WorkConfig.fromJson(Map<String, Object?> j) => WorkConfig(
@@ -656,6 +664,7 @@ class WorkConfig extends RuleConfig {
     commute: CommuteMode.values.asNameMap()[j['commute']] ?? CommuteMode.none,
     commuteTo: (j['commuteTo'] as int?) ?? 0,
     commuteBack: (j['commuteBack'] as int?) ?? 0,
+    leaveFollowsArrive: (j['leaveFollowsArrive'] as bool?) ?? false,
   );
 }
 

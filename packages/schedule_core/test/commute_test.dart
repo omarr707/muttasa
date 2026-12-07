@@ -94,5 +94,22 @@ void main() {
     // الاستراحة 12:00 داخل الفترة فتبقى.
     expect(w.workBreak, const Span(720, 750));
   });
-}
 
+  test('الخروج يتبع الوصول: تكمل نفس الساعات من وقت ما وصلت', () {
+    final work = morningWork().copyWith(leaveFollowsArrive: true);
+    expect(WorkConfig.fromJson(work.toJson()).leaveFollowsArrive, isTrue);
+    final base = ScheduleEngine(
+      input(rules: [...basicRules, rule('work', morningWork())]),
+    ).day(thu).items.firstWhere((i) => i.kind == ItemKind.work);
+    final len = base.end - base.start;
+    final arrive = DayOverride(date: thu, itemKey: workArriveKey, start: 532);
+    final e = ScheduleEngine(
+      input(
+        rules: [...basicRules, rule('work', work)],
+        overrides: {recordKey(thu, workArriveKey): arrive},
+      ),
+    );
+    final w = e.day(thu).items.firstWhere((i) => i.kind == ItemKind.work);
+    expect((w.start, w.end), (532, 532 + len));
+  });
+}

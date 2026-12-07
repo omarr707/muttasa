@@ -1,3 +1,4 @@
+import '../logs/log_page.dart' show openLogPage;
 import 'dart:async';
 import 'dart:convert';
 
@@ -564,6 +565,8 @@ class SleepWeekCard extends ConsumerWidget {
       ),
     );
     return MCard(
+      onTap: () =>
+          openLogPage(context, id: 'sleep', title: 'النوم', icon: 'moon'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -573,6 +576,8 @@ class SleepWeekCard extends ConsumerWidget {
               const SizedBox(width: 8),
               const Expanded(child: Text('نومك هالأسبوع', style: T.cardTitle)),
               _ScorePill(score: avgScore),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_left, size: 18, color: c.muted),
             ],
           ),
           const SizedBox(height: 10),

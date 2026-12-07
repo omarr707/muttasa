@@ -1,0 +1,530 @@
+import 'dart:convert';
+
+import 'package:schedule_core/schedule_core.dart';
+
+import '../../data/repository.dart';
+import '../car/car_model.dart';
+
+// ---------------------------------------------------------------------------
+// «السجلّات»: كل نشاط تسجّله (قراءة سكر أو ضغط، دواء، نوم، ماء، مؤقت،
+// دوام، سيارة…) يصير سلسلة لها أعمدة بأوقات جدولك المعتمدة، وأيام.
+// بدون أي تقييم طبي: أرقامك كما سجّلتها، تعرضها على طبيبك لو تبغى.
+// ---------------------------------------------------------------------------
+
+enum LogKind {
+  /// رقم واحد (السكر).
+  number,
+
+  /// رقمان (الضغط: العالي/النازل).
+  pair,
+
+  /// مدة بالدقائق (النوم، المؤقتات، ساعات الدوام).
+  minutes,
+
+  /// عدد بالمرّات في اليوم (أكواب الماء).
+  count,
+
+  /// تمّ / ما تمّ، مع وقت التنفيذ (الدواء، الأذكار…).
+  done,
+
+  /// قيود حرّة (السيارة: عداد، تكلفة، مكان).
+  entries,
+}
+
+class LogCol {
+  const LogCol(this.id, this.label);
+  final String id;
+  final String label;
+}
+
+class LogPoint {
+  const LogPoint({
+    required this.date,
+    required this.col,
+    this.at,
+    this.v,
+    this.v2,
+    this.text,
+    this.missed = false,
+  });
+  final Day date;
+  final String col;
+
+  /// دقيقة التنفيذ الفعلية.
+  final int? at;
+  final num? v;
+  final num? v2;
+
+  /// نص الخانة لو يختلف عن الرقم (سيارة، نوم…).
+  final String? text;
+
+  /// «فاتت» (دواء تخطّيته).
+  final bool missed;
+}
+
+class LogSeries {
+  const LogSeries({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.kind,
+    required this.cols,
+    required this.points,
+    this.unit,
+    this.group = 'other',
+  });
+  final String id;
+  final String title;
+  final String icon;
+  final LogKind kind;
+  final String? unit;
+
+  /// للتجميع في «سجلّاتي»: health · meds · sleep · habits · work · car.
+  final String group;
+  final List<LogCol> cols;
+  final List<LogPoint> points;
+
+  List<LogPoint> between(Day from, Day to) => [
+    for (final p in points)
+      if (!p.date.isBefore(from) && !p.date.isAfter(to)) p,
+  ];
+
+  LogPoint? get last => points.isEmpty ? null : points.first;
+}
+
+/// إحصائيات الفترة: متوسط/أعلى/أقل بالأرقام، أو عدد الأيام.
+class LogStats {
+  const LogStats({
+    required this.days,
+    required this.count,
+    this.avg,
+    this.max,
+    this.min,
+    this.avg2,
+    this.max2,
+    this.min2,
+    this.missed = 0,
+  });
+  final int days;
+  final int count;
+  final num? avg, max, min, avg2, max2, min2;
+  final int missed;
+}
+
+LogStats statsOf(LogSeries s, List<LogPoint> pts, int rangeDays) {
+  final ok = pts.where((p) => !p.missed).toList();
+  final days = {for (final p in ok) p.date}.length;
+  num? avg(Iterable<num> l) =>
+      l.isEmpty ? null : l.reduce((a, b) => a + b) / l.length;
+  num? mx(Iterable<num> l) =>
+      l.isEmpty ? null : l.reduce((a, b) => a > b ? a : b);
+  num? mn(Iterable<num> l) =>
+      l.isEmpty ? null : l.reduce((a, b) => a < b ? a : b);
+  Iterable<num> vals;
+  switch (s.kind) {
+    case LogKind.minutes || LogKind.count:
+      // مجموع اليوم ثم المتوسط بين الأيام.
+      final per = <Day, num>{};
+      for (final p in ok) {
+        per[p.date] = (per[p.date] ?? 0) + (p.v ?? 1);
+      }
+      vals = per.values;
+    default:
+      vals = [for (final p in ok) ?p.v];
+  }
+  final v2 = [for (final p in ok) ?p.v2];
+  return LogStats(
+    days: days,
+    count: ok.length,
+    avg: avg(vals),
+    max: mx(vals),
+    min: mn(vals),
+    avg2: avg(v2),
+    max2: mx(v2),
+    min2: mn(v2),
+    missed: pts.where((p) => p.missed).length,
+  );
+}
+
+/// نص الرقم حسب نوع السلسلة.
+String fmtLogValue(LogSeries s, num? v, [num? v2]) {
+  if (v == null) return '—';
+  return switch (s.kind) {
+    LogKind.pair when v2 != null => nums('${v.round()}/${v2.round()}'),
+    LogKind.minutes => fmtDurShort(v.round()),
+    LogKind.count => nums('${v.round()}'),
+    _ => nums(
+      v is int || v == v.roundToDouble()
+          ? '${v.round()}'
+          : v.toStringAsFixed(1),
+    ),
+  };
+}
+
+/// نص الخانة في الجدول.
+String cellText(LogSeries s, LogPoint p) {
+  if (p.missed) return 'فاتت';
+  if (p.text != null) return p.text!;
+  return switch (s.kind) {
+    LogKind.done || LogKind.count => p.at == null ? '✓' : fmtTime(p.at!),
+    _ => fmtLogValue(s, p.v, p.v2),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// بناء السلاسل من بياناتك
+// ---------------------------------------------------------------------------
+
+/// مفتاح السلسلة من مفتاح عنصر اليوم: «health:x#2» ← «health:x».
+String seriesIdOfKey(String itemKey, {String? category}) {
+  if (category == 'sleep' || itemKey == 'sleep') return 'sleep';
+  if (category == 'work' || itemKey.startsWith('work')) return 'work';
+  return itemKey.split('#').first;
+}
+
+String seriesIdOf(PlanItem i) => seriesIdOfKey(i.key, category: i.category);
+
+/// الفئات اللي ما لها سجل (تذكير بس، أو لها مكان ثاني).
+const _noLog = {
+  'prayer',
+  'meals',
+  'contacts',
+  'outings',
+  'calendar',
+  'tasks',
+  'work',
+  'sleep',
+};
+
+bool _skipKey(String k) =>
+    k.startsWith('occasion') ||
+    k.startsWith('kindMsg') ||
+    k.startsWith('usTime') ||
+    k.startsWith('loveTouch') ||
+    k.startsWith('prayer:') ||
+    k.startsWith('meal:') ||
+    k == 'journal' ||
+    k.startsWith('water');
+
+String _groupOf(String id, String? category) {
+  if (id.startsWith('med:')) return 'meds';
+  if (category == 'health' || id.startsWith('health:')) return 'health';
+  return 'habits';
+}
+
+/// كل السلاسل اللي فيها شي مسجّل.
+List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
+  final out = <LogSeries>[];
+  // 1) سجلات عناصر اليوم.
+  final groups = <String, List<ItemLog>>{};
+  for (final l in data.logs.values) {
+    if (l.status != ItemStatus.done && l.status != ItemStatus.skipped) {
+      continue;
+    }
+    if (_noLog.contains(l.category) || _skipKey(l.itemKey)) continue;
+    final id = seriesIdOfKey(l.itemKey, category: l.category);
+    if (id == 'work' || id == 'sleep') continue;
+    (groups[id] ??= []).add(l);
+  }
+  for (final e in groups.entries) {
+    final s = _itemSeries(e.key, e.value, health);
+    if (s != null) out.add(s);
+  }
+  // 2) الماء: باللتر في اليوم.
+  final water = waterSeries(data);
+  if (water.points.isNotEmpty) out.add(water);
+  // 3) النوم.
+  final sleep = sleepSeries(data.meta);
+  if (sleep.points.isNotEmpty) out.add(sleep);
+  // 3) الدوام.
+  final work = workSeries(data);
+  if (work.points.isNotEmpty) out.add(work);
+  // 4) السيارة.
+  final car = carSeries(data.meta);
+  if (car.points.isNotEmpty) out.add(car);
+  const order = ['health', 'meds', 'sleep', 'habits', 'work', 'car'];
+  out.sort((a, b) {
+    final c = order.indexOf(a.group).compareTo(order.indexOf(b.group));
+    return c != 0 ? c : a.title.compareTo(b.title);
+  });
+  return out;
+}
+
+/// عناوين أوقات المتابعة الصحية من القاعدة: id ← أوقاتها المعتمدة.
+typedef HealthLookup = HealthCheck? Function(String id);
+
+LogSeries? _itemSeries(String id, List<ItemLog> logs, HealthLookup? health) {
+  if (logs.isEmpty) return null;
+  logs.sort((a, b) {
+    final c = b.date.compareTo(a.date);
+    return c != 0 ? c : (b.doneAt ?? 0).compareTo(a.doneAt ?? 0);
+  });
+  final latest = logs.first;
+  final category = latest.category;
+  final hk = id.startsWith('health:')
+      ? health?.call(id.substring('health:'.length))
+      : null;
+  final hasSecs = logs.any((l) => (l.actualSeconds ?? 0) > 0);
+  final reading = category == 'health' && logs.any((l) => l.value != null);
+  final kind = reading
+      ? (logs.any((l) => l.value2 != null) ? LogKind.pair : LogKind.number)
+      : hasSecs
+      ? LogKind.minutes
+      : LogKind.done;
+  // الأعمدة: لاحقة المفتاح (#1، #2…) بوقتها المعتمد.
+  final colTimes = <String, int?>{};
+  for (final l in logs) {
+    final parts = l.itemKey.split('#');
+    final col = parts.length > 1 ? parts.sublist(1).join('#') : '';
+    colTimes.putIfAbsent(col, () => l.plannedStart);
+  }
+  if (hk != null) {
+    for (var k = 0; k < hk.times.length; k++) {
+      colTimes['${k + 1}'] = hk.times[k];
+    }
+  }
+  final cols = colTimes.entries.toList()
+    ..sort((a, b) => (a.value ?? 0).compareTo(b.value ?? 0));
+  final colList = [
+    for (final c in cols)
+      LogCol(c.key, c.value == null ? 'الوقت' : fmtTime(c.value!)),
+  ];
+  final points = [
+    for (final l in logs)
+      LogPoint(
+        date: l.date,
+        col: l.itemKey.contains('#')
+            ? l.itemKey.split('#').sublist(1).join('#')
+            : '',
+        at: l.doneAt,
+        v: kind == LogKind.minutes
+            ? ((l.actualSeconds ?? 0) / 60).round()
+            : (reading ? l.value : null),
+        v2: reading ? l.value2 : null,
+        missed: l.status == ItemStatus.skipped,
+      ),
+  ];
+  final title = hk?.title ?? (latest.title ?? id);
+  final hkKind = hk?.kind;
+  return LogSeries(
+    id: id,
+    title: title,
+    icon: hkKind?.icon ?? _iconGuess(id, category),
+    kind: kind,
+    unit: hkKind?.unit,
+    group: _groupOf(id, category),
+    cols: colList,
+    points: points,
+  );
+}
+
+String _iconGuess(String id, String? category) {
+  if (id.startsWith('med:')) return 'pill';
+  return switch (category) {
+    'quran' => 'book',
+    'mother' => 'walk',
+    'money' => 'coin',
+    'health' => 'health',
+    _ => 'check',
+  };
+}
+
+/// الماء: كم شربت كل يوم (لتر)، من سجل «water» اليومي.
+LogSeries waterSeries(AppData data) {
+  final pts = <LogPoint>[];
+  for (final l in data.logs.values) {
+    if (l.itemKey != 'water') continue;
+    final ml = waterMl(l.value);
+    if (ml <= 0) continue;
+    pts.add(
+      LogPoint(
+        date: l.date,
+        col: '',
+        v: ml / 1000,
+        text: nums(
+          '${(ml / 1000).toStringAsFixed(ml % 1000 == 0 ? 0 : 2)} لتر',
+        ),
+      ),
+    );
+  }
+  pts.sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'water',
+    title: 'الماء',
+    icon: 'water',
+    kind: LogKind.number,
+    unit: 'لتر',
+    group: 'habits',
+    cols: const [LogCol('', 'اليوم')],
+    points: pts,
+  );
+}
+
+/// النوم: كل ليلة مدتها ومن متى لمتى.
+LogSeries sleepSeries(Map<String, String> meta) {
+  final pts = <LogPoint>[];
+  for (final e in meta.entries) {
+    if (!e.key.startsWith('sleep.n.')) continue;
+    try {
+      final j = jsonDecode(e.value) as Map<String, dynamic>;
+      final s = DateTime.tryParse(j['s'] as String? ?? '');
+      final en = DateTime.tryParse(j['e'] as String? ?? '');
+      if (s == null || en == null) continue;
+      final awake = (j['a'] as num?)?.toInt() ?? 0;
+      final mins = (en.difference(s).inMinutes - awake).clamp(0, 16 * 60);
+      final night = Day.parse(e.key.substring('sleep.n.'.length));
+      pts.add(
+        LogPoint(
+          date: night,
+          col: 'n',
+          at: s.hour * 60 + s.minute,
+          v: mins,
+          text:
+              '${fmtDurShort(mins)} · ${fmtRange(s.hour * 60 + s.minute, en.hour * 60 + en.minute)}',
+        ),
+      );
+    } catch (_) {}
+  }
+  pts.sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'sleep',
+    title: 'النوم',
+    icon: 'moon',
+    kind: LogKind.minutes,
+    group: 'sleep',
+    cols: const [LogCol('n', 'الليل')],
+    points: pts,
+  );
+}
+
+/// الدوام: وصلت، طلعت، وكم ساعة فعلًا.
+LogSeries workSeries(AppData data) {
+  final arrive = <Day, int>{};
+  final leave = <Day, int>{};
+  for (final o in data.overrides.values) {
+    if (o.start == null) continue;
+    if (o.itemKey == workArriveKey) arrive[o.date] = o.start!;
+    if (o.itemKey == workLeaveKey) leave[o.date] = o.start!;
+  }
+  final days = {...arrive.keys, ...leave.keys}.toList()
+    ..sort((a, b) => b.compareTo(a));
+  final pts = <LogPoint>[];
+  for (final d in days) {
+    final a = arrive[d];
+    final l = leave[d];
+    if (a != null) {
+      pts.add(LogPoint(date: d, col: 'in', at: a, text: fmtTime(a)));
+    }
+    if (l != null) {
+      pts.add(LogPoint(date: d, col: 'out', at: l, text: fmtTime(l)));
+    }
+    if (a != null && l != null) {
+      final m = (l - a) % minutesPerDay;
+      pts.add(LogPoint(date: d, col: 'h', v: m, text: fmtDurShort(m)));
+    }
+  }
+  return LogSeries(
+    id: 'work',
+    title: 'ساعات الدوام',
+    icon: 'laptop',
+    kind: LogKind.minutes,
+    group: 'work',
+    cols: const [
+      LogCol('in', 'وصلت'),
+      LogCol('out', 'طلعت'),
+      LogCol('h', 'الساعات'),
+    ],
+    points: pts,
+  );
+}
+
+/// السيارة: كل قيد بعداده وتكلفته ومكانه.
+LogSeries carSeries(Map<String, String> meta) {
+  final pts = <LogPoint>[];
+  for (final e in carLogOf(meta)) {
+    pts.add(LogPoint(date: e.date, col: 'what', at: e.at, text: e.title));
+    if (e.km != null) {
+      pts.add(
+        LogPoint(
+          date: e.date,
+          col: 'km',
+          v: e.km,
+          text: nums(fmtThousands(e.km!)),
+        ),
+      );
+    }
+    if (e.cost != null) {
+      pts.add(
+        LogPoint(
+          date: e.date,
+          col: 'cost',
+          v: e.cost,
+          text: nums('${fmtThousands(e.cost!)} ر.س'),
+        ),
+      );
+    }
+    if (e.place != null && e.place!.isNotEmpty) {
+      pts.add(LogPoint(date: e.date, col: 'place', text: e.place));
+    }
+  }
+  return LogSeries(
+    id: 'car',
+    title: carOf(meta)?.name ?? 'سيارتي',
+    icon: 'car',
+    kind: LogKind.entries,
+    group: 'car',
+    cols: const [
+      LogCol('what', 'وش سوّيت'),
+      LogCol('km', 'العداد'),
+      LogCol('cost', 'التكلفة'),
+      LogCol('place', 'المكان'),
+    ],
+    points: pts,
+  );
+}
+
+/// سلسلة عنصر معيّن (حتى لو فاضية للحين).
+LogSeries seriesFor(
+  AppData data,
+  String id, {
+  required String title,
+  String icon = 'check',
+  HealthLookup? health,
+}) {
+  final found = allSeries(data, health: health).where((s) => s.id == id);
+  if (found.isNotEmpty) return found.first;
+  final hk = id.startsWith('health:')
+      ? health?.call(id.substring('health:'.length))
+      : null;
+  return LogSeries(
+    id: id,
+    title: hk?.title ?? title,
+    icon: hk?.kind.icon ?? icon,
+    kind: hk?.kind.hasReading == true
+        ? (hk!.kind == HealthCheckKind.pressure ? LogKind.pair : LogKind.number)
+        : LogKind.done,
+    unit: hk?.kind.unit,
+    group: _groupOf(id, hk == null ? null : 'health'),
+    cols: [
+      if (hk != null)
+        for (var k = 0; k < hk.times.length; k++)
+          LogCol('${k + 1}', fmtTime(hk.times[k]))
+      else
+        const LogCol('', 'الوقت'),
+    ],
+    points: const [],
+  );
+}
+
+/// هل للعنصر سجل يستاهل «افتح السجل»؟
+bool hasLogPage(PlanItem i, AppData data) {
+  final id = seriesIdOf(i);
+  if (id == 'sleep' || id == 'work' || id == 'water') return true;
+  if (i.category == 'health' || id.startsWith('med:')) return true;
+  if (_noLog.contains(i.category) || _skipKey(i.key)) return false;
+  return data.logs.values.any(
+    (l) =>
+        l.status == ItemStatus.done &&
+        seriesIdOfKey(l.itemKey, category: l.category) == id,
+  );
+}

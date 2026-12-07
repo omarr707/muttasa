@@ -197,7 +197,7 @@ class CloudController extends Notifier<CloudState> {
   // الدخول
   // --------------------------------------------------------------------------
 
-  /// يرسل رمز من 6 أرقام على الإيميل.
+  /// يرسل رمز (6 إلى 8 أرقام حسب إعداد Supabase) على الإيميل.
   Future<void> sendEmailCode(String email) =>
       _client.auth.signInWithOtp(email: email.trim(), shouldCreateUser: true);
 
