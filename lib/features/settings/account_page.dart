@@ -146,6 +146,29 @@ class AccountPage extends ConsumerWidget {
     );
   }
 
+  /// الدخول بـ Apple من أي شاشة (صفحات البداية مثلًا).
+  /// [pop] = نسكّر الصفحة بعد الاسترجاع (لما تكون صفحة الحساب مفتوحة).
+  static Future<void> signInApple(
+    BuildContext context,
+    WidgetRef ref, {
+    bool restore = false,
+    bool pop = false,
+  }) => _run(
+    context,
+    ref,
+    ref.read(cloudProvider.notifier).signInWithApple,
+    restore: restore,
+    pop: pop,
+  );
+
+  /// الدخول برمز الإيميل من أي شاشة.
+  static Future<void> signInEmail(
+    BuildContext context,
+    WidgetRef ref, {
+    bool restore = false,
+    bool pop = false,
+  }) => _emailFlow(context, ref, restore: restore, pop: pop);
+
   /// يشغّل خطوة دخول، ثم يربط الجهاز (ويسأل أول مرة لو لزم).
   static Future<void> _run(
     BuildContext context,
@@ -153,6 +176,7 @@ class AccountPage extends ConsumerWidget {
     Future<void> Function() step, {
     bool link = true,
     bool restore = false,
+    bool pop = true,
   }) async {
     try {
       await step();
@@ -166,7 +190,7 @@ class AccountPage extends ConsumerWidget {
             ? 'رجّعنا بياناتك'
             : 'ما لقينا بيانات محفوظة. كمّل الأسئلة وتنحفظ في حسابك.',
       );
-      Navigator.of(context).pop();
+      if (pop) Navigator.of(context).pop();
     } on AuthException catch (e) {
       if (context.mounted) toast(context, _authMsg(e));
     } on PlatformException catch (_) {
@@ -198,6 +222,7 @@ class AccountPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     bool restore = false,
+    bool pop = true,
   }) async {
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -206,7 +231,7 @@ class AccountPage extends ConsumerWidget {
       builder: (_) => const _EmailSheet(),
     );
     if (ok == true && context.mounted) {
-      await _run(context, ref, () async {}, restore: restore);
+      await _run(context, ref, () async {}, restore: restore, pop: pop);
     }
   }
 

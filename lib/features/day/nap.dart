@@ -44,6 +44,13 @@ const napDefaults = FlexConfig(
   category: 'sleep',
 );
 
+/// قيلولة من وضع النوم: مدتها الفعلية ومنجزة.
+Future<void> recordNap(WidgetRef ref, Day date, PlanItem i, int minutes) async {
+  final ctrl = ref.read(appDataProvider.notifier);
+  await ctrl.setMeta(_napKey(date, i.key), '$minutes');
+  if (!i.isDoneLike) await ctrl.markDone(date, i);
+}
+
 /// «كم نمت؟»: مدد جاهزة، وتنحسب القيلولة منجزة بهالمدة.
 Future<void> askNapAmount(
   BuildContext context,

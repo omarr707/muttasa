@@ -232,9 +232,45 @@ class ScheduleEngine {
       // الوردية الليلية تبقى كما هي، والباقي يأخذ دوام رمضان.
       final night = periods.where((p) => p.crossesMidnight).toList();
       if (night.isNotEmpty) return night;
-      return [WorkPeriod(_season.ramadanWorkStart, _season.ramadanWorkEnd)];
+      return _actual(d, [
+        WorkPeriod(_season.ramadanWorkStart, _season.ramadanWorkEnd),
+      ]);
     }
-    return periods;
+    return _actual(d, periods);
+  }
+
+  /// الدوام الثابت مع «وصلت» و«طلعت» الفعلية: الوصول يحرّك البداية،
+  /// والطلعة تحرّك النهاية. الاستراحة تبقى إذا ظلّت داخل الفترة.
+  List<WorkPeriod> _actual(Day d, List<WorkPeriod> periods) {
+    final a = _override(d, workArriveKey)?.start;
+    final l = _override(d, workLeaveKey)?.start;
+    if ((a == null && l == null) || periods.isEmpty) return periods;
+    final first = periods.first;
+    final last = periods.last;
+    WorkPeriod fit(WorkPeriod p, int start, int end) {
+      final keep = p.hasBreak && p.breakStart! >= start && p.breakEnd! <= end;
+      return WorkPeriod(
+        start,
+        end,
+        breakStart: keep ? p.breakStart : null,
+        breakEnd: keep ? p.breakEnd : null,
+      );
+    }
+
+    final out = [...periods];
+    if (a != null && !first.crossesMidnight) {
+      final end = first.end;
+      out[0] = fit(first, a.clamp(0, end - 15), end);
+    }
+    if (l != null && !last.crossesMidnight) {
+      final p = out.last;
+      out[out.length - 1] = fit(
+        p,
+        p.start,
+        l.clamp(p.start + 15, minutesPerDay - 1),
+      );
+    }
+    return out;
   }
 
   /// الصيام المتقطع ليوم [d] (null = ما فيه). رمضان يغطّي عليه.
@@ -301,6 +337,17 @@ class ScheduleEngine {
       return 'وصلت ${fmtTime(p.start)} · طلعت ${fmtTime(p.end)}';
     }
     return 'وصلت ${fmtTime(p.start)} · تطلع ${fmtTime(p.end)}';
+  }
+
+  String? _fixedWorkSubtitle(Day d, bool hasBreak) {
+    final a = arrivedAt(d);
+    final l = _override(d, workLeaveKey)?.start;
+    final parts = [
+      if (a != null) 'وصلت ${fmtTime(a)}',
+      if (l != null) 'طلعت ${fmtTime(l)}',
+    ];
+    if (parts.isNotEmpty) return parts.join(' · ');
+    return hasBreak ? 'الاستراحة داخلها وقت متاح' : null;
   }
 
   DayOverride? _override(Day d, String key) =>
@@ -405,7 +452,7 @@ class ScheduleEngine {
             title: work.title,
             subtitle: work.flexible
                 ? _flexWorkSubtitle(d, work, p)
-                : (brk == null ? null : 'الاستراحة داخلها وقت متاح'),
+                : _fixedWorkSubtitle(d, brk != null),
             icon: 'work',
             estimated: work.flexible && arrivedAt(d) == null,
             start: p.start,
@@ -454,8 +501,9 @@ class ScheduleEngine {
               title: 'الطريق للدوام',
               subtitle: '${work.commuteTo}',
               done:
+                  arrivedAt(d) != null ||
                   _log(d, commuteLineKey(true, work.commute))?.status ==
-                  ItemStatus.done,
+                      ItemStatus.done,
             ),
           );
         }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
@@ -21,6 +22,7 @@ import 'message_sheet.dart';
 import 'move_sheet.dart';
 import 'night.dart' show showJournalSheet;
 import 'nap.dart';
+import 'sleep_now.dart' show startNapSleep;
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
 import 'commute_sheet.dart';
@@ -242,7 +244,12 @@ class ItemCard extends ConsumerWidget {
       action = SmallButton(
         label: isNap(i) ? 'نمت' : 'ابدأ',
         primary: true,
-        onTap: () => ctrl.startTimer(date, i),
+        onTap: isNap(i)
+            ? () async {
+                await startNapSleep(ref, date, i);
+                if (context.mounted) await context.push('/night');
+              }
+            : () => ctrl.startTimer(date, i),
       );
     } else if (canCheck) {
       action = CheckCircle(
