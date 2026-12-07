@@ -32,7 +32,7 @@ import 'item_card.dart';
 import 'hour_grid.dart';
 import 'hours.dart';
 import '../meds/meds.dart' show showMedSheet;
-import 'sleep_now.dart' show SleepNowStrip;
+import 'sleep_now.dart' show SleepBanner;
 import 'item_sheet.dart';
 import 'light_day_sheet.dart';
 import 'missed_sheet.dart';
@@ -546,13 +546,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const SleepNowStrip(),
-                                FriendLine(
-                                  plan: plan,
-                                  now: now,
-                                  waiting: missed.length,
-                                  onReview: () =>
-                                      showMissedSheet(context, ref, date),
+                                SleepBanner(
+                                  fallback: FriendLine(
+                                    plan: plan,
+                                    now: now,
+                                    waiting: missed.length,
+                                    onReview: () =>
+                                        showMissedSheet(context, ref, date),
+                                  ),
                                 ),
                               ],
                             ),

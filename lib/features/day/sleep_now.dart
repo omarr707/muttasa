@@ -9,6 +9,8 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'nap.dart' show recordNap;
+import '../night/night_page.dart' show NightMode, nightStateOf;
 import 'sleep_log.dart' show startSleep;
 
 // ---------------------------------------------------------------------------
@@ -20,8 +22,30 @@ import 'sleep_log.dart' show startSleep;
 const sleepNowKey = 'sleepnow';
 
 class SleepNow {
-  const SleepNow(this.start, this.alarm, {this.wake, this.tone});
+  const SleepNow(
+    this.start,
+    this.alarm, {
+    this.wake,
+    this.tone,
+    this.item,
+    this.lying = false,
+  });
   final DateTime start;
+
+  /// القيلولة من الجدول ('يوم|مفتاح'): «صحيت» تسجّلها منجزة بمدتها.
+  final String? item;
+
+  /// «ما جاني النوم للحين»: في السرير وما نام، والعدّ يبدأ من «نمت الحين».
+  final bool lying;
+
+  SleepNow copyWith({DateTime? start, bool? lying}) => SleepNow(
+    start ?? this.start,
+    alarm,
+    wake: wake,
+    tone: tone,
+    item: item,
+    lying: lying ?? this.lying,
+  );
 
   /// وقت المنبه بصوت، أو null لو اخترت «لا، بس سجّل».
   final DateTime? alarm;
@@ -37,6 +61,8 @@ class SleepNow {
     if (alarm != null) 'a': alarm!.toIso8601String(),
     if (wake != null) 'w': wake!.toIso8601String(),
     if (tone != null) 't': tone,
+    if (item != null) 'i': item,
+    if (lying) 'l': true,
   });
 
   static SleepNow? decode(String? raw) {
@@ -50,6 +76,8 @@ class SleepNow {
         DateTime.tryParse(j['a'] as String? ?? ''),
         wake: DateTime.tryParse(j['w'] as String? ?? ''),
         tone: j['t'] as String?,
+        item: j['i'] as String?,
+        lying: j['l'] == true,
       );
     } catch (_) {
       return null;
@@ -63,6 +91,40 @@ class SleepNow {
 
 SleepNow? sleepNowOf(Map<String, String> meta) =>
     SleepNow.decode(meta[sleepNowKey]);
+
+/// نايم الحين بقيلولة أو «بنام الحين» (وما نسي «صحيت» من أكثر من 12 ساعة).
+SleepNow? activeSleepNow(Map<String, String> meta, DateTime t) {
+  final s = sleepNowOf(meta);
+  if (s == null || t.difference(s.start).inHours >= 12) return null;
+  return s;
+}
+
+/// «نمت» على بطاقة القيلولة: نفس وضع النوم الكامل، وتصحى على مدتها.
+Future<void> startNapSleep(WidgetRef ref, Day date, PlanItem i) async {
+  final t = ref.read(clockProvider);
+  await ref
+      .read(appDataProvider.notifier)
+      .setMeta(
+        sleepNowKey,
+        SleepNow(
+          t,
+          null,
+          wake: t.add(Duration(minutes: i.duration)),
+          item: '${date.key}|${i.key}',
+        ).encode(),
+      );
+}
+
+/// «ما جاني النوم للحين» / «نمت الحين» في القيلولة.
+Future<void> setNapLying(WidgetRef ref, bool lying) async {
+  final meta = ref.read(appDataProvider).meta;
+  final s = sleepNowOf(meta);
+  if (s == null) return;
+  final next = lying
+      ? s.copyWith(lying: true)
+      : s.copyWith(lying: false, start: ref.read(clockProvider));
+  await ref.read(appDataProvider.notifier).setMeta(sleepNowKey, next.encode());
+}
 
 String _napsKey(Day d) => 'naps.${d.key}';
 
@@ -102,6 +164,12 @@ Future<void> showSleepNowSheet(BuildContext context, WidgetRef ref) async {
     isScrollControlled: true,
     builder: (ctx) => _SleepNowSheet(plan: plan, now: now),
   );
+  // ضغط «نمت»: التطبيق كله يدخل وضع النوم مثل الليل.
+  final on = activeSleepNow(
+    ref.read(appDataProvider).meta,
+    ref.read(clockProvider),
+  );
+  if (on != null && context.mounted) await context.push('/night');
 }
 
 const _lastKey = 'sleepnow.last';
@@ -462,8 +530,21 @@ Future<int> endSleepNow(WidgetRef ref) async {
   final ctrl = ref.read(appDataProvider.notifier);
   if (s == null) return 0;
   final t = ref.read(clockProvider);
-  final minutes = t.difference(s.start).inMinutes.clamp(0, 12 * 60);
+  final minutes = s.lying
+      ? 0
+      : t.difference(s.start).inMinutes.clamp(0, 12 * 60);
   final day = Day.fromDateTime(s.start);
+  // قيلولة من الجدول: تنحسب منجزة بمدتها الفعلية.
+  final link = s.item?.split('|');
+  if (link != null && link.length == 2) {
+    await ctrl.setMeta(sleepNowKey, '');
+    if (minutes >= 3) {
+      final d = Day.parse(link[0]);
+      final i = ref.read(dayPlanProvider(d)).byKey(link[1]);
+      if (i != null) await recordNap(ref, d, i, minutes);
+    }
+    return minutes;
+  }
   final key = _napsKey(day);
   List<dynamic> list;
   try {
@@ -479,71 +560,100 @@ Future<int> endSleepNow(WidgetRef ref) async {
   return minutes;
 }
 
-/// شريط «نوم مؤقت» فوق يومي وقت ما أنت نايم.
-class SleepNowStrip extends ConsumerWidget {
-  const SleepNowStrip({super.key});
+/// الشريط الثابت فوق يومي يتبع وضع النوم: «نايم الحين» (قيلولة أو ليل)
+/// مع «صحيت»، وقرب موعد النوم «ادخل وضع النوم». غير كذا [fallback].
+class SleepBanner extends ConsumerWidget {
+  const SleepBanner({super.key, required this.fallback});
+  final Widget fallback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final s = ref.watch(appDataProvider.select((d) => sleepNowOf(d.meta)));
     final t = ref.watch(clockProvider);
-    if (s == null) return const SizedBox.shrink();
-    final mins = t.difference(s.start).inMinutes;
-    // نسيت «صحيت» من زمان: نتجاهله.
-    if (mins > 12 * 60) return const SizedBox.shrink();
+    final now = ref.watch(nowMinuteProvider);
+    final today = ref.watch(todayProvider);
+    final meta = ref.watch(appDataProvider.select((d) => d.meta));
+    final nap = activeSleepNow(meta, t);
+    final night = nightStateOf(ref);
     int m(DateTime d) => d.hour * 60 + d.minute;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        decoration: BoxDecoration(
-          color: c.accentSoft,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: c.accent, width: 1.5),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.bedtime, color: c.accent),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'نوم مؤقت · ${fmtDurShort(mins < 1 ? 1 : mins)}',
-                    style: T.cardTitle.copyWith(color: c.ink),
-                  ),
-                  Text(
-                    s.alarm == null
-                        ? (s.wake == null
-                              ? 'من ${fmtTime(m(s.start))} · بدون منبه'
-                              : 'من ${fmtTime(m(s.start))} · تصحى ${fmtTime(m(s.wake!))} بدون منبه')
-                        : 'من ${fmtTime(m(s.start))} · المنبه ${fmtTime(m(s.alarm!))}',
-                    style: T.meta.copyWith(color: c.muted),
-                  ),
-                ],
-              ),
+
+    Widget bar({
+      required IconData icon,
+      required String title,
+      String? sub,
+      required String action,
+      required VoidCallback onTap,
+      bool strong = true,
+    }) => Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: c.accentSoft,
+        borderRadius: BorderRadius.circular(R.md),
+        border: strong ? Border.all(color: c.accent, width: 1.5) : null,
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: c.accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: T.cardTitle.copyWith(fontSize: 14)),
+                if (sub != null)
+                  Text(sub, style: T.meta.copyWith(color: c.ink2)),
+              ],
             ),
-            FilledButton(
-              onPressed: () async {
-                final got = await endSleepNow(ref);
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      got >= 3
-                          ? 'نمت ${fmtDurShort(got)} · انحسبت في «نومك»'
-                          : 'تمام، رجعنا ليومك',
-                    ),
-                  ),
-                );
-              },
-              child: const Text('صحيت'),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          SmallButton(label: action, primary: strong, onTap: onTap),
+        ],
       ),
     );
+
+    void openNight() => context.push('/night');
+
+    if (nap != null) {
+      final wake = nap.alarm ?? nap.wake;
+      final mins = t.difference(nap.start).inMinutes;
+      return bar(
+        icon: Icons.hotel_outlined,
+        title: nap.lying
+            ? 'في السرير · ما جاك النوم للحين'
+            : 'نايم الحين · ${nap.item != null ? 'قيلولة' : 'نوم مؤقت'} ${fmtDurShort(mins < 1 ? 1 : mins)}',
+        sub: wake == null ? null : 'تصحى ${fmtTime(m(wake))}',
+        action: 'صحيت',
+        onTap: openNight,
+      );
+    }
+    if (night.mode == NightMode.sleeping) {
+      final wake = ref.watch(dayPlanProvider(night.night.next)).wake;
+      return bar(
+        icon: Icons.bedtime,
+        title: night.auto ? 'في وضع النوم' : 'نايم الحين',
+        sub: 'تصحى ${fmtTime(wake)}',
+        action: 'صحيت',
+        onTap: openNight,
+      );
+    }
+    // قرب موعد النوم (40 دقيقة قبله): «ادخل وضع النوم».
+    final plan = ref.watch(dayPlanProvider(today));
+    final bed = plan.bedtime;
+    if (bed < minutesPerDay && now >= bed - 40 && now < bed) {
+      return bar(
+        icon: Icons.nights_stay_outlined,
+        title: 'قرب وقت نومك ${fmtTime(bed)}',
+        sub:
+            'التنبيهات تسكت وتصحى ${fmtTime(ref.watch(dayPlanProvider(today.next)).wake)}',
+        action: 'ادخل وضع النوم',
+        strong: false,
+        onTap: () async {
+          await startSleep(ref, today);
+          if (context.mounted) openNight();
+        },
+      );
+    }
+    return fallback;
   }
 }

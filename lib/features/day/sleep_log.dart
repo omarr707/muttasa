@@ -166,6 +166,33 @@ Future<void> startSleep(WidgetRef ref, Day night) async {
   await saveSleepLog(ref, night, SleepLog(start: DateTime.now()));
 }
 
+String _lyingKey(Day night) => 'sleep.lying.${night.key}';
+
+/// «ما جاني النوم للحين»: في السرير وما نام.
+bool isLyingAwake(Map<String, String> meta, Day night) =>
+    meta[_lyingKey(night)] == '1';
+
+/// في السرير وما جاه النوم: نبدأ السجل (لو ما بدأ) ونعلّم إنه صاحي.
+Future<void> lieAwake(WidgetRef ref, Day night) async {
+  final meta = ref.read(appDataProvider).meta;
+  if (sleepLogOf(meta, night)?.start == null) {
+    await saveSleepLog(ref, night, SleepLog(start: DateTime.now()));
+  }
+  await ref.read(appDataProvider.notifier).setMeta(_lyingKey(night), '1');
+}
+
+/// «نمت الحين»: النوم الفعلي يبدأ من هالحين.
+Future<void> fellAsleep(WidgetRef ref, Day night) async {
+  final log = sleepLogOf(ref.read(appDataProvider).meta, night);
+  Fx.tap();
+  await saveSleepLog(
+    ref,
+    night,
+    (log ?? const SleepLog()).copyWith(start: DateTime.now()),
+  );
+  await ref.read(appDataProvider.notifier).setMeta(_lyingKey(night), '');
+}
+
 /// تراجع عن «نمت» (ضغطها بالغلط).
 Future<void> undoSleep(WidgetRef ref, Day night) =>
     ref.read(appDataProvider.notifier).setMeta(_key(night), '');
