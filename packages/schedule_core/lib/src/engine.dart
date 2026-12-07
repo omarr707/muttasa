@@ -234,14 +234,19 @@ class ScheduleEngine {
       if (night.isNotEmpty) return night;
       return _actual(d, [
         WorkPeriod(_season.ramadanWorkStart, _season.ramadanWorkEnd),
-      ]);
+      ], follow: work.leaveFollowsArrive);
     }
-    return _actual(d, periods);
+    return _actual(d, periods, follow: work.leaveFollowsArrive);
   }
 
   /// الدوام الثابت مع «وصلت» و«طلعت» الفعلية: الوصول يحرّك البداية،
   /// والطلعة تحرّك النهاية. الاستراحة تبقى إذا ظلّت داخل الفترة.
-  List<WorkPeriod> _actual(Day d, List<WorkPeriod> periods) {
+  /// [follow]: الخروج يتبع الوصول (نفس عدد الساعات من وقت ما وصلت).
+  List<WorkPeriod> _actual(
+    Day d,
+    List<WorkPeriod> periods, {
+    bool follow = false,
+  }) {
     final a = _override(d, workArriveKey)?.start;
     final l = _override(d, workLeaveKey)?.start;
     if ((a == null && l == null) || periods.isEmpty) return periods;
@@ -259,8 +264,15 @@ class ScheduleEngine {
 
     final out = [...periods];
     if (a != null && !first.crossesMidnight) {
-      final end = first.end;
-      out[0] = fit(first, a.clamp(0, end - 15), end);
+      if (follow && periods.length == 1) {
+        final len = first.end - first.start;
+        final start = a.clamp(0, minutesPerDay - len - 1);
+        // الاستراحة تبقى على وقتها لو ظلّت داخل الدوام.
+        out[0] = fit(first, start, start + len);
+      } else {
+        final end = first.end;
+        out[0] = fit(first, a.clamp(0, end - 15), end);
+      }
     }
     if (l != null && !last.crossesMidnight) {
       final p = out.last;

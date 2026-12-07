@@ -100,6 +100,7 @@ class _WorkEditorState extends State<_WorkEditor> {
   late CommuteMode _commute = widget.initial.commute;
   late int _commuteTo = widget.initial.commuteTo;
   late int _commuteBack = widget.initial.commuteBack;
+  late bool _follow = widget.initial.leaveFollowsArrive;
 
   void _applyPattern(WorkPattern p) {
     final base = switch (p) {
@@ -158,6 +159,7 @@ class _WorkEditorState extends State<_WorkEditor> {
           commute: _commute,
           commuteTo: _commute == CommuteMode.none ? 0 : _commuteTo,
           commuteBack: _commute == CommuteMode.none ? 0 : _commuteBack,
+          leaveFollowsArrive: !_flexible && _follow,
         ),
       ),
       children: [
@@ -169,6 +171,24 @@ class _WorkEditorState extends State<_WorkEditor> {
           onSelected: (v) => setState(() => _flexible = v),
         ),
         if (_flexible) ..._flexFields(c) else ..._fixedFields(c),
+        if (!_flexible) ...[
+          const FieldLabel('لو تأخرت أو بكّرت'),
+          ChoiceChips<bool>(
+            values: const [true, false],
+            label: (v) => v ? 'الخروج يتبع وقت وصولك' : 'الخروج ثابت',
+            selected: (v) => v == _follow,
+            onSelected: (v) => setState(() => _follow = v),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              _follow
+                  ? 'تكمل ساعاتك من وقت ما تضغط «داومت». لو وصلت متأخر، تطلع متأخر بنفس الفرق.'
+                  : 'تطلع على وقتك مهما وصلت.',
+              style: TextStyle(color: c.muted, fontSize: 12),
+            ),
+          ),
+        ],
         ..._commuteFields(c),
       ],
     );

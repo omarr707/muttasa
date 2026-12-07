@@ -64,11 +64,18 @@ Future<void> showItemSheet(
       Future<void> set(String key, int m, String why) => ctrl.setOverride(
         DayOverride(date: date, itemKey: key, start: m, reason: why),
       );
+      final follow = engine
+          .rulesOn(date)
+          .map((r) => r.config)
+          .whereType<WorkConfig>()
+          .any((w) => w.leaveFollowsArrive);
       if (arrived == null && now < i.end) {
+        final leave = (now + i.end - i.start) % minutesPerDay;
         actions.add(
           _Action(
             Icons.login,
-            now > i.start ? 'وصلت الحين (${fmtTime(now)})' : 'وصلت الحين',
+            'داومت الحين (${fmtTime(now)})'
+                '${follow ? ' · تطلع ${fmtTime(leave)}' : ''}',
             () => set(workArriveKey, now, 'وصلت'),
           ),
         );
@@ -76,7 +83,7 @@ Future<void> showItemSheet(
       actions.add(
         _Action(
           Icons.edit_calendar_outlined,
-          arrived == null ? 'وصلت في وقت ثاني' : 'عدّل وقت وصولك',
+          arrived == null ? 'داومت في وقت ثاني' : 'عدّل وقت وصولك',
           () async {
             final m = await pickTime(
               context,
@@ -87,15 +94,30 @@ Future<void> showItemSheet(
           },
         ),
       );
-      if (left == null && now > i.start && now < i.end) {
+      // قبل نهايته («طلعت بدري») أو بعدها لو طوّلت.
+      if (left == null && now > i.start) {
         actions.add(
           _Action(
             Icons.logout,
             'طلعت الحين (${fmtTime(now)})',
-            () => set(workLeaveKey, now, 'طلعت بدري'),
+            () => set(
+              workLeaveKey,
+              now,
+              now < i.end ? 'طلعت بدري' : 'طلعت متأخر',
+            ),
           ),
         );
       }
+      actions.add(
+        _Action(Icons.history, 'طلعت في وقت ثاني', () async {
+          final m = await pickTime(
+            context,
+            initial: left ?? i.end % minutesPerDay,
+            title: 'متى طلعت؟',
+          );
+          if (m != null) await set(workLeaveKey, m, 'طلعت');
+        }),
+      );
       if (arrived != null || left != null) {
         actions.add(
           _Action(Icons.undo, 'رجّع الدوام لوقته', () async {
