@@ -1113,9 +1113,12 @@ void main() {
   testWidgets('التهيئة', (tester) async {
     await pumpApp(tester, data: const AppData());
     await shot(tester, 'onboard_welcome');
-    await tester.tap(find.text('ابدأ'));
+    await tester.tap(find.text('ابدأ من جديد'));
     await tester.pumpAndSettle();
     await shot(tester, 'onboard_city');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_day');
     await tester.tap(find.text('التالي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('دراسة جامعية'));
@@ -1124,14 +1127,8 @@ void main() {
     await shot(tester, 'onboard_about');
     await tester.tap(find.text('التالي'));
     await tester.pumpAndSettle();
-    await shot(tester, 'onboard_day');
-    await tester.tap(find.text('التالي'));
-    await tester.pumpAndSettle();
     await shot(tester, 'onboard_interests');
-    await tester.tap(find.text('التالي'));
-    await tester.pumpAndSettle();
-    await shot(tester, 'onboard_people');
-    await tester.tap(find.text('أضيفهم بعدين'));
+    await tester.tap(find.text('جهّز جدولي'));
     await tester.pumpAndSettle();
     await shot(tester, 'onboard_summary');
   });

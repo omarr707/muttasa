@@ -328,7 +328,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final noPeople = ref.watch(appDataProvider.select((d) => d.people.isEmpty));
     final quitInvite = ref.watch(
       appDataProvider.select(
-        (d) => d.meta['quit.invite'] == 'show' && d.quits.isEmpty,
+        (d) => d.quits.isEmpty && quitInviteDue(d.meta['quit.invite'], today),
       ),
     );
     final inviteHidden = ref.watch(
@@ -2255,4 +2255,15 @@ bool Function(PlanItem) endedFilter(WidgetRef ref, Day date) {
   if (date.isAfter(today)) return (_) => false;
   final now = ref.watch(nowMinuteProvider);
   return (i) => i.end > i.start && i.end <= now;
+}
+
+/// دعوة «فيه عادة تبغى تتركها؟»: 'show' أو 'from:<يوم>' (بعد أول يوم).
+bool quitInviteDue(String? v, Day today) {
+  if (v == 'show') return true;
+  if (v == null || !v.startsWith('from:')) return false;
+  try {
+    return Day.parse(v.substring(5)).compareTo(today) <= 0;
+  } catch (_) {
+    return false;
+  }
 }

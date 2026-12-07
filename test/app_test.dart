@@ -137,7 +137,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(Wordmark), findsOneWidget);
-    await tester.tap(find.text('ابدأ'));
+    await tester.tap(find.text('ابدأ من جديد'));
     await tester.pumpAndSettle();
     expect(find.text('في أي مدينة تعيش؟'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'الرياض');
@@ -146,14 +146,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('التالي'));
     await tester.pumpAndSettle();
+    // نومك ودوامك، ومعه «كيف تروح؟».
+    expect(find.text('نومك ودوامك'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('كم ياخذ الطريق؟'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('كيف تروح؟'), findsOneWidget);
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
     // «وش يتكرر في أسبوعك؟»: دوام ودراسة جامعية.
     expect(find.text('وش يتكرر في أسبوعك؟'), findsOneWidget);
     await tester.tap(find.text('دوام'));
     await tester.tap(find.text('دراسة جامعية'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('التالي'));
-    await tester.pumpAndSettle();
-    expect(find.text('كيف يمشي يومك؟'), findsOneWidget);
     // الجامعة تنضاف لالتزاماتك تلقائيًا.
     await tester.scrollUntilVisible(
       find.text('محاضرة'),
@@ -168,21 +175,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('الرياضة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('التالي'));
-    await tester.pumpAndSettle();
-    expect(find.text('مين تبغى تتواصل معه؟'), findsOneWidget);
-    await tester.tap(find.text('اكتب اسم'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'أمي');
-    await tester.ensureVisible(find.text('أضف للقائمة'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('أضف للقائمة'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('التالي'));
+    await tester.tap(find.text('جهّز جدولي'));
     await tester.pumpAndSettle();
     expect(find.text('جدولك جاهز'), findsOneWidget);
     // نطفئ طلب الإذن في الاختبار.
-    await tester.ensureVisible(find.text('ذكّرني بالمهام'));
+    // يوم بكرة ينعرض قبلها.
+    expect(find.text('الدوام'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('ذكّرني بالمهام'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('ذكّرني بالمهام'));
     await tester.pumpAndSettle();
@@ -230,8 +233,12 @@ void main() {
     );
     expect(data.profile!.roles, {'work', 'university'});
     expect(data.contacts.enabled, isTrue);
-    expect(data.people.single.name, 'أمي');
-    expect(data.people.single.method, ContactMethod.call);
+    // الناس تنضاف من «يومي» بعد التهيئة، والطريق ينحفظ مع الدوام.
+    expect(data.people, isEmpty);
+    expect(
+      data.rules.map((r) => r.config).whereType<WorkConfig>().single.commute,
+      CommuteMode.drive,
+    );
 
     // «روتيني» فيه «ناسي» (التواصل) و«وش نتابع؟».
     await tester.tap(find.text('روتيني'));
