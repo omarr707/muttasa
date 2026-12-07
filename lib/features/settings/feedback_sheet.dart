@@ -10,7 +10,7 @@ import '../../core/widgets.dart';
 import '../../services/crash_log.dart';
 
 /// بريد الدعم. فاضي = نرسل عن طريق المشاركة (واتساب، بريد…).
-const supportEmail = '';
+const supportEmail = 'info@muttasa.app';
 
 /// لازم يطابق version في pubspec.yaml (اختبار app_version_test يتأكد).
 const appVersion = '0.24.0';
