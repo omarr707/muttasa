@@ -429,14 +429,32 @@ class SuddenCard extends ConsumerWidget {
           ).overlapped.where((x) => !isSudden(x)).toList();
 
     final ctrl = ref.read(appDataProvider.notifier);
-    Future<void> finish() async {
+    OneOff? one() =>
+        ref.read(appDataProvider).oneOffs.where((x) => x.id == id).firstOrNull;
+
+    /// «طوّل 15 د»: يمد الوقت المتوقع، واللي بعده يتأثر كالعادة.
+    Future<void> extend() async {
+      final o = one();
+      if (o == null) return;
+      await ctrl.updateOneOff(
+        OneOff(
+          id: o.id,
+          kind: o.kind,
+          title: o.title,
+          date: o.date,
+          start: o.start,
+          duration: o.duration + 15,
+          icon: o.icon,
+          note: o.note,
+        ),
+      );
+    }
+
+    /// يقفله على وقت نهاية فعلي (الحين أو وقت تختاره).
+    Future<void> finish([int? at]) async {
       Fx.success();
-      final o = ref
-          .read(appDataProvider)
-          .oneOffs
-          .where((x) => x.id == id)
-          .firstOrNull;
-      final realEnd = now.clamp(i.start + 5, minutesPerDay);
+      final o = one();
+      final realEnd = (at ?? now).clamp(i.start + 5, minutesPerDay);
       // اللي فات بسببه: ما ينحسب ضدك.
       for (final x in plan.items) {
         if (x.key == i.key || !x.counted) continue;
@@ -465,169 +483,252 @@ class SuddenCard extends ConsumerWidget {
     // شكل خاص: خلفية مرجانية فاتحة، شريط جانبي، وشارة «صار فجأة»، عشان ما
     // يختلط بعناصر جدولك العادية.
     final edge = ended ? c.now.withValues(alpha: .45) : c.now;
-    return Container(
-      decoration: BoxDecoration(
-        color: ended ? c.nowSoft.withValues(alpha: .55) : c.nowSoft,
-        borderRadius: BorderRadius.circular(R.md),
-        border: Border.all(color: edge, width: ended ? 1 : 1.8),
+
+    /// انقفل على وقته (أو بـ«انتهيت»)، والضغط يسمح بتحديث النهاية.
+    Future<void> endedSheet() => showModalBottomSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SheetHeader(i.title),
+              Text(
+                '${type.$2} · ${fmtRange(i.start, i.end)}'
+                '${meta[_endKey(id)] == null ? ' · انقفل على وقته' : ''}',
+                style: T.meta.copyWith(color: c.muted),
+              ),
+              const SizedBox(height: 6),
+              if (date == today && now > i.start)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text('انتهيت الحين (${fmtTime(now)})'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    finish(now);
+                  },
+                ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: const Icon(Icons.schedule),
+                title: const Text('انتهى في وقت ثاني'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final at = await pickTime(
+                    context,
+                    initial: i.end % minutesPerDay,
+                    title: 'متى انتهى؟',
+                  );
+                  if (at != null) {
+                    await finish(at < i.start ? at + minutesPerDay : at);
+                  }
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: Icon(Icons.delete_outline, color: Colors.red.shade400),
+                title: Text(
+                  'احذفه',
+                  style: TextStyle(color: Colors.red.shade400),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ctrl.deleteOneOff(id);
+                },
+              ),
+            ],
+          ),
+        ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 6, decoration: BoxDecoration(color: edge)),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: ended ? c.card : c.now,
-                            borderRadius: BorderRadius.circular(999),
-                            border: ended ? Border.all(color: edge) : null,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.bolt,
-                                size: 13,
-                                color: ended ? c.now : Colors.white,
-                              ),
-                              const SizedBox(width: 2),
-                              Text(
-                                ended ? 'صار فجأة' : 'صار الحين',
-                                style: T.micro.copyWith(
-                                  color: ended ? c.now : Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          ended
-                              ? fmtRange(i.start, i.end)
-                              : 'من ${fmtTime(i.start)}',
-                          style: T.micro.copyWith(
-                            color: c.muted,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        IconSquare(
-                          type.$3,
-                          bg: ended ? c.card : c.now,
-                          fg: ended ? c.now : Colors.white,
-                          size: 34,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                i.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: T.cardTitle.copyWith(
-                                  color: ended ? c.ink2 : c.ink,
-                                ),
-                              ),
-                              Text(
-                                ended
-                                    ? fmtDurShort(i.duration)
-                                    : 'مستمر · متوقع ${fmtDurShort(i.duration)}',
-                                maxLines: 1,
-                                style: T.meta.copyWith(color: c.muted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!ended) ...[
-                          const SizedBox(width: 6),
-                          SmallButton(
-                            label: 'خلص',
-                            primary: true,
-                            onTap: finish,
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (affected.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Divider(height: 1, color: c.now.withValues(alpha: .35)),
-                      const SizedBox(height: 8),
+    );
+
+    return GestureDetector(
+      onTap: ended ? endedSheet : null,
+      child: Container(
+        decoration: BoxDecoration(
+          color: ended ? c.nowSoft.withValues(alpha: .55) : c.nowSoft,
+          borderRadius: BorderRadius.circular(R.md),
+          border: Border.all(color: edge, width: ended ? 1 : 1.8),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 6, decoration: BoxDecoration(color: edge)),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       Row(
                         children: [
-                          Icon(Icons.schedule, size: 15, color: c.amber),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'تأثرت: ${affected.take(3).map((x) => '${x.title} ${fmtTime(x.start)}').join(' · ')}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: T.micro.copyWith(
-                                color: c.ink2,
-                                fontWeight: FontWeight.w400,
-                              ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ended ? c.card : c.now,
+                              borderRadius: BorderRadius.circular(999),
+                              border: ended ? Border.all(color: edge) : null,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.bolt,
+                                  size: 13,
+                                  color: ended ? c.now : Colors.white,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  ended ? 'صار فجأة' : 'صار الحين',
+                                  style: T.micro.copyWith(
+                                    color: ended ? c.now : Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            ended
+                                ? fmtRange(i.start, i.end)
+                                : 'من ${fmtTime(i.start)}',
+                            style: T.micro.copyWith(
+                              color: c.muted,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                      const SizedBox(height: 6),
+                      Row(
                         children: [
-                          SmallButton(
-                            label: 'أعد ترتيب يومي',
-                            primary: true,
-                            onTap: () =>
-                                showReorderSheet(context, ref, date, around: i),
+                          IconSquare(
+                            type.$3,
+                            bg: ended ? c.card : c.now,
+                            fg: ended ? c.now : Colors.white,
+                            size: 34,
                           ),
-                          SmallButton(
-                            label: 'أجّلها',
-                            onTap: () async {
-                              final r = reflowAfter(plan, i, i.start);
-                              if (r.moves.isEmpty) {
-                                toast(
-                                  context,
-                                  'ما فيه مكان قبل النوم، تبقى كما هي',
-                                );
-                                return;
-                              }
-                              await ctrl.applyRearrange(date, r.moves);
-                              if (context.mounted) {
-                                toast(context, 'تأجلت لأقرب وقت فاضي');
-                              }
-                            },
-                          ),
-                          SmallButton(
-                            label: 'خلّها',
-                            onTap: () => ctrl.setMeta(_keepKey(id), '1'),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  i.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.cardTitle.copyWith(
+                                    color: ended ? c.ink2 : c.ink,
+                                  ),
+                                ),
+                                Text(
+                                  ended
+                                      ? fmtDurShort(i.duration)
+                                      : 'مستمر · متوقع ${fmtDurShort(i.duration)}',
+                                  maxLines: 1,
+                                  style: T.meta.copyWith(color: c.muted),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
+                      if (!ended) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SmallButton(
+                                label: 'انتهيت',
+                                primary: true,
+                                onTap: finish,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: SmallButton(
+                                label: 'طوّل ${nums(15)} د',
+                                onTap: extend,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (affected.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Divider(height: 1, color: c.now.withValues(alpha: .35)),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(Icons.schedule, size: 15, color: c.amber),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'تأثرت: ${affected.take(3).map((x) => '${x.title} ${fmtTime(x.start)}').join(' · ')}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: T.micro.copyWith(
+                                  color: c.ink2,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            SmallButton(
+                              label: 'أعد ترتيب يومي',
+                              primary: true,
+                              onTap: () => showReorderSheet(
+                                context,
+                                ref,
+                                date,
+                                around: i,
+                              ),
+                            ),
+                            SmallButton(
+                              label: 'أجّلها',
+                              onTap: () async {
+                                final r = reflowAfter(plan, i, i.start);
+                                if (r.moves.isEmpty) {
+                                  toast(
+                                    context,
+                                    'ما فيه مكان قبل النوم، تبقى كما هي',
+                                  );
+                                  return;
+                                }
+                                await ctrl.applyRearrange(date, r.moves);
+                                if (context.mounted) {
+                                  toast(context, 'تأجلت لأقرب وقت فاضي');
+                                }
+                              },
+                            ),
+                            SmallButton(
+                              label: 'خلّها',
+                              onTap: () => ctrl.setMeta(_keepKey(id), '1'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
