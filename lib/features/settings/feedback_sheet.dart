@@ -13,7 +13,7 @@ import '../../services/crash_log.dart';
 const supportEmail = 'info@muttasa.app';
 
 /// لازم يطابق version في pubspec.yaml (اختبار app_version_test يتأكد).
-const appVersion = '0.24.0';
+const appVersion = '0.24.1';
 
 /// «أرسل ملاحظة»: نوعها، نصها، ومعها آخر الأعطال إذا وافق.
 Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {

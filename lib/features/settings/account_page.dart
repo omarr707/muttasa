@@ -70,7 +70,7 @@ class AccountPage extends ConsumerWidget {
               SettingsRow(
                 icon: Icons.mail_outline,
                 title: 'رمز على الإيميل',
-                subtitle: 'نرسل لك 6 أرقام، بدون كلمة مرور',
+                subtitle: 'نرسل لك رمز على إيميلك، بدون كلمة مرور',
                 onTap: () => _emailFlow(context, ref, restore: restore),
               ),
             ],
@@ -325,7 +325,7 @@ class _EmailSheetState extends ConsumerState<_EmailSheet> {
 
   bool get _emailOk =>
       RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim());
-  bool get _codeOk => RegExp(r'^\d{6}$').hasMatch(_code.text.trim());
+  bool get _codeOk => RegExp(r'^\d{6,8}$').hasMatch(_code.text.trim());
 
   @override
   void dispose() {
@@ -378,7 +378,7 @@ class _EmailSheetState extends ConsumerState<_EmailSheet> {
     return FormSheet(
       title: 'ادخل برمز على الإيميل',
       subtitle: _sent
-          ? 'أرسلنا 6 أرقام إلى ${_email.text.trim()}'
+          ? 'أرسلنا رمز إلى ${_email.text.trim()}'
           : 'نرسل لك رمز، بدون كلمة مرور',
       saveLabel: _busy ? 'لحظة…' : (_sent ? 'ادخل' : 'أرسل الرمز'),
       saveIcon: _sent ? Icons.login : Icons.send_outlined,
@@ -409,7 +409,7 @@ class _EmailSheetState extends ConsumerState<_EmailSheet> {
               keyboardType: TextInputType.number,
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.center,
-              maxLength: 6,
+              maxLength: 8,
               autofillHints: const [AutofillHints.oneTimeCode],
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) => setState(() {}),
