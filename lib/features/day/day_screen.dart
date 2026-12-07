@@ -553,6 +553,23 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                     waiting: missed.length,
                                     onReview: () =>
                                         showMissedSheet(context, ref, date),
+                                    onOpen: (i) =>
+                                        showItemSheet(context, ref, i, date),
+                                    onEnded: (i) =>
+                                        showItemSheet(context, ref, i, date),
+                                    onDone: (i) => ref
+                                        .read(appDataProvider.notifier)
+                                        .markDone(date, i),
+                                    onLater: (i) => ref
+                                        .read(appDataProvider.notifier)
+                                        .moveOnce(date, i, now + 15),
+                                    onFree: (from, m) => showFreeTimeSheet(
+                                      context,
+                                      ref,
+                                      date,
+                                      from: from,
+                                      minutes: m,
+                                    ),
                                   ),
                                 ),
                               ],
