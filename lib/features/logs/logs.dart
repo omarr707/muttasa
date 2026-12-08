@@ -165,7 +165,7 @@ String fmtLogValue(LogSeries s, num? v, [num? v2]) {
   if (v == null) return '—';
   return switch (s.kind) {
     LogKind.pair when v2 != null && s.unit == 'صفحة' => nums(
-      'ص ${v.round()}–${v2.round()}',
+      '${v.round()} إلى ${v2.round()}',
     ),
     LogKind.pair when v2 != null => nums('${v.round()}/${v2.round()}'),
     LogKind.minutes => fmtDurShort(v.round()),
