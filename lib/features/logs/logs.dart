@@ -247,6 +247,8 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   // 3) الدوام.
   final work = workSeries(data);
   if (work.points.isNotEmpty) out.add(work);
+  // 3ب) أدوية «صار شي»: كل اسم سلسلة.
+  out.addAll(suddenMedSeries(data));
   // 4) السيارة.
   final car = carSeries(data.meta);
   if (car.points.isNotEmpty) out.add(car);
@@ -500,6 +502,29 @@ LogSeries carSeries(Map<String, String> meta) {
     ],
     points: pts,
   );
+}
+
+/// الأدوية اللي سجّلتها من «صار شي» بالاسم (عند الحاجة).
+List<LogSeries> suddenMedSeries(AppData data) {
+  final by = <String, List<LogPoint>>{};
+  for (final o in data.oneOffs) {
+    if (o.note != 'sudden:med' || !o.title.startsWith('دواء · ')) continue;
+    final n = o.title.substring('دواء · '.length).trim();
+    if (n.isEmpty) continue;
+    (by[n] ??= []).add(LogPoint(date: o.date, col: '', at: o.start));
+  }
+  return [
+    for (final e in by.entries)
+      LogSeries(
+        id: 'pmed:${e.key}',
+        title: e.key,
+        icon: 'pill',
+        kind: LogKind.done,
+        group: 'meds',
+        cols: const [LogCol('', 'الوقت')],
+        points: e.value,
+      ),
+  ];
 }
 
 /// سلسلة عنصر معيّن (حتى لو فاضية للحين).
