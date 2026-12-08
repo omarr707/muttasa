@@ -10,7 +10,8 @@ import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
 import 'message_sheet.dart' show showMessageSheet;
-import 'wake_reflow.dart' show hasRealArrive;
+import 'sleep_now.dart' show showSleepNowSheet;
+import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
 
 class _Action {
   const _Action(this.icon, this.label, this.run, {this.danger = false});
@@ -87,6 +88,28 @@ Future<void> showItemSheet(
           ),
         );
       }
+      // قبل الدوام: «بتأخر» يأخّر الدوام (وصول متوقع)، و«بغفى شوي».
+      if (arrived == null && now < i.end) {
+        actions.add(
+          _Action(Icons.schedule, 'بتأخر… (اختر متى توصل)', () async {
+            final m = await pickTime(
+              context,
+              initial: ((now > i.start ? now : i.start) + 30) ~/ 5 * 5,
+              title: 'متى بتوصل الدوام؟',
+            );
+            if (m != null) await set(workArriveKey, m, expectedArriveReason);
+          }),
+        );
+        if (now < i.start) {
+          actions.add(
+            _Action(
+              Icons.bedtime_outlined,
+              'بغفى شوي قبل الدوام',
+              () => showSleepNowSheet(context, ref),
+            ),
+          );
+        }
+      }
       actions.add(
         _Action(
           Icons.edit_calendar_outlined,
@@ -137,7 +160,7 @@ Future<void> showItemSheet(
     actions.add(
       _Action(
         Icons.beach_access_outlined,
-        off ? 'ألغِ إجازة اليوم' : 'إجازة من الدوام هذا اليوم',
+        off ? 'ألغِ غياب أو إجازة اليوم' : 'غياب أو إجازة اليوم',
         () => ctrl.setWorkOff(date, !off),
       ),
     );

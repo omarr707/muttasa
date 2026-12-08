@@ -144,6 +144,9 @@ class FriendLine extends StatelessWidget {
         SmallButton(label: 'بعد ${nums(15)} د', onTap: () => onLater!(cur)),
       if (s.free != null && onFree != null)
         SmallButton(label: 'وش أسوي؟', onTap: () => onFree!(now, s.free!)),
+      // الدوام الحين: «إجراء» (طلعت، طلعت بدري، غياب…).
+      if (cur != null && cur.kind == ItemKind.work && onOpen != null)
+        SmallButton(label: 'إجراء', onTap: () => onOpen!(cur)),
       if (s.ended != null && onEnded != null)
         SmallButton(
           label: s.ended!.kind == ItemKind.work ? 'لسا في الدوام؟' : 'افتح',
@@ -208,6 +211,15 @@ class FriendLine extends StatelessWidget {
                   '${fmtTime(next.start % minutesPerDay)} · بعد ${fmtDurShort(next.start - now)}',
                   style: T.meta.copyWith(color: c.ink2),
                 ),
+                // الدوام الجاي: «إجراء» (داومت، بتأخر، غفوة، غياب أو إجازة).
+                if (next.kind == ItemKind.work && onOpen != null) ...[
+                  const SizedBox(height: 6),
+                  SmallButton(
+                    label: 'إجراء',
+                    primary: true,
+                    onTap: () => onOpen!(next),
+                  ),
+                ],
               ],
             ),
           );
