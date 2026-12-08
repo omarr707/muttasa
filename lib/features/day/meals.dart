@@ -8,24 +8,77 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 
-/// تسجيل الوجبة: وين (بيتي/برّا) وكيف (خفيف/ثقيل) وملاحظة. بدون سعرات.
+/// تسجيل الوجبة: وين (بيتي/برّا)، وش أكلت، وكم (صغير/وسط/كبير)، وملاحظة.
+/// بدون سعرات.
 class MealLog {
-  const MealLog({this.tags = const {}, this.note});
+  const MealLog({this.tags = const {}, this.note, this.foods = const {}});
   final Set<String> tags;
   final String? note;
-  bool get isEmpty => tags.isEmpty && (note == null || note!.isEmpty);
+
+  /// أنواع الأكل (رز، دجاج…).
+  final Set<String> foods;
+  bool get isEmpty =>
+      tags.isEmpty && foods.isEmpty && (note == null || note!.isEmpty);
+
+  /// الكمية: صغير/وسط/كبير (والقديم خفيف/ثقيل).
+  String? get size => tags
+      .map(
+        (t) => switch (t) {
+          'خفيف' => 'صغير',
+          'ثقيل' => 'كبير',
+          _ => t,
+        },
+      )
+      .where(mealSizes.contains)
+      .firstOrNull;
+
+  MealLog copyWith({Set<String>? tags, String? note, Set<String>? foods}) =>
+      MealLog(
+        tags: tags ?? this.tags,
+        note: note ?? this.note,
+        foods: foods ?? this.foods,
+      );
+
+  /// نص قصير للسجل: «رز، دجاج · وسط · بيتي».
+  String get summary => [
+    if (foods.isNotEmpty) foods.join('، '),
+    ?size,
+    ...tags.where((t) => t == 'بيتي' || t == 'برّا'),
+    if (note?.isNotEmpty == true) note!,
+  ].join(' · ');
 
   Map<String, Object?> toJson() => {
     't': tags.toList(),
+    if (foods.isNotEmpty) 'f': foods.toList(),
     if (note != null && note!.isNotEmpty) 'n': note,
   };
   factory MealLog.fromJson(Map<String, Object?> j) => MealLog(
     tags: {for (final x in (j['t'] as List?) ?? const []) x as String},
+    foods: {for (final x in (j['f'] as List?) ?? const []) x as String},
     note: j['n'] as String?,
   );
 }
 
-const mealTags = ['بيتي', 'برّا', 'خفيف', 'ثقيل'];
+const mealTags = ['بيتي', 'برّا'];
+const mealSizes = ['صغير', 'وسط', 'كبير'];
+const mealFoods = [
+  'رز',
+  'دجاج',
+  'لحم',
+  'سمك',
+  'خبز',
+  'معكرونة',
+  'سلطة',
+  'خضار',
+  'شوربة',
+  'بقوليات',
+  'بيض',
+  'ألبان',
+  'فاكهة',
+  'معجنات',
+  'وجبة سريعة',
+  'حلى',
+];
 
 String _mealKey(Day d, String item) => 'meal.${d.key}.$item';
 
@@ -120,19 +173,28 @@ class MealLogRow extends ConsumerWidget {
             chip(t, log.tags.contains(t), () {
               final tags = {...log.tags};
               if (!tags.remove(t)) {
-                // بيتي/برّا وخفيف/ثقيل: وحدة من كل زوج.
-                final pair = switch (t) {
-                  'بيتي' => 'برّا',
-                  'برّا' => 'بيتي',
-                  'خفيف' => 'ثقيل',
-                  _ => 'خفيف',
-                };
                 tags
-                  ..remove(pair)
+                  ..remove(t == 'بيتي' ? 'برّا' : 'بيتي')
                   ..add(t);
               }
-              save(MealLog(tags: tags, note: log.note));
+              save(log.copyWith(tags: tags));
             }),
+          for (final z in mealSizes)
+            chip(z, log.size == z, () {
+              final tags = {...log.tags}
+                ..removeAll([...mealSizes, 'خفيف', 'ثقيل']);
+              if (log.size != z) tags.add(z);
+              save(log.copyWith(tags: tags));
+            }),
+          chip(
+            log.foods.isEmpty ? 'وش أكلت؟' : log.foods.join('، '),
+            log.foods.isNotEmpty,
+            () async {
+              final f = await pickFoods(context, log.foods);
+              if (f != null) await save(log.copyWith(foods: f));
+            },
+            icon: Icons.restaurant_outlined,
+          ),
           chip(
             log.note?.isNotEmpty == true ? log.note! : 'ملاحظة',
             log.note?.isNotEmpty == true,
@@ -162,7 +224,7 @@ class MealLogRow extends ConsumerWidget {
                 ),
               );
               ctrl.dispose();
-              if (v != null) await save(MealLog(tags: log.tags, note: v));
+              if (v != null) await save(log.copyWith(note: v));
             },
             icon: Icons.edit_outlined,
           ),
@@ -172,50 +234,127 @@ class MealLogRow extends ConsumerWidget {
   }
 }
 
-/// «+ سناك»: لمسة وحدة، مثل الماء.
+/// «وش أكلت؟»: اختيار متعدد من أنواع الأكل.
+Future<Set<String>?> pickFoods(BuildContext context, Set<String> initial) {
+  final sel = {...initial};
+  return showModalBottomSheet<Set<String>>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHeader('وش أكلت؟', subtitle: 'اختر واحد أو أكثر'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final f in mealFoods)
+                    FilterChip(
+                      label: Text(f),
+                      selected: sel.contains(f),
+                      onSelected: (_) => set(
+                        () => sel.contains(f) ? sel.remove(f) : sel.add(f),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              PrimaryButton(
+                label: 'تم',
+                onPressed: () => Navigator.pop(ctx, sel),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// «+ سناك» أو «أكلت شي»: لمسة وحدة، مثل الماء، مع الكمية.
 Future<void> showSnackSheet(
   BuildContext context,
   WidgetRef ref,
   Day date,
 ) async {
   final ctrl = TextEditingController();
-  const quick = ['تمر وقهوة', 'فاكهة', 'مكسرات', 'حلى', 'معجنات', 'زبادي'];
+  const quick = [
+    'تمر وقهوة',
+    'فاكهة',
+    'مكسرات',
+    'شوكولاتة',
+    'حلى',
+    'معجنات',
+    'زبادي',
+    'مشروب غازي',
+  ];
+  String? size;
   final v = await showModalBottomSheet<String>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        8,
-        16,
-        16 + MediaQuery.viewInsetsOf(ctx).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SheetHeader('سناك', subtitle: 'تسجيل بس، بدون سعرات'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final q in quick)
-                SmallButton(label: q, onTap: () => Navigator.pop(ctx, q)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: ctrl,
-            decoration: const InputDecoration(hintText: 'أو اكتب وش أكلت'),
-            onSubmitted: (t) => Navigator.pop(ctx, t.trim()),
-          ),
-          const SizedBox(height: 12),
-          PrimaryButton(
-            label: 'سجّل',
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-          ),
-        ],
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          16 + MediaQuery.viewInsetsOf(ctx).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetHeader('أكلت شي', subtitle: 'تسجيل بس، بدون سعرات'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final z in mealSizes)
+                  ChoiceChip(
+                    label: Text(z),
+                    selected: size == z,
+                    onSelected: (_) => set(() => size = size == z ? null : z),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final q in quick)
+                  SmallButton(
+                    label: q,
+                    onTap: () =>
+                        Navigator.pop(ctx, size == null ? q : '$q · $size'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              decoration: const InputDecoration(hintText: 'أو اكتب وش أكلت'),
+              onSubmitted: (t) => Navigator.pop(ctx, t.trim()),
+            ),
+            const SizedBox(height: 12),
+            PrimaryButton(
+              label: 'سجّل',
+              onPressed: () {
+                final t = ctrl.text.trim();
+                Navigator.pop(
+                  ctx,
+                  t.isEmpty || size == null ? t : '$t · $size',
+                );
+              },
+            ),
+          ],
+        ),
       ),
     ),
   );

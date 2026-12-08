@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../data/repository.dart';
 import '../car/car_model.dart';
+import '../day/meals.dart' show mealLogOf, snacksOf;
 import '../health/ranges.dart';
 
 // ---------------------------------------------------------------------------
@@ -278,6 +279,8 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   if (prayer.points.isNotEmpty) out.add(prayer);
   final contacts = contactsSeries(data);
   if (contacts.points.isNotEmpty) out.add(contacts);
+  final food = mealsSeries(data);
+  if (food.points.isNotEmpty) out.add(food);
   // 4) السيارة.
   final car = carSeries(data.meta);
   if (car.points.isNotEmpty) out.add(car);
@@ -623,6 +626,54 @@ LogSeries prayerSeries(AppData data) {
     kind: LogKind.done,
     group: 'habits',
     cols: [for (final n in order) LogCol(n, prayerTitles[n]!)],
+    points: pts,
+  );
+}
+
+Day? _tryDay(String s) {
+  try {
+    return Day.parse(s);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// الأكل: الوجبات (وش أكلت وكم) والسناك، بدون سعرات.
+LogSeries mealsSeries(AppData data) {
+  const cols = [
+    ('meal:breakfast', 'الفطور'),
+    ('meal:lunch', 'الغداء'),
+    ('meal:dinner', 'العشاء'),
+    ('snack', 'سناك'),
+  ];
+  final pts = <LogPoint>[];
+  for (final e in data.meta.entries) {
+    final k = e.key;
+    if (k.startsWith('meal.')) {
+      final parts = k.split('.');
+      if (parts.length < 3) continue;
+      final day = _tryDay(parts[1]);
+      final item = parts.sublist(2).join('.');
+      if (day == null || !cols.any((c) => c.$1 == item)) continue;
+      final m = mealLogOf(data.meta, day, item);
+      if (m.isEmpty) continue;
+      pts.add(LogPoint(date: day, col: item, text: m.summary));
+    } else if (k.startsWith('snack.') && k != 'snack.enabled') {
+      final day = _tryDay(k.substring(6));
+      if (day == null) continue;
+      for (final (m, t) in snacksOf(data.meta, day)) {
+        pts.add(LogPoint(date: day, col: 'snack', at: m, text: t));
+      }
+    }
+  }
+  pts.sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'food',
+    title: 'الأكل',
+    icon: 'meal',
+    kind: LogKind.done,
+    group: 'habits',
+    cols: [for (final c in cols) LogCol(c.$1, c.$2)],
     points: pts,
   );
 }

@@ -11,6 +11,7 @@ import '../meds/meds.dart' show medsOf, takeMed, takePrn;
 import 'breathe_sheet.dart' show showBreatheDialog;
 import 'day_screen.dart' show waterLabel;
 import 'move_sheet.dart' show showMoveDialog;
+import 'meals.dart' show showSnackSheet;
 import 'reorder_sheet.dart' show showReorderSheet;
 import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
@@ -34,6 +35,7 @@ const _types = [
   ('car', 'السيارة', Icons.directions_car_outlined),
   ('call', 'اتصال مهم', Icons.call_outlined),
   ('med', 'دواء', Icons.medication_outlined),
+  ('food', 'أكلت شي', Icons.cookie_outlined),
   ('tired', 'تعبان', Icons.sick_outlined),
   ('emergency', 'طارئ', Icons.emergency_outlined),
   ('other', 'غيره', Icons.more_horiz),
@@ -71,6 +73,10 @@ Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
   );
   // «غفوة»: نفس «بنام الحين»، والتطبيق كله يدخل وضع النوم.
   if (next == 'nap' && context.mounted) await showSleepNowSheet(context, ref);
+  // «أكلت شي»: سناك بالنوع والكمية، بدون بطاقة ولا إعادة ترتيب.
+  if (next == 'food' && context.mounted) {
+    await showSnackSheet(context, ref, ref.read(todayProvider));
+  }
 }
 
 class _SuddenSheet extends ConsumerStatefulWidget {
@@ -126,8 +132,8 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       final on = t == x;
       return InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => x.$1 == 'nap'
-            ? Navigator.pop(context, 'nap')
+        onTap: () => x.$1 == 'nap' || x.$1 == 'food'
+            ? Navigator.pop(context, x.$1)
             : setState(() {
                 _type = x;
                 if (x.$1 == 'other' || (x.$1 == 'med' && meds.isEmpty)) {
