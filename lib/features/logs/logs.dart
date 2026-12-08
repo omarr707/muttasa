@@ -301,7 +301,16 @@ LogSeries? _itemSeries(
   final hasSecs = logs.any((l) => (l.actualSeconds ?? 0) > 0);
   // قراءات الصحة، وكميات «كم قريت؟» والصفحات والادخار.
   final reading = logs.any((l) => l.value != null);
-  final hkk = hk?.kind;
+  // القاعدة انحذفت؟ نخمّن النوع من العنوان.
+  final hkk =
+      hk?.kind ??
+      (category != 'health'
+          ? null
+          : latest.title?.contains('ضغط') == true
+          ? HealthCheckKind.pressure
+          : latest.title?.contains('سكر') == true
+          ? HealthCheckKind.glucose
+          : HealthCheckKind.other);
   // السكر: value2 سياق القياس، مو رقم ثاني.
   final twoNums = hkk == null
       ? logs.any((l) => l.value2 != null)
@@ -363,7 +372,7 @@ LogSeries? _itemSeries(
       ),
   ];
   final title = hk?.title ?? (latest.title ?? id);
-  final hkKind = hk?.kind;
+  final hkKind = hkk;
   return LogSeries(
     id: id,
     title: title,
@@ -614,4 +623,55 @@ bool hasLogPage(PlanItem i, AppData data) {
         l.status == ItemStatus.done &&
         seriesIdOfKey(l.itemKey, category: l.category) == id,
   );
+}
+
+/// أطول سلسلة أيام متتالية فيها تسجيل.
+int longestStreak(List<LogPoint> pts) {
+  final days = {
+    for (final p in pts)
+      if (!p.missed) p.date,
+  }.toList()..sort();
+  var best = 0, run = 0;
+  Day? prev;
+  for (final d in days) {
+    run = prev != null && prev.next == d ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = d;
+  }
+  return best;
+}
+
+/// الكمية في النقطة: صفحات النطاق (من–إلى)، أو الرقم.
+num? amountOf(LogSeries s, LogPoint p) {
+  if (p.v == null) return null;
+  if (s.kind == LogKind.pair && s.unit == 'صفحة' && p.v2 != null) {
+    return p.v2! - p.v! + 1;
+  }
+  return p.v;
+}
+
+/// الرقم الكبير أعلى صفحة السجل: (الرقم، وصفه).
+(String, String) headlineOf(LogSeries s, List<LogPoint> pts, int days) {
+  final ok = pts.where((p) => !p.missed).toList();
+  final dayCount = {for (final p in ok) p.date}.length;
+  String n(num v) => nums(
+    v is int || v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1),
+  );
+  if (s.group == 'health' &&
+      (s.kind == LogKind.number || s.kind == LogKind.pair)) {
+    final st = statsOf(s, ok, days);
+    return (fmtLogValue(s, st.avg, st.avg2), 'المتوسط · ${s.unit ?? ''}');
+  }
+  switch (s.kind) {
+    case LogKind.minutes:
+      final total = ok.fold<num>(0, (a, p) => a + (p.v ?? 0));
+      return (fmtDurShort(total.round()), 'المجموع');
+    case LogKind.number || LogKind.pair:
+      final total = ok.fold<num>(0, (a, p) => a + (amountOf(s, p) ?? 0));
+      if (total > 0 && s.unit != null) return (n(total), s.unit!);
+      if (total > 0) return (n(total), 'المجموع');
+      return (nums('$dayCount من $days'), 'يوم');
+    default:
+      return (nums('$dayCount من $days'), 'يوم سجّلت فيه');
+  }
 }

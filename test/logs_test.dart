@@ -82,7 +82,7 @@ void main() {
     final all = {for (final s in allSeries(data)) s.id: s};
     final p = all['health:p']!;
     expect(p.kind, LogKind.pair);
-    expect(cellText(p, p.points.single), '120/80');
+    expect(cellText(p, p.points.single), '120/80 · طبيعي');
     final w = all['water']!;
     expect(w.points.single.v, 1.5);
     final work = all['work']!;
