@@ -11,6 +11,7 @@ import '../car/car_model.dart' show carOf;
 import '../health/ranges.dart';
 import 'log_page.dart';
 import 'logs.dart';
+import '../settings/plus_page.dart' show requirePlus;
 import 'report_pdf.dart';
 
 const _groupTitles = {
@@ -236,6 +237,7 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
             onPressed: _busy || picked.isEmpty
                 ? null
                 : () async {
+                    if (!requirePlus(context, ref)) return;
                     setState(() => _busy = true);
                     try {
                       await shareLogReport(

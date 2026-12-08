@@ -178,6 +178,10 @@ void main() {
     // البطاقة تفتح إعدادها (مثل صحتي)، نحفظه كما هو.
     await tester.tap(find.text('احفظ').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    // التواصل من المسار، ونتخطاه بدون أحد.
+    expect(find.text('مين تبغى تتواصل معه؟'), findsOneWidget);
     await tester.tap(find.text('جهّز جدولي'));
     await tester.pumpAndSettle();
     expect(find.text('جدولك جاهز'), findsOneWidget);

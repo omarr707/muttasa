@@ -820,14 +820,18 @@ class SettingsGroup extends StatelessWidget {
             border: Border.all(color: c.line),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Divider(height: 1, indent: 16, endIndent: 16, color: c.line),
-                children[i],
+          // Material شفاف عشان لمسة ListTile تبان فوق لون البطاقة.
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0)
+                    Divider(height: 1, indent: 16, endIndent: 16, color: c.line),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],

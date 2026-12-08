@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../health/limits_sheet.dart';
 import '../health/ranges.dart';
 import 'logs.dart';
+import '../settings/plus_page.dart' show requirePlus;
 import 'report_pdf.dart';
 
 /// أوقات المتابعة الصحية المعتمدة من قواعدك.
@@ -139,6 +140,7 @@ class _LogPageState extends ConsumerState<LogPage> {
             onPressed: _busy || pts.isEmpty
                 ? null
                 : () async {
+                    if (!requirePlus(context, ref)) return;
                     setState(() => _busy = true);
                     try {
                       await shareLogReport(

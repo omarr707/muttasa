@@ -12,7 +12,9 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/cloud/cloud.dart';
 import '../../state/providers.dart';
+import '../../services/plus.dart';
 import 'account_page.dart';
+import 'plus_page.dart';
 import 'feedback_sheet.dart' show appVersion;
 import 'settings_screen.dart';
 
@@ -116,6 +118,14 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
+    final subscribed = ref.watch(
+      appDataProvider.select((d) => (d.meta[plusProductKey] ?? '').isNotEmpty),
+    );
+    final plus = subscribed
+        ? ('مشترك', 'شكرًا لدعمك')
+        : testersFree
+        ? ('مفتوح لك', 'أنت من المختبرين: كل المزايا مجانًا')
+        : ('٧ أيام مجانًا', '«المحلّل»، تقرير PDF، والإضافات المتقدمة');
     final prof = ref.watch(appDataProvider.select((d) => d.profile));
     if (prof == null) return const SizedBox.shrink();
     final ctrl = ref.read(appDataProvider.notifier);
@@ -232,40 +242,44 @@ class ProfileScreen extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: c.accentSoft,
-            borderRadius: BorderRadius.circular(R.lg),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.workspace_premium_outlined, color: c.accent),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('الاشتراك', style: T.cardTitle),
-                    Text(
-                      'مزايا إضافية للمشتركين',
-                      style: T.meta.copyWith(color: c.ink2),
-                    ),
-                  ],
+        InkWell(
+          borderRadius: BorderRadius.circular(R.lg),
+          onTap: () => pushPage(context, const PlusPage()),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: c.accentSoft,
+              borderRadius: BorderRadius.circular(R.lg),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.workspace_premium_outlined, color: c.accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('مُتَّسَع بلس', style: T.cardTitle),
+                      Text(plus.$2, style: T.meta.copyWith(color: c.ink2)),
+                    ],
+                  ),
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.card,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    plus.$1,
+                    style: T.label.copyWith(color: c.accent),
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: c.card,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text('قريبًا', style: T.label.copyWith(color: c.accent)),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 16),

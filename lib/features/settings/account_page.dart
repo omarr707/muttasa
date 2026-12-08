@@ -178,9 +178,9 @@ class AccountPage extends ConsumerWidget {
       if (!context.mounted) return;
       if (!restore) {
         // شاشة تأكيد واضحة بعد الدخول، ثم نرجع للمكان اللي جا منه.
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const SignedInPage()),
-        );
+        await Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const SignedInPage()));
         if (pop && context.mounted) Navigator.of(context).maybePop();
         return;
       }

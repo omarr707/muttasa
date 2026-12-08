@@ -15,7 +15,9 @@ import '../../state/providers.dart';
 import '../health/ranges.dart' show ReadingLevel;
 import '../logs/log_page.dart' show healthLookupOf;
 import '../logs/logs.dart';
+import '../../services/plus.dart' show plusUnlockedProvider;
 import '../settings/account_page.dart';
+import '../settings/plus_page.dart' show PlusPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'week_summary.dart' show insightsOf;
 
@@ -263,7 +265,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
       final code = e.details is Map ? (e.details as Map)['error'] : null;
       setState(
         () => _error = switch (code) {
-          'limit' => 'خلصت تحاليل هالأسبوع (${nums(4)}). ترجع بعد أيام.',
+          'limit' => 'خلصت تحاليل هالأسبوع (${nums(3)}). ترجع بعد أيام.',
           'not_configured' => 'المحلّل للحين ما تفعّل في الخادم.',
           'auth' => 'سجّل دخولك من جديد وجرّب.',
           'refusal' => 'ما قدر المحلّل يحلل هالمرة. جرّب بعدين.',
@@ -291,7 +293,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
     final at = DateTime.tryParse('${info?['at']}');
     final left = info == null
         ? null
-        : ((info['limit'] as num? ?? 4) - (info['used'] as num? ?? 0)).toInt();
+        : ((info['limit'] as num? ?? 3) - (info['used'] as num? ?? 0)).toInt();
 
     Widget head(String sub) => Row(
       children: [
@@ -310,7 +312,25 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
     );
 
     final children = <Widget>[];
-    if (!CloudController.available || !cloud.signedIn) {
+    if (!ref.watch(plusUnlockedProvider)) {
+      children.addAll([
+        head('يقرأ أسبوعك ويطلع لك 3 ملاحظات واقتراح'),
+        const SizedBox(height: 10),
+        Text(
+          'من مزايا «مُتَّسَع بلس». جرّبه ${nums(7)} أيام مجانًا.',
+          style: T.meta.copyWith(color: c.ink2),
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SmallButton(
+            label: 'اعرف أكثر',
+            primary: true,
+            onTap: () => pushPage(context, const PlusPage()),
+          ),
+        ),
+      ]);
+    } else if (!CloudController.available || !cloud.signedIn) {
       children.addAll([
         head('يقرأ أسبوعك ويطلع لك 3 ملاحظات واقتراح'),
         const SizedBox(height: 10),
