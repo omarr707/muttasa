@@ -1,3 +1,4 @@
+import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
 import 'features/day/sleep_now.dart' show sleepNowOf;
 import 'dart:async';
@@ -134,14 +135,16 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       final now = ref.read(nowMinuteProvider);
       NotificationService.instance.reschedule(
         notificationWindow(
-          engine,
-          s,
-          today,
-          now,
-          goals: ref.read(appDataProvider).goals,
-          sleepNow: sleepNowOf(ref.read(appDataProvider).meta),
-          alarms: alarmKeysOf(ref.read(appDataProvider).meta),
-        )..addAll(carNotifications(ref.read(appDataProvider).meta, today)),
+            engine,
+            s,
+            today,
+            now,
+            goals: ref.read(appDataProvider).goals,
+            sleepNow: sleepNowOf(ref.read(appDataProvider).meta),
+            alarms: alarmKeysOf(ref.read(appDataProvider).meta),
+          )
+          ..addAll(carNotifications(ref.read(appDataProvider).meta, today))
+          ..addAll(plusNotifications(ref.read(appDataProvider).meta, today)),
       );
       unawaited(syncHomeWidget(engine.day(today), now));
     });

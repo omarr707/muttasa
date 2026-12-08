@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../progress/plus_offer.dart';
 import '../progress/analyst.dart' show AnalystCard;
 import '../progress/week_summary.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -54,6 +55,7 @@ class _StatsViewState extends State<StatsView> {
         _Range.week => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const PlusOfferCard(),
             _WeekStats(date: widget.date),
             const AnalystCard(),
             WeekSummary(date: widget.date),

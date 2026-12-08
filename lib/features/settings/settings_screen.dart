@@ -18,6 +18,8 @@ import '../routine/labels.dart';
 import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
 import 'outings_screen.dart';
+import 'plus_page.dart';
+import '../../services/plus.dart' show testersFree;
 import 'season_screens.dart';
 
 void pushPage(BuildContext context, Widget page) =>
@@ -179,6 +181,15 @@ class SettingsScreen extends ConsumerWidget {
                         : 'بدون حساب',
                   ].join(' · '),
                   onTap: () => context.push('/profile'),
+                ),
+                // الاشتراك يبان في الإعدادات بعد (المكان اللي يدوّر فيه الناس).
+                SettingsRow(
+                  icon: Icons.workspace_premium_outlined,
+                  title: 'مُتَّسَع بلس',
+                  subtitle: testersFree
+                      ? 'الاشتراك · مفتوح لك كمختبر'
+                      : 'الاشتراك والباقات',
+                  onTap: () => pushPage(context, const PlusPage()),
                 ),
                 SettingsRow(
                   icon: Icons.lock_outline,
