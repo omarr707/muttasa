@@ -11,4 +11,11 @@ void main() {
     final version = line.split(':')[1].trim().split('+').first;
     expect(appVersion, version);
   });
+
+  test('رابط الملاحظات: المسافات %20 مو +', () {
+    final u = mailtoUrl('ملاحظة مُتَّسَع: خلل', 'سطر أول\nسطر ثاني');
+    expect(u, startsWith('mailto:info@muttasa.app?subject='));
+    expect(u.contains('+'), isFalse);
+    expect(u, contains('%20'));
+  });
 }

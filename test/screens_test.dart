@@ -392,6 +392,9 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     final repo = Repository(AppDatabase.memory(), 'test');
+    // تلميحات أول مرة لها اختبارها؛ هنا نعتبرها مشافة.
+    final d0 = data ?? sample();
+    final seeded = d0.copyWith(meta: {'tips.seen': '1', ...d0.meta});
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -401,7 +404,7 @@ void main() {
               File('assets/defaults/config.json').readAsStringSync(),
             ),
           ),
-          initialDataProvider.overrideWithValue(data ?? sample()),
+          initialDataProvider.overrideWithValue(seeded),
           clockProvider.overrideWith(
             clock ?? (friday ? FridayClock.new : FixedClock.new),
           ),
@@ -1307,9 +1310,10 @@ void main() {
 
   testWidgets('الجولة 18: بنام الحين', (tester) async {
     await pumpApp(tester, brightness: Brightness.dark);
-    await tester.tap(find.byTooltip('إضافة'));
+    // «بنام الحين» صارت «غفوة» داخل «صار شي» بس.
+    await tester.tap(find.text('صار شي').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بنام الحين'));
+    await tester.tap(find.text('غفوة').last);
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -1421,9 +1425,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('إضافة'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('صار شي الحين'));
+    await tester.tap(find.text('صار شي').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('اتصال مهم').last);
     await tester.pumpAndSettle();

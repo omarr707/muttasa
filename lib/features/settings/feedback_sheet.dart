@@ -13,7 +13,7 @@ import '../../services/crash_log.dart';
 const supportEmail = 'info@muttasa.app';
 
 /// لازم يطابق version في pubspec.yaml (اختبار app_version_test يتأكد).
-const appVersion = '0.27.0';
+const appVersion = '0.28.0';
 
 /// رابط البريد بمسافات سليمة (%20 مو +).
 String mailtoUrl(String subject, String body) =>
