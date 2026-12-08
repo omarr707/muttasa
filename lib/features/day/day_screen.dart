@@ -1362,7 +1362,7 @@ class _RailDot extends StatelessWidget {
 
 /// صف العادات الخفيفة: الماء بعدّاده، والتنفس والوقفة.
 /// «٤ من ٨»: الأكواب المشروبة من الهدف (عدد التذكيرات منفصل عنه).
-String _waterLabel(WidgetRef ref, Day date, List<ReminderLine> lines) {
+String waterLabel(WidgetRef ref, Day date, List<ReminderLine> lines) {
   final rc = ref
       .watch(engineProvider)
       .rulesOn(date)
@@ -1391,14 +1391,6 @@ class _HabitChips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final water = plan.lines.where((l) => l.kind == LineKind.water).toList();
-    final breaths = plan.lines
-        .where((l) => l.kind == LineKind.breathe)
-        .toList();
-    final breathe =
-        breaths.where((l) => !l.done).firstOrNull ?? breaths.firstOrNull;
-    final stands = plan.lines.where((l) => l.kind == LineKind.stand).toList();
-    final nextStand = stands.where((l) => !l.done).firstOrNull;
     final today = ref.watch(todayProvider);
     final quits = date == today
         ? ref.watch(
@@ -1414,18 +1406,9 @@ class _HabitChips extends ConsumerWidget {
     final snackOn = ref.watch(
       appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
     );
-    if (water.isEmpty &&
-        breathe == null &&
-        stands.isEmpty &&
-        quits.isEmpty &&
-        meals.isEmpty) {
+    if (quits.isEmpty && meals.isEmpty) {
       return const SizedBox.shrink();
     }
-    final standDone = ref.watch(
-      appDataProvider.select(
-        (d) => d.logs[recordKey(date, 'stand')]?.value ?? 0,
-      ),
-    );
     Widget chip({
       required IconData icon,
       required String label,
@@ -1483,52 +1466,7 @@ class _HabitChips extends ConsumerWidget {
         child: Row(
           spacing: 8,
           children: [
-            if (water.isNotEmpty)
-              chip(
-                icon: Icons.water_drop,
-                label: _waterLabel(ref, date, water),
-                bg: c.waterSoft,
-                fg: c.water,
-                onTap: () => showWaterSheet(context, ref, date),
-                trailing: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: c.water,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.add, size: 16, color: c.card),
-                ),
-              ),
-            if (breathe != null) ...[
-              chip(
-                icon: Icons.air,
-                label: breaths.length > 1
-                    ? 'تنفّس ${fmtCount(breaths.where((l) => l.done).length, breaths.length)}'
-                    : 'تنفّس',
-                done: breaths.every((l) => l.done),
-                onTap: () => showBreatheDialog(
-                  context,
-                  ref,
-                  date,
-                  lineKey: breathe.done ? null : breathe.key,
-                ),
-              ),
-            ],
-            if (stands.isNotEmpty) ...[
-              chip(
-                icon: Icons.accessibility_new,
-                label: standDone > 0 ? 'حركة ${nums(standDone)}' : 'حركة',
-                done: stands.every((l) => l.done),
-                onTap: () => showMoveDialog(
-                  context,
-                  ref,
-                  date,
-                  lineKey: nextStand?.key,
-                  seed: standDone,
-                ),
-              ),
-            ],
+            // الماء والتنفّس والحركة صارت في «صار شي › سجّل سريع» (بدون تكرار).
             if (meals.isNotEmpty) ...[
               chip(
                 icon: Icons.restaurant,

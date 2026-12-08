@@ -7,6 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../services/fx.dart';
 import '../../state/providers.dart';
+import '../day/wake_reflow.dart' show reflowAfterWake;
 import '../day/day_screen.dart' show endedFilter;
 import '../day/night.dart' show journalOf, journalQuestionFor, saveJournal;
 import '../day/light_day_sheet.dart'
@@ -1025,12 +1026,23 @@ class _NapSleeping extends ConsumerWidget {
     );
 
     Future<void> woke() async {
+      final slept = s.start;
       final got = await endSleepNow(ref);
+      // تأخرت على الدوام؟ نأخّره لصحيانك + الطريق.
+      final moved = await reflowAfterWake(ref, slept);
       if (!context.mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
       _leave(context);
-      if (got >= 3) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('نمت ${fmtDurShort(got)} · انحسبت في «نومك»')),
+      final parts = [
+        if (got >= 3) 'نمت ${fmtDurShort(got)} · انحسبت في «نومك»',
+        ?moved,
+      ];
+      if (parts.isNotEmpty) {
+        messenger?.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 6),
+            content: Text(parts.join('\n')),
+          ),
         );
       }
     }

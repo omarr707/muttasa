@@ -10,6 +10,7 @@ import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
 import 'message_sheet.dart' show showMessageSheet;
+import 'wake_reflow.dart' show hasRealArrive;
 
 class _Action {
   const _Action(this.icon, this.label, this.run, {this.danger = false});
@@ -61,7 +62,10 @@ Future<void> showItemSheet(
     // الدوام الثابت: «وصلت» و«طلعت» الفعلية تعيد ترتيب اليوم حولها.
     if (!off && !flexible && date == today) {
       final now = ref.read(nowMinuteProvider);
-      final arrived = engine.arrivedAt(date);
+      // الوصول «المتوقع» بعد الغفوة مو وصول فعلي: «داومت الحين» يبقى.
+      final arrived = hasRealArrive(ref.read(appDataProvider), date)
+          ? engine.arrivedAt(date)
+          : null;
       final leftKey = recordKey(date, workLeaveKey);
       final left = ref.read(appDataProvider).overrides[leftKey]?.start;
       Future<void> set(String key, int m, String why) => ctrl.setOverride(
@@ -261,9 +265,7 @@ Future<void> showItemSheet(
           if (context.mounted) {
             toast(
               context,
-              alarm
-                  ? 'صار تذكير عادي'
-                  : 'بنبّهك بصوت قصير وقت «${i.title}»',
+              alarm ? 'صار تذكير عادي' : 'بنبّهك بصوت قصير وقت «${i.title}»',
             );
           }
         },

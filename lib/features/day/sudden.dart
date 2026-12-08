@@ -8,7 +8,13 @@ import '../../services/fx.dart';
 import '../../state/providers.dart';
 import '../car/car_page.dart' show logCarFromSudden;
 import '../meds/meds.dart' show medsOf, takeMed, takePrn;
+import 'breathe_sheet.dart' show showBreatheDialog;
+import 'day_screen.dart' show waterLabel;
+import 'move_sheet.dart' show showMoveDialog;
 import 'reorder_sheet.dart' show showReorderSheet;
+import 'wake_reflow.dart' show hasRealArrive;
+import 'sleep_now.dart' show showSleepNowSheet;
+import 'water_sheet.dart' show showWaterSheet;
 
 // ---------------------------------------------------------------------------
 // «صار شي»: شي ما كان في جدولك ويبدأ الحين (ضيوف، مشوار مستعجل، طارئ…).
@@ -22,6 +28,7 @@ const suddenIcon = 'bolt';
 bool isSudden(PlanItem i) => i.icon == suddenIcon && i.oneOffId != null;
 
 const _types = [
+  ('nap', 'غفوة', Icons.bedtime_outlined),
   ('guests', 'ضيوف', Icons.groups_outlined),
   ('errand', 'مشوار', Icons.route_outlined),
   ('car', 'السيارة', Icons.directions_car_outlined),
@@ -56,12 +63,14 @@ String _keepKey(String id) => 'sudden.keep.$id';
 
 /// الورقة السريعة: وش صار؟ (مربعات كبيرة) ثم سطر واحد حسب النوع.
 Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
-  await showModalBottomSheet<void>(
+  final next = await showModalBottomSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     builder: (_) => const _SuddenSheet(),
   );
+  // «غفوة»: نفس «بنام الحين»، والتطبيق كله يدخل وضع النوم.
+  if (next == 'nap' && context.mounted) await showSleepNowSheet(context, ref);
 }
 
 class _SuddenSheet extends ConsumerStatefulWidget {
@@ -116,12 +125,14 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       final on = t == x;
       return InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => setState(() {
-          _type = x;
-          if (x.$1 == 'other' || (x.$1 == 'med' && meds.isEmpty)) {
-            _titleFocus.requestFocus();
-          }
-        }),
+        onTap: () => x.$1 == 'nap'
+            ? Navigator.pop(context, 'nap')
+            : setState(() {
+                _type = x;
+                if (x.$1 == 'other' || (x.$1 == 'med' && meds.isEmpty)) {
+                  _titleFocus.requestFocus();
+                }
+              }),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -165,6 +176,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       onSave: _save,
       children: [
         ?_workTile(context),
+        const _QuickLog(),
+        Text('صار شي في يومي', style: T.label.copyWith(color: c.muted)),
+        const SizedBox(height: 6),
         KeyedSubtree(
           key: _typeKey,
           child: GridView.count(
@@ -322,7 +336,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     final start = works.map((i) => i.start).reduce((a, b) => a < b ? a : b);
     final end = works.map((i) => i.end).reduce((a, b) => a > b ? a : b);
     final ov = ref.watch(appDataProvider).overrides;
-    final arrived = ov[recordKey(today, workArriveKey)]?.start;
+    final arrived = hasRealArrive(ref.read(appDataProvider), today)
+        ? ov[recordKey(today, workArriveKey)]?.start
+        : null;
     final left = ov[recordKey(today, workLeaveKey)]?.start;
     final follow = cfgs.any((w) => w.leaveFollowsArrive);
     final c = context.c;
@@ -893,6 +909,134 @@ class SuddenFab extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// «سجّل سريع»: الماء والتنفّس والحركة بعدّادها. تسجّل على طول وتغطي أقرب
+/// تذكير جاي، بدون بطاقة «صار شي» ولا إعادة ترتيب اليوم.
+class _QuickLog extends ConsumerWidget {
+  const _QuickLog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final today = ref.watch(todayProvider);
+    final plan = ref.watch(dayPlanProvider(today));
+    final water = plan.lines.where((l) => l.kind == LineKind.water).toList();
+    final breaths = plan.lines
+        .where((l) => l.kind == LineKind.breathe)
+        .toList();
+    final stands = plan.lines.where((l) => l.kind == LineKind.stand).toList();
+    final standDone = ref.watch(
+      appDataProvider.select(
+        (d) => d.logs[recordKey(today, 'stand')]?.value ?? 0,
+      ),
+    );
+    final cup = ref.watch(
+      appDataProvider.select((d) => d.settings.lastWaterMl),
+    );
+
+    Widget tile({
+      required IconData icon,
+      required String label,
+      required String count,
+      required VoidCallback onTap,
+      VoidCallback? onLong,
+      Color? fg,
+    }) => Expanded(
+      child: Material(
+        color: c.sunk,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          onLongPress: onLong,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Column(
+              children: [
+                Icon(icon, size: 22, color: fg ?? c.ink2),
+                const SizedBox(height: 2),
+                Text(label, style: T.label.copyWith(color: c.ink)),
+                Text(count, style: T.micro.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('سجّل سريع', style: T.label.copyWith(color: c.muted)),
+          const SizedBox(height: 6),
+          Row(
+            spacing: 8,
+            children: [
+              tile(
+                icon: Icons.water_drop,
+                fg: c.water,
+                label: 'ماء',
+                count: water.isEmpty
+                    ? nums('+$cup مل')
+                    : waterLabel(ref, today, water),
+                onTap: () async {
+                  final ctrl = ref.read(appDataProvider.notifier);
+                  await ctrl.addWater(today, cup);
+                  if (!context.mounted) return;
+                  toast(
+                    context,
+                    nums('شربت $cup مل'),
+                    actionLabel: 'تراجع',
+                    onAction: () => ctrl.undoWater(today),
+                  );
+                },
+                onLong: () {
+                  showWaterSheet(context, ref, today);
+                },
+              ),
+              tile(
+                icon: Icons.air,
+                label: 'تنفّس',
+                count: breaths.isEmpty
+                    ? 'دقيقة'
+                    : fmtCount(
+                        breaths.where((l) => l.done).length,
+                        breaths.length,
+                      ),
+                onTap: () {
+                  final next = breaths.where((l) => !l.done).firstOrNull;
+                  showBreatheDialog(context, ref, today, lineKey: next?.key);
+                },
+              ),
+              tile(
+                icon: Icons.accessibility_new,
+                label: 'حركة',
+                count: stands.isEmpty
+                    ? (standDone > 0 ? nums('$standDone') : 'دقيقتين')
+                    : fmtCount(
+                        stands.where((l) => l.done).length,
+                        stands.length,
+                      ),
+                onTap: () {
+                  final next = stands.where((l) => !l.done).firstOrNull;
+                  showMoveDialog(
+                    context,
+                    ref,
+                    today,
+                    lineKey: next?.key,
+                    seed: standDone,
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
