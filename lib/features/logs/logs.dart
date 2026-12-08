@@ -150,6 +150,9 @@ LogStats statsOf(LogSeries s, List<LogPoint> pts, int rangeDays) {
 String fmtLogValue(LogSeries s, num? v, [num? v2]) {
   if (v == null) return '—';
   return switch (s.kind) {
+    LogKind.pair when v2 != null && s.unit == 'صفحة' => nums(
+      'ص ${v.round()}–${v2.round()}',
+    ),
     LogKind.pair when v2 != null => nums('${v.round()}/${v2.round()}'),
     LogKind.minutes => fmtDurShort(v.round()),
     LogKind.count => nums('${v.round()}'),
@@ -227,7 +230,12 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
     (groups[id] ??= []).add(l);
   }
   for (final e in groups.entries) {
-    final s = _itemSeries(e.key, e.value, health);
+    final s = _itemSeries(
+      e.key,
+      e.value,
+      health,
+      unit: data.meta['log.unit.${e.key}'],
+    );
     if (s != null) out.add(s);
   }
   // 2) الماء: باللتر في اليوم.
@@ -253,7 +261,12 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
 /// عناوين أوقات المتابعة الصحية من القاعدة: id ← أوقاتها المعتمدة.
 typedef HealthLookup = HealthCheck? Function(String id);
 
-LogSeries? _itemSeries(String id, List<ItemLog> logs, HealthLookup? health) {
+LogSeries? _itemSeries(
+  String id,
+  List<ItemLog> logs,
+  HealthLookup? health, {
+  String? unit,
+}) {
   if (logs.isEmpty) return null;
   logs.sort((a, b) {
     final c = b.date.compareTo(a.date);
@@ -265,7 +278,8 @@ LogSeries? _itemSeries(String id, List<ItemLog> logs, HealthLookup? health) {
       ? health?.call(id.substring('health:'.length))
       : null;
   final hasSecs = logs.any((l) => (l.actualSeconds ?? 0) > 0);
-  final reading = category == 'health' && logs.any((l) => l.value != null);
+  // قراءات الصحة، وكميات «كم قريت؟» والصفحات والادخار.
+  final reading = logs.any((l) => l.value != null);
   final kind = reading
       ? (logs.any((l) => l.value2 != null) ? LogKind.pair : LogKind.number)
       : hasSecs
@@ -311,7 +325,7 @@ LogSeries? _itemSeries(String id, List<ItemLog> logs, HealthLookup? health) {
     title: title,
     icon: hkKind?.icon ?? _iconGuess(id, category),
     kind: kind,
-    unit: hkKind?.unit,
+    unit: hkKind?.unit ?? unit,
     group: _groupOf(id, category),
     cols: colList,
     points: points,

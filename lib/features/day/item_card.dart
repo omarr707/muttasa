@@ -16,6 +16,7 @@ import 'ask_row.dart';
 import 'breathe_sheet.dart';
 import 'fun.dart';
 import 'health_sheet.dart';
+import 'amount_log.dart' show amountKindOf, showAmountLogSheet;
 import 'item_sheet.dart';
 import 'meals.dart' show MealLogRow;
 import 'message_sheet.dart';
@@ -91,11 +92,14 @@ class ItemCard extends ConsumerWidget {
       }
       await ctrl.markDone(date, i);
       if (context.mounted) {
+        final amount = amountKindOf(i);
         toast(
           context,
           'تمّت ✓ ${i.title}',
-          actionLabel: 'تراجع',
-          onAction: () => ctrl.undo(date, i.key),
+          actionLabel: amount?.ask ?? 'تراجع',
+          onAction: amount != null
+              ? () => showAmountLogSheet(context, ref, i, date)
+              : () => ctrl.undo(date, i.key),
         );
       }
     }

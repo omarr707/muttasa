@@ -9,6 +9,7 @@ import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
+import 'amount_log.dart' show amountKindOf, logUnitKey, showAmountLogSheet;
 import 'message_sheet.dart' show showMessageSheet;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
@@ -186,6 +187,16 @@ Future<void> showItemSheet(
           () => ctrl.markDone(date, i),
         ),
       );
+      final amount = amountKindOf(i);
+      if (amount != null) {
+        actions.add(
+          _Action(
+            Icons.edit_note,
+            'تمت · ${amount.ask}',
+            () => showAmountLogSheet(context, ref, i, date),
+          ),
+        );
+      }
       actions.add(
         _Action(Icons.history, 'تمت في وقت آخر', () async {
           final at = await pickTime(
@@ -804,9 +815,9 @@ Future<void> showPagesSheet(
                   label: 'سجّل',
                   onPressed: () {
                     Navigator.pop(ctx);
-                    ref
-                        .read(appDataProvider.notifier)
-                        .markDone(date, i, value: from, value2: to);
+                    final ctrl = ref.read(appDataProvider.notifier);
+                    ctrl.markDone(date, i, value: from, value2: to);
+                    ctrl.setMeta(logUnitKey(seriesIdOf(i)), 'صفحة');
                   },
                 ),
               ],
