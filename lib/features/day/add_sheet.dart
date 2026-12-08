@@ -37,20 +37,9 @@ const _big = [
   _Tile('عادة', Icons.auto_stories_outlined, 'تتكرر', extra: _Extra.habit),
 ];
 
-/// الباقي صفوف بوصف قصير.
+/// الباقي صفوف بوصف قصير. «+» للي جاي بس؛ اللي صار الحين (غفوة، مفاجئ)
+/// بابه «صار شي» (المنهجية: المداخل).
 const _rows = [
-  _Tile(
-    'بنام الحين',
-    Icons.bedtime_outlined,
-    'نوم مؤقت بمنبه، والتنبيهات تسكت إلا الصلاة',
-    extra: _Extra.sleepNow,
-  ),
-  _Tile(
-    'صار شي الحين',
-    Icons.bolt,
-    'شي مفاجئ ما كان في جدولك، يبدأ الحين',
-    extra: _Extra.sudden,
-  ),
   _Tile(
     'دواء',
     Icons.medication_outlined,
@@ -169,7 +158,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, size: 20, color: c.muted),
+              EnterChevron(size: 20, color: c.muted),
             ],
           ),
         ),

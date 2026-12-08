@@ -50,8 +50,12 @@ class LogPoint {
     this.missed = false,
     this.level,
     this.sub,
+    this.itemKey,
   });
   final Day date;
+
+  /// مفتاح العنصر لو التسجيل من بطاقة في يومي (يسمح بالتصحيح من صفحة السجل).
+  final String? itemKey;
   final String col;
 
   /// دقيقة التنفيذ الفعلية.
@@ -360,6 +364,7 @@ LogSeries? _itemSeries(
     for (final l in logs)
       LogPoint(
         date: l.date,
+        itemKey: l.itemKey,
         col: l.itemKey.contains('#')
             ? l.itemKey.split('#').sublist(1).join('#')
             : '',

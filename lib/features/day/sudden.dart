@@ -41,6 +41,22 @@ const _types = [
   ('other', 'غيره', Icons.more_horiz),
 ];
 
+/// فعل النهاية لكل نوع (معجم المنهجية): «انتهيت» ما تناسب كل شي.
+const _endVerbs = {
+  'nap': 'صحيت',
+  'guests': 'راحوا الضيوف',
+  'errand': 'رجعت',
+  'car': 'انحلّت',
+  'call': 'خلصت المكالمة',
+  'tired': 'تحسّنت',
+};
+
+/// الأنواع اللحظية: ما لها نهاية، نصحح وقتها بس.
+const _instant = {'med', 'food'};
+
+/// فعل النهاية لنوع المفاجئ.
+String suddenEndVerb(String type) => _endVerbs[type] ?? 'خلص';
+
 /// «السيارة»: وش صار فيها، ومدته المتوقعة (null = ما أدري).
 const _carKinds = [
   ('بنزين', Icons.local_gas_station_outlined, 15),
@@ -431,7 +447,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_left, color: c.muted),
+              EnterChevron(color: c.muted),
             ],
           ),
         ),
@@ -589,6 +605,8 @@ class SuddenCard extends ConsumerWidget {
     final plan = ref.watch(dayPlanProvider(date));
     final ended = meta[_endKey(id)] != null || date != today || now >= i.end;
     final type = suddenTypeOf(i);
+    final verb = suddenEndVerb(type.$1);
+    final instant = _instant.contains(type.$1);
 
     // البنود اللي تأثرت: تتداخل مع وقته وللحين ما ردّيت عليها.
     final affected = ended || meta[_keepKey(id)] != null
@@ -668,37 +686,73 @@ class SuddenCard extends ConsumerWidget {
             children: [
               SheetHeader(i.title),
               Text(
-                '${type.$2} · ${fmtRange(i.start, i.end)}'
-                '${meta[_endKey(id)] == null ? ' · انقفل على وقته' : ''}',
+                instant
+                    ? (type.$1 == 'med'
+                          ? 'أخذت الجرعة ${fmtTime(i.start % minutesPerDay)}'
+                          : '${type.$2} · ${fmtTime(i.start % minutesPerDay)}')
+                    : '${type.$2} · ${fmtRange(i.start, i.end)}'
+                          '${meta[_endKey(id)] == null ? ' · انقفل على وقته' : ''}',
                 style: T.meta.copyWith(color: c.muted),
               ),
               const SizedBox(height: 6),
-              if (date == today && now > i.start)
+              if (instant)
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  leading: const Icon(Icons.flag_outlined),
-                  title: Text('انتهيت الحين (${fmtTime(now)})'),
-                  onTap: () {
+                  leading: Icon(type.$3),
+                  title: Text(
+                    type.$1 == 'med' ? 'غيّر وقت الجرعة' : 'غيّر الوقت',
+                  ),
+                  onTap: () async {
                     Navigator.pop(ctx);
-                    finish(now);
+                    final at = await pickTime(
+                      context,
+                      initial: i.start % minutesPerDay,
+                      title: type.$1 == 'med' ? 'متى أخذتها؟' : 'متى؟',
+                    );
+                    final o = one();
+                    if (at == null || o == null) return;
+                    await ctrl.updateOneOff(
+                      OneOff(
+                        id: o.id,
+                        kind: o.kind,
+                        title: o.title,
+                        date: o.date,
+                        start: at,
+                        duration: o.duration,
+                        icon: o.icon,
+                        note: o.note,
+                      ),
+                    );
+                  },
+                )
+              else ...[
+                if (date == today && now > i.start)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    leading: Icon(type.$3),
+                    title: Text('$verb الحين (${fmtTime(now)})'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      finish(now);
+                    },
+                  ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: const Icon(Icons.schedule),
+                  title: Text('$verb في وقت ثاني'),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final at = await pickTime(
+                      context,
+                      initial: i.end % minutesPerDay,
+                      title: 'متى؟',
+                    );
+                    if (at != null) {
+                      await finish(at < i.start ? at + minutesPerDay : at);
+                    }
                   },
                 ),
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                leading: const Icon(Icons.schedule),
-                title: const Text('انتهى في وقت ثاني'),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  final at = await pickTime(
-                    context,
-                    initial: i.end % minutesPerDay,
-                    title: 'متى انتهى؟',
-                  );
-                  if (at != null) {
-                    await finish(at < i.start ? at + minutesPerDay : at);
-                  }
-                },
-              ),
+              ],
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                 leading: Icon(Icons.delete_outline, color: Colors.red.shade400),
@@ -718,7 +772,7 @@ class SuddenCard extends ConsumerWidget {
     );
 
     return GestureDetector(
-      onTap: ended ? endedSheet : null,
+      onTap: ended || instant ? endedSheet : null,
       child: Container(
         decoration: BoxDecoration(
           color: ended ? c.nowSoft.withValues(alpha: .55) : c.nowSoft,
@@ -813,13 +867,13 @@ class SuddenCard extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      if (!ended) ...[
+                      if (!ended && !instant) ...[
                         const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
                               child: SmallButton(
-                                label: 'انتهيت',
+                                label: verb,
                                 primary: true,
                                 onTap: finish,
                               ),

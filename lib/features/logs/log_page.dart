@@ -437,22 +437,40 @@ class _Table extends StatelessWidget {
         ),
       );
     }
-    TableRow row(List<String> cells, {bool head = false}) => TableRow(
+    TableRow row(
+      List<String> cells, {
+      bool head = false,
+      VoidCallback? onTap,
+    }) => TableRow(
       decoration: BoxDecoration(color: head ? c.sunk : null),
       children: [
         for (final t in cells)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Text(
-              t,
-              style: (head ? T.micro : T.meta).copyWith(
-                color: head ? c.muted : c.ink,
-                fontWeight: head ? FontWeight.w600 : null,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Text(
+                t,
+                style: (head ? T.micro : T.meta).copyWith(
+                  color: head ? c.muted : c.ink,
+                  fontWeight: head ? FontWeight.w600 : null,
+                ),
               ),
             ),
           ),
       ],
     );
+    // الصف اللي فيه تسجيلات من بطاقات يومي: الضغط يفتح التصحيح (القاعدة 5).
+    VoidCallback? editOf(Day d) {
+      final keys = {
+        for (final l in byDay[d]!.values)
+          for (final p in l)
+            if (p.itemKey != null) p.itemKey!,
+      };
+      if (keys.isEmpty) return null;
+      return () => showLogEditSheet(context, series, d, keys.toList());
+    }
     final table = Table(
       defaultColumnWidth: const IntrinsicColumnWidth(),
       border: TableBorder.symmetric(inside: BorderSide(color: c.line)),
@@ -466,7 +484,7 @@ class _Table extends StatelessWidget {
                   .map((p) => cellText(s, p))
                   .join('، ')
                   .ifEmpty('—'),
-          ]),
+          ], onTap: editOf(d)),
       ],
     );
     return Container(
@@ -521,4 +539,151 @@ class _LimitsRow extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// تصحيح تسجيلات يوم من صفحة السجل: الوقت، الرقم، أو الحذف (مع «تراجع»).
+Future<void> showLogEditSheet(
+  BuildContext context,
+  LogSeries s,
+  Day d,
+  List<String> keys,
+) => showModalBottomSheet<void>(
+  useRootNavigator: true,
+  context: context,
+  builder: (ctx) => Consumer(
+    builder: (ctx, ref, _) {
+      final c = ctx.c;
+      final data = ref.watch(appDataProvider);
+      final ctrl = ref.read(appDataProvider.notifier);
+      final logs = [
+        for (final k in keys) ?data.logs[recordKey(d, k)],
+      ]..sort((a, b) => (a.doneAt ?? 0).compareTo(b.doneAt ?? 0));
+      final scale = s.health?.scale ?? 1;
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SheetHeader('${s.title} · ${fmtDayShort(d)}'),
+              if (logs.isEmpty)
+                Text('ما فيه شي هنا', style: T.meta.copyWith(color: c.muted)),
+              for (final l in logs) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 2),
+                  child: Text(
+                    [
+                      if (l.doneAt != null) fmtTime(l.doneAt! % minutesPerDay),
+                      if (l.value != null)
+                        nums(
+                          scale == 1
+                              ? '${l.value}'
+                              : (l.value! / scale).toStringAsFixed(1),
+                        ),
+                      if (l.status == ItemStatus.skipped) 'فاتت',
+                    ].join(' · '),
+                    style: T.cardTitle,
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    SmallButton(
+                      icon: Icons.schedule,
+                      label: 'غيّر الوقت',
+                      onTap: () async {
+                        final at = await pickTime(
+                          ctx,
+                          initial: (l.doneAt ?? l.plannedStart ?? 12 * 60) %
+                              minutesPerDay,
+                          title: 'متى؟',
+                        );
+                        if (at != null) {
+                          await ctrl.restoreLog(l.copyWith(doneAt: at));
+                        }
+                      },
+                    ),
+                    if (l.value != null)
+                      SmallButton(
+                        icon: Icons.edit_outlined,
+                        label: 'غيّر الرقم',
+                        onTap: () async {
+                          final v = await _askNumber(
+                            ctx,
+                            scale == 1
+                                ? '${l.value}'
+                                : (l.value! / scale).toStringAsFixed(1),
+                          );
+                          if (v != null) {
+                            await ctrl.restoreLog(
+                              l.copyWith(value: (v * scale).round()),
+                            );
+                          }
+                        },
+                      ),
+                    SmallButton(
+                      icon: Icons.delete_outline,
+                      label: 'احذفه',
+                      onTap: () async {
+                        await ctrl.undo(d, l.itemKey);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          toast(
+                            context,
+                            'انحذف التسجيل',
+                            actionLabel: 'تراجع',
+                            onAction: () => ctrl.restoreLog(l),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    },
+  ),
+);
+
+Future<num?> _askNumber(BuildContext context, String initial) async {
+  final t = TextEditingController(text: initial);
+  final v = await showDialog<num>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('الرقم الصحيح'),
+      content: TextField(
+        controller: t,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            ctx,
+            num.tryParse(
+              t.text
+                  .trim()
+                  .replaceAll('٫', '.')
+                  .replaceAllMapped(
+                    RegExp('[٠-٩]'),
+                    (m) => '${m[0]!.codeUnitAt(0) - 0x0660}',
+                  ),
+            ),
+          ),
+          child: const Text('احفظ'),
+        ),
+      ],
+    ),
+  );
+  t.dispose();
+  return v;
 }

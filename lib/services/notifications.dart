@@ -318,6 +318,26 @@ class NotificationService {
         false;
   }
 
+  /// هل التنبيهات مسموحة الحين؟ (null = ما نقدر نعرف، مثل الاختبارات)
+  Future<bool?> enabled() async {
+    try {
+      await init();
+      final androidImpl = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (androidImpl != null) {
+        return await androidImpl.areNotificationsEnabled();
+      }
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      if (ios != null) return (await ios.checkPermissions())?.isEnabled;
+    } catch (_) {}
+    return null;
+  }
+
   /// يستبدل كل التنبيهات المعلّقة بالخطة الجديدة. المعرّف مشتق من (date, itemKey).
   Future<void> reschedule(List<PlannedNotification> list) async {
     if (!_ready) return;

@@ -13,7 +13,12 @@ import '../../services/crash_log.dart';
 const supportEmail = 'info@muttasa.app';
 
 /// لازم يطابق version في pubspec.yaml (اختبار app_version_test يتأكد).
-const appVersion = '0.27.0';
+const appVersion = '0.28.0';
+
+/// رابط البريد بمسافات سليمة (%20 مو +).
+String mailtoUrl(String subject, String body) =>
+    'mailto:$supportEmail?subject=${Uri.encodeComponent(subject)}'
+    '&body=${Uri.encodeComponent(body)}';
 
 /// «أرسل ملاحظة»: نوعها، نصها، ومعها آخر الأعطال إذا وافق.
 Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {
@@ -91,11 +96,9 @@ Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {
       ..writeln(CrashLog.recent());
   }
   if (supportEmail.isNotEmpty) {
-    final uri = Uri(
-      scheme: 'mailto',
-      path: supportEmail,
-      queryParameters: {'subject': 'ملاحظة مُتَّسَع: $kind', 'body': '$body'},
-    );
+    // ترميز يدوي: queryParameters تحوّل المسافات إلى «+» وتطلع كذا في
+    // تطبيق البريد.
+    final uri = Uri.parse(mailtoUrl('ملاحظة مُتَّسَع: $kind', '$body'));
     if (await launchUrl(uri)) return;
   }
   await SharePlus.instance.share(

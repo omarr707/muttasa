@@ -217,6 +217,14 @@ Future<void> logReading(
                                   : v2,
                             );
                             if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              toast(
+                                context,
+                                nums('سجّلنا ${item.title} ✓'),
+                                actionLabel: 'تراجع',
+                                onAction: () => ctrl.undo(date, item.key),
+                              );
+                            }
                           },
                   ),
                 ],

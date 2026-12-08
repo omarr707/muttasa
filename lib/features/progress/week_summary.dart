@@ -189,8 +189,21 @@ class WeekSummary extends ConsumerWidget {
         : (ranked.last.key, ranked.last.value.$1, ranked.last.value.$2);
     final notes = insightsOf(data, today, health: health);
 
+    final joined = data.profile == null
+        ? 0
+        : today.difference(data.profile!.joinDay);
     if (tiles.isEmpty && notes.isEmpty && best == null) {
-      return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: EmptyHint(
+          icon: Icons.insights_outlined,
+          title: 'ملخص أسبوعك',
+          when: joined < 3
+              ? 'بعد ${nums(3)} أيام من التسجيل يطلع هنا ملخص أسبوعك، '
+                    'وبعد أسبوعين نبدأ نلاحظ أشياء في يومك.'
+              : 'سجّل من بطاقات يومي (تمّ، كم قريت، قراءة…) ويطلع هنا ملخصها.',
+        ),
+      );
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -232,6 +245,17 @@ class WeekSummary extends ConsumerWidget {
                     ),
                   ),
               ],
+            ),
+          ],
+          if (notes.isEmpty && joined < 14) ...[
+            const SizedBox(height: 12),
+            EmptyHint(
+              icon: Icons.insights,
+              title: 'لاحظنا',
+              when: nums(
+                'بعد ${14 - joined} يوم نبدأ نلاحظ أشياء من سجلّك '
+                '(مثل: نومك وأثره على يومك).',
+              ),
             ),
           ],
           if (notes.isNotEmpty) ...[

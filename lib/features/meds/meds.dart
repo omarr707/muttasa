@@ -240,7 +240,17 @@ class MedLineTile extends ConsumerWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      onPressed: () => takeMed(ref, date, line.key),
+                      onPressed: () async {
+                        await takeMed(ref, date, line.key);
+                        if (context.mounted) {
+                          toast(
+                            context,
+                            'أخذت ${line.hideName ? 'الجرعة' : line.title} ✓',
+                            actionLabel: 'تراجع',
+                            onAction: () => undoMed(ref, date, line.key),
+                          );
+                        }
+                      },
                       child: const Text('أخذته'),
                     ),
                   ),
@@ -1091,7 +1101,7 @@ class _TimeRow extends StatelessWidget {
                 else
                   Padding(
                     padding: const EdgeInsets.all(12),
-                    child: Icon(Icons.chevron_right, size: 18, color: c.muted),
+                    child: EnterChevron(size: 18, color: c.muted),
                   ),
               ],
             ),

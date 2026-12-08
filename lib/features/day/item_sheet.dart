@@ -183,7 +183,7 @@ Future<void> showItemSheet(
       actions.add(
         _Action(
           Icons.check_circle_outline,
-          'تمت',
+          'تمّ',
           () => ctrl.markDone(date, i),
         ),
       );
@@ -193,14 +193,14 @@ Future<void> showItemSheet(
           _Action(
             Icons.edit_note,
             amount == AmountKind.minutes
-                ? 'تمت وسجّل الدقائق'
-                : 'تمت وسجّل الصفحات',
+                ? 'تمّ وسجّل الدقائق'
+                : 'تمّ وسجّل الصفحات',
             () => showAmountLogSheet(context, ref, i, date),
           ),
         );
       }
       actions.add(
-        _Action(Icons.history, 'تمت في وقت آخر', () async {
+        _Action(Icons.history, 'تمّ في وقت ثاني', () async {
           final at = await pickTime(
             context,
             initial: i.start,

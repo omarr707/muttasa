@@ -217,7 +217,7 @@ class _ReviewRow extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           _Choice(
-            label: 'سوّيتها',
+            label: 'تمّ',
             icon: Icons.check,
             on: done,
             onColor: NightInk.good,

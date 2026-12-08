@@ -209,6 +209,11 @@ Future<void> showCarDoneSheet(
         onSave: () async {
           final t = what.text.trim();
           if (t.isEmpty) return;
+          // «تراجع» يرجّع السيارة كما كانت (السجل والعداد والمهام).
+          final snap = {
+            for (final k in const ['car.config', 'car.tasks', carLogKey])
+              k: ref.read(appDataProvider).meta[k] ?? '',
+          };
           await addCarEntry(
             ref,
             CarEntry(
@@ -224,6 +229,19 @@ Future<void> showCarDoneSheet(
           );
           Fx.tap();
           if (ctx.mounted) Navigator.pop(ctx);
+          if (context.mounted) {
+            toast(
+              context,
+              'سجّلنا «$t» في سيارتي ✓',
+              actionLabel: 'تراجع',
+              onAction: () async {
+                final ctrl = ref.read(appDataProvider.notifier);
+                for (final e in snap.entries) {
+                  await ctrl.setMeta(e.key, e.value);
+                }
+              },
+            );
+          }
         },
         children: [
           if (task == null) ...[
@@ -467,10 +485,10 @@ class CarPage extends ConsumerWidget {
           style: T.meta.copyWith(color: hot ? c.now : c.muted),
         ),
         trailing: t.paper
-            ? Icon(Icons.chevron_left, color: c.muted)
+            ? EnterChevron(color: c.muted)
             : TextButton(
                 onPressed: () => showCarDoneSheet(context, ref, task: t),
-                child: const Text('سوّيتها'),
+                child: const Text('خلّصتها'),
               ),
         onTap: () => showCarTaskSheet(context, ref, t),
       );
@@ -564,7 +582,7 @@ class _LogLink extends StatelessWidget {
               style: T.body,
             ),
           ),
-          Icon(Icons.chevron_left, color: c.muted),
+          EnterChevron(color: c.muted),
         ],
       ),
     );
@@ -677,7 +695,7 @@ class CarDayCard extends ConsumerWidget {
                   SmallButton(
                     primary: true,
                     icon: Icons.check,
-                    label: 'سوّيتها',
+                    label: 'خلّصتها',
                     onTap: () => showCarDoneSheet(context, ref, task: due.task),
                   ),
                   SmallButton(

@@ -419,7 +419,7 @@ class _ListTile extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: c.muted),
+            EnterChevron(color: c.muted),
           ],
         ),
       ),

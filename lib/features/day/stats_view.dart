@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../progress/analyst.dart' show AnalystCard;
 import '../progress/week_summary.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -43,7 +44,7 @@ class _StatsViewState extends State<StatsView> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Segmented<_Range>(
           values: _Range.values,
-          labels: const ['الأسبوع', 'شهري', 'سنوي'],
+          labels: const ['أسبوع', 'شهر', 'سنة'],
           selected: _range,
           onChanged: (r) => setState(() => _range = r),
           small: true,
@@ -54,6 +55,7 @@ class _StatsViewState extends State<StatsView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _WeekStats(date: widget.date),
+            const AnalystCard(),
             WeekSummary(date: widget.date),
             HealthWeekSection(date: widget.date),
             TimeWeekSection(date: widget.date),
@@ -72,7 +74,7 @@ class _StatsViewState extends State<StatsView> {
                     Icon(Icons.edit_note),
                     SizedBox(width: 10),
                     Expanded(child: Text('دفتري', style: T.cardTitle)),
-                    Icon(Icons.chevron_right),
+                    EnterChevron(),
                   ],
                 ),
               ),

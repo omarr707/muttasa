@@ -105,7 +105,7 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_left, color: c.muted),
+              EnterChevron(color: c.muted),
             ],
           ),
         ),
@@ -158,12 +158,12 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
           const SizedBox(height: 8),
         ],
         if (all.isEmpty)
-          MCard(
-            child: Text(
-              'لما تسجّل قراءة أو دواء أو نوم أو مؤقت، يطلع سجله هنا يوم بيوم، '
-              'وتقدر تطلّع منه تقرير PDF.',
-              style: T.meta.copyWith(color: c.muted),
-            ),
+          const EmptyHint(
+            icon: Icons.history,
+            title: 'سجلّاتك',
+            when:
+                'أول ما تسجّل شي (تمّ، قراءة، دواء، نوم) يطلع سجله هنا يوم بيوم، '
+                'وتقدر تطلّع منه تقرير PDF.',
           ),
         for (final g in _groupTitles.keys)
           if (groups[g] != null) ...[
