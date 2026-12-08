@@ -16,6 +16,7 @@ import 'ask_row.dart';
 import 'breathe_sheet.dart';
 import 'fun.dart';
 import 'health_sheet.dart';
+import 'amount_log.dart' show amountKindOf, showAmountLogSheet;
 import 'item_sheet.dart';
 import 'meals.dart' show MealLogRow;
 import 'message_sheet.dart';
@@ -91,11 +92,14 @@ class ItemCard extends ConsumerWidget {
       }
       await ctrl.markDone(date, i);
       if (context.mounted) {
+        final amount = amountKindOf(i);
         toast(
           context,
           'تمّت ✓ ${i.title}',
-          actionLabel: 'تراجع',
-          onAction: () => ctrl.undo(date, i.key),
+          actionLabel: amount?.ask ?? 'تراجع',
+          onAction: amount != null
+              ? () => showAmountLogSheet(context, ref, i, date)
+              : () => ctrl.undo(date, i.key),
         );
       }
     }
@@ -1138,25 +1142,41 @@ class ReminderLineTile extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
               Flexible(
-                child: Text(
-                  [
-                    if (showTime) fmtTime(line.minute),
-                    line.title,
-                    if (line.kind == LineKind.commute) ...[
-                      if ((int.tryParse(line.subtitle ?? '') ?? 0) > 0)
-                        fmtDuration(int.parse(line.subtitle!)),
-                      if (!line.done &&
-                          commuteIdea(commuteModeOf(line.key), date).isNotEmpty)
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      [
+                        if (showTime) fmtTime(line.minute),
+                        line.title,
+                        if (line.kind == LineKind.commute &&
+                            (int.tryParse(line.subtitle ?? '') ?? 0) > 0)
+                          fmtDuration(int.parse(line.subtitle!)),
+                      ].join(' · '),
+                      overflow: TextOverflow.ellipsis,
+                      style: T.micro.copyWith(
+                        color: line.done ? c.muted : c.ink2,
+                        fontWeight: FontWeight.w400,
+                        decoration: line.done
+                            ? TextDecoration.lineThrough
+                            : null,
+                        decorationColor: c.muted,
+                      ),
+                    ),
+                    // اقتراح الطريق بسطر لحاله عشان ما ينقص.
+                    if (line.kind == LineKind.commute &&
+                        !line.done &&
+                        commuteIdea(commuteModeOf(line.key), date).isNotEmpty)
+                      Text(
                         commuteIdea(commuteModeOf(line.key), date),
-                    ],
-                  ].join(' · '),
-                  overflow: TextOverflow.ellipsis,
-                  style: T.micro.copyWith(
-                    color: line.done ? c.muted : c.ink2,
-                    fontWeight: FontWeight.w400,
-                    decoration: line.done ? TextDecoration.lineThrough : null,
-                    decorationColor: c.muted,
-                  ),
+                        maxLines: 2,
+                        style: T.micro.copyWith(
+                          color: c.muted,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),

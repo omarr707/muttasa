@@ -175,6 +175,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('الرياضة'));
     await tester.pumpAndSettle();
+    // البطاقة تفتح إعدادها (مثل صحتي)، نحفظه كما هو.
+    await tester.tap(find.text('احفظ').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('جهّز جدولي'));
     await tester.pumpAndSettle();
     expect(find.text('جدولك جاهز'), findsOneWidget);

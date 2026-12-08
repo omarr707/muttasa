@@ -13,6 +13,7 @@ import 'free_time_sheet.dart';
 import 'item_card.dart';
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
+import 'missed_sheet.dart' show showMissedSheet;
 import 'item_sheet.dart';
 
 /// هل العنصر «أب» يحتوي ما يقع داخل وقته؟ الدوام والتزاماتي (الجامعة والنادي)
@@ -199,6 +200,17 @@ class ParentFrame extends ConsumerWidget {
     ];
     final doneCount = items.where((x) => x.isDoneLike).length;
     final complete = frameComplete(i, children);
+    final missedHere = isToday && now >= i.end
+        ? items
+              .where(
+                (x) =>
+                    x.counted &&
+                    x.track != TrackMode.auto &&
+                    x.status == ItemStatus.pending &&
+                    x.end <= now,
+              )
+              .toList()
+        : const <PlanItem>[];
 
     // صفوف الجسم بالترتيب، مع الاستراحة وخط الحين والنهاية.
     final rows = <(int, Widget)>[];
@@ -507,6 +519,34 @@ class ParentFrame extends ConsumerWidget {
                     ),
                   ),
                 ),
+                // انتهى الإطار وفيه شي ما تأكد: سطر واحد يجمعها بدل ما تبقى معلّقة.
+                if (missedHere.isNotEmpty)
+                  InkWell(
+                    onTap: () => showMissedSheet(context, ref, date),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        12,
+                        0,
+                        12,
+                        8,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.history, size: 16, color: c.amber),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              nums(
+                                'فاتك ${missedHere.length} من ${i.title} · راجعها',
+                              ),
+                              style: T.meta.copyWith(color: c.amber),
+                            ),
+                          ),
+                          Icon(Icons.chevron_left, size: 18, color: c.amber),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (inside && !complete) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1029,12 +1069,33 @@ class _HealthHead extends ConsumerWidget {
   }
 }
 
+/// سياقات خطوط «أنت هنا» داخل الإطارات الظاهرة الحين (لـ «ارجع للحين»).
+final frameNowContexts = <BuildContext>{};
+
 /// خط «الحين» داخل الإطار: نقطة تنبض وخط مرجاني (الأخضر للمنجز فقط).
-class _NowRow extends StatelessWidget {
+class _NowRow extends StatefulWidget {
   const _NowRow({required this.minute});
   final int minute;
   @override
+  State<_NowRow> createState() => _NowRowState();
+}
+
+class _NowRowState extends State<_NowRow> {
+  @override
+  void initState() {
+    super.initState();
+    frameNowContexts.add(context);
+  }
+
+  @override
+  void dispose() {
+    frameNowContexts.remove(context);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final minute = widget.minute;
     final c = context.c;
     return _Grid(
       time: minute,

@@ -160,7 +160,7 @@ class NotificationService {
   );
 
   NotificationDetails _details(PlannedNotification n) {
-    if (n.med || n.itemKey == 'sleepnow-alarm' && n.sound != null) {
+    if (n.med || n.sound != null) {
       final ch = _medChannel(n.sound);
       return NotificationDetails(
         android: AndroidNotificationDetails(
@@ -356,6 +356,7 @@ List<PlannedNotification> notificationWindow(
   List<Goal> goals = const [],
   bool? ios,
   SleepNow? sleepNow,
+  Set<String> alarms = const {},
 }) {
   final isIos = ios ?? defaultTargetPlatform == TargetPlatform.iOS;
   // «بنام الحين»: سكوت إلا الصلاة لين المنبه.
@@ -378,7 +379,7 @@ List<PlannedNotification> notificationWindow(
       extra: [
         ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
       ],
-    ).send.where((n) {
+    ).send.map((n) => withAlarm(n, alarms)).where((n) {
       if (quietNow(n)) return false;
       if (n.kind == NotifyKind.prayer || n.important) return true;
       return !naps.any(
@@ -423,6 +424,42 @@ List<PlannedNotification> notificationWindow(
     ),
   );
   return kept;
+}
+
+// ---------------------------------------------------------------------------
+// «نبّهني»: منبّه قصير (ست ثواني) بدل الإشعار العادي، تختاره لكل نشاط.
+// ---------------------------------------------------------------------------
+
+/// النشاط بدون رقم الجلسة: «habit:quran#2» ← «habit:quran».
+String alertKeyOf(String itemKey) => itemKey.split('#').first;
+
+String alarmMetaKey(String itemKey) => 'alert.${alertKeyOf(itemKey)}';
+
+/// الأنشطة اللي اخترت لها «نبّهني».
+Set<String> alarmKeysOf(Map<String, String> meta) => {
+  for (final e in meta.entries)
+    if (e.key.startsWith('alert.') && e.value == 'alarm')
+      e.key.substring('alert.'.length),
+};
+
+PlannedNotification withAlarm(PlannedNotification n, Set<String> alarms) {
+  if (n.med || n.sound != null || !alarms.contains(alertKeyOf(n.itemKey))) {
+    return n;
+  }
+  return PlannedNotification(
+    id: n.id,
+    date: n.date,
+    minute: n.minute,
+    kind: n.kind,
+    itemKey: n.itemKey,
+    title: n.title,
+    body: n.body,
+    actionable: n.actionable,
+    contact: n.contact,
+    suggestion: n.suggestion,
+    sound: MedTone.alarm.file,
+    important: true,
+  );
 }
 
 /// شاشة مساعدة: هل الإذن مطلوب؟

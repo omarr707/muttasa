@@ -130,8 +130,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   /// سياق «أنت هنا»: خط الليل، أو خط الحين، أو بطاقة العنصر الجاري.
   BuildContext? _nowContext() {
     final k = ref.read(nowTargetProvider)?.key;
+    final inFrame = frameNowContexts.where((c) => c.mounted).firstOrNull;
     return _nightHereKey.currentContext ??
         _hereKey.currentContext ??
+        inFrame ??
         (k == null
             ? null
             : _childKeys[k]?.currentContext ??
@@ -151,6 +153,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     if (n is! ScrollEndNotification && n is! ScrollUpdateNotification) {
       return false;
     }
+    _checkAway();
+    return false;
+  }
+
+  /// «ارجع للحين» تظهر بس لما «أنت هنا» برّا الشاشة فعلًا (بعد كل رسم
+  /// وكل تمرير، مو بس مع التمرير).
+  void _checkAway() {
+    if (!mounted) return;
     final isToday = ref.read(selectedDayProvider) == ref.read(todayProvider);
     var away = false;
     if (isToday && !_grid) {
@@ -163,7 +173,6 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       }
     }
     if (away != _awayFromNow) setState(() => _awayFromNow = away);
-    return false;
   }
 
   /// فتح التطبيق وهو نايم: شاشة النوم مباشرة («صحيت»).
@@ -283,6 +292,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    // بعد كل رسم (تأكيد بند، تغيّر الوقت): نتأكد إن «ارجع للحين» في محلها.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkAway());
     ref.listen(scrollToNowProvider, (_, _) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(null));
     });
@@ -503,7 +514,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                 ),
                               ),
                             IconButton(
-                              tooltip: _grid ? 'قائمة' : 'شبكة الساعات للسحب',
+                              tooltip: _grid ? 'قائمة' : 'رتّب يومي',
                               visualDensity: VisualDensity.compact,
                               color: _grid ? c.accent : c.ink2,
                               onPressed: () => setState(() => _grid = !_grid),
@@ -1063,10 +1074,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (e is PlanItem &&
           (framed.containsKey(e.key) ||
               (e.asFrame && _filter == _Filter.all))) {
-        final inside = isToday && now >= e.start && now < e.end;
         final complete = frameComplete(e, framed[e.key] ?? const []);
-        // المكتمل ينطوي تلقائيًا (ويبان باهت)، والجاري يفتح.
-        final openByDefault = inside && !complete;
+        // مفتوح دايمًا (المكتمل يبان باهت)، وينطوي بس لو ضغطته، ونتذكر.
+        final closedKey = 'frame.closed.${date.key}.${e.key}';
+        final openByDefault =
+            ref.watch(appDataProvider.select((d) => d.meta[closedKey])) != '1';
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
@@ -1090,10 +1102,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   keyFor: (k) => _childKeys.putIfAbsent(k, GlobalKey.new),
                   children: framed[e.key] ?? const [],
                   open: _frameOpen[e.key] ?? openByDefault,
-                  onToggle: () => setState(
-                    () => _frameOpen[e.key] =
-                        !(_frameOpen[e.key] ?? openByDefault),
-                  ),
+                  onToggle: () {
+                    final open = !(_frameOpen[e.key] ?? openByDefault);
+                    setState(() => _frameOpen[e.key] = open);
+                    ref
+                        .read(appDataProvider.notifier)
+                        .setMeta(closedKey, open ? '' : '1');
+                  },
                   hideDone: _hideDone.contains(e.key),
                   onToggleDone: () => setState(() {
                     if (!_hideDone.remove(e.key)) _hideDone.add(e.key);
@@ -1347,7 +1362,7 @@ class _RailDot extends StatelessWidget {
 
 /// صف العادات الخفيفة: الماء بعدّاده، والتنفس والوقفة.
 /// «٤ من ٨»: الأكواب المشروبة من الهدف (عدد التذكيرات منفصل عنه).
-String _waterLabel(WidgetRef ref, Day date, List<ReminderLine> lines) {
+String waterLabel(WidgetRef ref, Day date, List<ReminderLine> lines) {
   final rc = ref
       .watch(engineProvider)
       .rulesOn(date)
@@ -1376,14 +1391,6 @@ class _HabitChips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final water = plan.lines.where((l) => l.kind == LineKind.water).toList();
-    final breaths = plan.lines
-        .where((l) => l.kind == LineKind.breathe)
-        .toList();
-    final breathe =
-        breaths.where((l) => !l.done).firstOrNull ?? breaths.firstOrNull;
-    final stands = plan.lines.where((l) => l.kind == LineKind.stand).toList();
-    final nextStand = stands.where((l) => !l.done).firstOrNull;
     final today = ref.watch(todayProvider);
     final quits = date == today
         ? ref.watch(
@@ -1399,18 +1406,9 @@ class _HabitChips extends ConsumerWidget {
     final snackOn = ref.watch(
       appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
     );
-    if (water.isEmpty &&
-        breathe == null &&
-        stands.isEmpty &&
-        quits.isEmpty &&
-        meals.isEmpty) {
+    if (quits.isEmpty && meals.isEmpty) {
       return const SizedBox.shrink();
     }
-    final standDone = ref.watch(
-      appDataProvider.select(
-        (d) => d.logs[recordKey(date, 'stand')]?.value ?? 0,
-      ),
-    );
     Widget chip({
       required IconData icon,
       required String label,
@@ -1468,52 +1466,7 @@ class _HabitChips extends ConsumerWidget {
         child: Row(
           spacing: 8,
           children: [
-            if (water.isNotEmpty)
-              chip(
-                icon: Icons.water_drop,
-                label: _waterLabel(ref, date, water),
-                bg: c.waterSoft,
-                fg: c.water,
-                onTap: () => showWaterSheet(context, ref, date),
-                trailing: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: c.water,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.add, size: 16, color: c.card),
-                ),
-              ),
-            if (breathe != null) ...[
-              chip(
-                icon: Icons.air,
-                label: breaths.length > 1
-                    ? 'تنفّس ${fmtCount(breaths.where((l) => l.done).length, breaths.length)}'
-                    : 'تنفّس',
-                done: breaths.every((l) => l.done),
-                onTap: () => showBreatheDialog(
-                  context,
-                  ref,
-                  date,
-                  lineKey: breathe.done ? null : breathe.key,
-                ),
-              ),
-            ],
-            if (stands.isNotEmpty) ...[
-              chip(
-                icon: Icons.accessibility_new,
-                label: standDone > 0 ? 'حركة ${nums(standDone)}' : 'حركة',
-                done: stands.every((l) => l.done),
-                onTap: () => showMoveDialog(
-                  context,
-                  ref,
-                  date,
-                  lineKey: nextStand?.key,
-                  seed: standDone,
-                ),
-              ),
-            ],
+            // الماء والتنفّس والحركة صارت في «صار شي › سجّل سريع» (بدون تكرار).
             if (meals.isNotEmpty) ...[
               chip(
                 icon: Icons.restaurant,

@@ -11,6 +11,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'nap.dart' show recordNap;
 import '../night/night_page.dart' show NightMode, nightStateOf;
+import 'wake_reflow.dart' show napWorkWarning;
 import 'sleep_log.dart' show startSleep;
 
 // ---------------------------------------------------------------------------
@@ -361,12 +362,24 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Text(
-                                  'تصحى ${fmtTime(wakeAt % minutesPerDay)} · نومة ${fmtDurShort(napMins)}',
-                                  style: T.label.copyWith(
-                                    color: c.ink,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'تصحى ${fmtTime(wakeAt % minutesPerDay)} · نومة ${fmtDurShort(napMins)}',
+                                      style: T.label.copyWith(
+                                        color: c.ink,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    // الغفوة بتدخل على الدوام؟
+                                    if (napWorkWarning(ref, now, wakeAt)
+                                        case final warn?)
+                                      Text(
+                                        '$warn. بنأخّر دوامك لما تصحى.',
+                                        style: T.meta.copyWith(color: c.amber),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ],

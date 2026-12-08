@@ -9,9 +9,12 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../state/providers.dart';
 import 'item_sheet.dart';
+import 'parent_frame.dart' show isContainer;
 
-/// عرض «ساعات»: شبكة الساعات من الاستيقاظ إلى النوم. المرن له مقبض
-/// تسحبه لفوق أو تحت؛ المدة ثابتة، وعند الإفلات نفحص الثابت ونسأل عن الزحزحة.
+/// «رتّب يومي»: قائمة بالترتيب بدل شبكة الساعات. كل بند سطر واحد بوقته،
+/// الثابت عليه قفل، والفراغ خانة «فاضي» تسحب لها البند المرن.
+/// تفلته على خانة فاضية ياخذ أول وقتها، وعلى بند ياخذ الوقت بعده
+/// (ونفحص التعارض ونسأل عن الزحزحة مثل «انقل»).
 class HourGrid extends ConsumerStatefulWidget {
   const HourGrid({super.key, required this.date, required this.plan});
   final Day date;
@@ -20,28 +23,34 @@ class HourGrid extends ConsumerStatefulWidget {
   ConsumerState<HourGrid> createState() => _HourGridState();
 }
 
+/// سطر في القائمة: بند، أو فراغ، أو خط «الحين».
+sealed class _Row {
+  const _Row(this.at);
+  final int at;
+}
+
+class _ItemRow extends _Row {
+  _ItemRow(this.item) : super(item.start);
+  final PlanItem item;
+}
+
+class _GapRow extends _Row {
+  const _GapRow(super.at, this.end);
+  final int end;
+  int get mins => end - at;
+}
+
+class _NowRow extends _Row {
+  const _NowRow(super.at);
+}
+
 class _HourGridState extends ConsumerState<HourGrid> {
-  static const _pxPerMin = 1.8;
-  static const _minH = 18.0;
-
-  /// النهاية المرئية: العنصر القصير ياخذ ارتفاعًا أدنى، فنحسب تداخله به.
-  int _visEnd(PlanItem i) => i.end > i.start + (_minH / _pxPerMin).ceil()
-      ? i.end
-      : i.start + (_minH / _pxPerMin).ceil();
-  static const _gutter = 44.0;
-
-  String? _dragKey;
-  double _dragDy = 0;
-
-  /// التمرير التلقائي أثناء السحب قرب حافة الشاشة.
-  Timer? _edge;
-  double _pointerY = 0;
   final _nowKey = GlobalKey();
+  String? _dragging;
 
   @override
   void initState() {
     super.initState();
-    // اليوم الحالي: ننزل لخط «الآن».
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _nowKey.currentContext;
       if (ctx != null && mounted) {
@@ -54,84 +63,45 @@ class _HourGridState extends ConsumerState<HourGrid> {
     });
   }
 
-  @override
-  void dispose() {
-    _edge?.cancel();
-    super.dispose();
-  }
-
-  void _startEdgeScroll() {
-    _edge?.cancel();
-    _edge = Timer.periodic(const Duration(milliseconds: 16), (_) {
-      if (!mounted || _dragKey == null) return;
-      final pos = Scrollable.maybeOf(context)?.position;
-      if (pos == null) return;
-      final h = MediaQuery.of(context).size.height;
-      const zone = 110.0;
-      double v = 0;
-      if (_pointerY > h - zone - 80) {
-        v = 10 * ((_pointerY - (h - zone - 80)) / zone).clamp(0.2, 1.0);
-      } else if (_pointerY < zone + 60) {
-        v = -10 * (((zone + 60) - _pointerY) / zone).clamp(0.2, 1.0);
-      }
-      if (v == 0) return;
-      final to = (pos.pixels + v).clamp(
-        pos.minScrollExtent,
-        pos.maxScrollExtent,
-      );
-      final moved = to - pos.pixels;
-      if (moved == 0) return;
-      pos.jumpTo(to);
-      setState(() => _dragDy += moved);
-    });
-  }
-
-  /// يبدأ من الاستيقاظ، أو من أول التزام لو كان أبكر (مثل وردية ليلية).
-  int get _from {
-    final first = [
-      widget.plan.wake,
-      for (final i in widget.plan.items)
-        if (i.kind != ItemKind.work || i.start >= 0) i.start,
-    ].reduce((a, b) => a < b ? a : b);
-    return ((first.clamp(0, minutesPerDay) ~/ 5) * 5);
-  }
-
-  int get _to {
-    final last = [
-      widget.plan.bedtime.clamp(0, minutesPerDay),
-      for (final i in widget.plan.items) i.end.clamp(0, minutesPerDay),
-    ].reduce((a, b) => a > b ? a : b);
-    return ((last + 59) ~/ 60) * 60;
-  }
-
-  double _y(int m) => (m - _from) * _pxPerMin;
-
-  /// أعمدة للعناصر المتداخلة: كل عنصر يأخذ أول عمود فاضي.
-  Map<String, (int, int)> _columns(List<PlanItem> items) {
-    final cols = <int>[];
-    final out = <String, int>{};
+  List<_Row> _rows(int? now) {
+    final plan = widget.plan;
+    final items =
+        plan.items
+            .where((i) => !isContainer(i) || i.kind == ItemKind.work)
+            .toList()
+          ..sort((a, b) {
+            final c = a.start.compareTo(b.start);
+            return c != 0 ? c : b.duration.compareTo(a.duration);
+          });
+    final from = [
+      plan.wake,
+      if (items.isNotEmpty) items.first.start,
+    ].reduce((a, b) => a < b ? a : b).clamp(0, minutesPerDay);
+    final to = plan.bedtime.clamp(from + 60, minutesPerDay);
+    final out = <_Row>[];
+    var cursor = from;
     for (final i in items) {
-      var k = cols.indexWhere((end) => end <= i.start);
-      if (k == -1) {
-        cols.add(_visEnd(i));
-        k = cols.length - 1;
-      } else {
-        cols[k] = _visEnd(i);
+      // الفراغ قبل البند (10 د وأكثر)، داخل وقت الصحيان.
+      if (i.start - cursor >= 10 && cursor < to) {
+        out.add(_GapRow(cursor, i.start.clamp(cursor, to)));
       }
-      out[i.key] = k;
+      out.add(_ItemRow(i));
+      // الدوام والإطارات تحتوي بنود: ما نقدّم المؤشر لنهايتها إلا للدوام.
+      if (i.end > cursor) cursor = i.end;
     }
-    // عدد الأعمدة لكل عنصر = أكبر عمود بين المتداخلين معه + 1.
-    return {
-      for (final i in items)
-        i.key: (
-          out[i.key]!,
-          items
-                  .where((j) => j.start < _visEnd(i) && i.start < _visEnd(j))
-                  .map((j) => out[j.key]!)
-                  .reduce((a, b) => a > b ? a : b) +
-              1,
-        ),
-    };
+    if (to - cursor >= 10) out.add(_GapRow(cursor, to));
+    if (now != null) {
+      final k = out.indexWhere((r) => r.at > now);
+      out.insert(k == -1 ? out.length : k, _NowRow(now));
+    }
+    return out;
+  }
+
+  Future<void> _drop(PlanItem i, int target) async {
+    setState(() => _dragging = null);
+    if (target == i.start) return;
+    unawaited(HapticFeedback.mediumImpact());
+    await moveItemTo(context, ref, i, widget.date, target);
   }
 
   @override
@@ -139,228 +109,207 @@ class _HourGridState extends ConsumerState<HourGrid> {
     final c = context.c;
     final today = ref.watch(todayProvider);
     final now = ref.watch(nowMinuteProvider);
-    final items = widget.plan.items
-        .where((i) => i.kind != ItemKind.work)
-        .toList();
-    final work = widget.plan.items.where((i) => i.kind == ItemKind.work);
-    final cols = _columns(items);
-    final height = _y(_to) + 8;
     final canDrag = !widget.date.isBefore(today);
-
+    final rows = _rows(widget.date == today ? now : null);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: _gutter,
-              bottom: 8,
-            ),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               canDrag
-                  ? 'اسحب المرن من المقبض لتغيير وقته. الثابت عليه قفل.'
+                  ? 'اسحب أي بند مرن من مقبضه لخانة فاضية، أو فوق بند ياخذ الوقت بعده. الثابت عليه قفل.'
                   : 'يوم مضى: للعرض فقط.',
               style: T.meta.copyWith(color: c.muted),
             ),
           ),
-          LayoutBuilder(
-            builder: (context, cons) {
-              final w = cons.maxWidth - _gutter;
-              return SizedBox(
-                height: height,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (
-                      var h = ((_from + 59) ~/ 60) * 60;
-                      h <= _to;
-                      h += 60
-                    ) ...[
-                      PositionedDirectional(
-                        start: 0,
-                        top: _y(h) - 7,
-                        width: _gutter - 6,
-                        child: Text(
-                          fmtHour(h),
-                          textAlign: TextAlign.center,
-                          style: T.micro.copyWith(
-                            color: c.muted,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                      PositionedDirectional(
-                        start: _gutter,
-                        end: 0,
-                        top: _y(h),
-                        child: Container(height: 1, color: c.line),
-                      ),
-                    ],
-                    // الدوام خلفية خفيفة، والاستراحة فاضية فيه.
-                    for (final wk in work)
-                      PositionedDirectional(
-                        start: _gutter,
-                        end: 0,
-                        top: _y(wk.start),
-                        height: wk.duration * _pxPerMin,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: c.sunk.withValues(alpha: .7),
-                            borderRadius: BorderRadius.circular(R.sm),
-                          ),
-                          alignment: AlignmentDirectional.topEnd,
-                          padding: const EdgeInsets.all(6),
-                          child: Text(
-                            wk.title,
-                            style: T.micro.copyWith(color: c.muted),
-                          ),
-                        ),
-                      ),
-                    if (widget.date == today && now >= _from && now <= _to)
-                      PositionedDirectional(
-                        key: _nowKey,
-                        start: _gutter - 4,
-                        end: 0,
-                        top: _y(now) - 1,
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: c.accent,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            Expanded(
-                              child: Container(height: 2, color: c.accent),
-                            ),
-                          ],
-                        ),
-                      ),
-                    for (final i in items)
-                      _block(context, i, cols[i.key]!, w, canDrag),
-                  ],
-                ),
-              );
+          for (final r in rows)
+            switch (r) {
+              _ItemRow(:final item) => _item(context, item, canDrag),
+              _GapRow() => _gap(context, r, canDrag),
+              _NowRow() => _now(context, r.at),
             },
-          ),
         ],
       ),
     );
   }
 
-  Widget _block(
-    BuildContext context,
-    PlanItem i,
-    (int, int) col,
-    double w,
-    bool canDrag,
-  ) {
+  Widget _now(BuildContext context, int at) {
     final c = context.c;
-    final dragging = _dragKey == i.key;
-    final movable = canDrag && isMovable(i) && !i.isDoneLike;
-    final colW = w / col.$2;
-    final top = _y(i.start) + (dragging ? _dragDy : 0);
-    final h = (i.duration * _pxPerMin).clamp(_minH, double.infinity);
-    final previewStart = i.start + ((_dragDy / _pxPerMin) / 5).round() * 5;
-    final done = i.isDoneLike;
-    return PositionedDirectional(
-      key: ValueKey(i.key),
-      start: _gutter + col.$1 * colW + 2,
-      width: colW - 4,
-      top: top,
-      height: h,
-      child: Material(
-        elevation: dragging ? 6 : 0,
-        color: done
-            ? c.sunk
-            : (i.fixed && !isMovable(i) ? c.card : c.accentSoft),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(R.sm),
-          side: BorderSide(color: dragging ? c.accent : c.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => showItemSheet(context, ref, i, widget.date),
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(6, 1, 2, 1),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(iconFor(i.icon), size: 14, color: c.ink2),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    dragging
-                        ? '${i.title} · ${fmtTime(previewStart)}'
-                        : '${i.title} · ${fmtRange(i.start, i.end % minutesPerDay)}',
-                    maxLines: h > 40 ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: T.micro.copyWith(
-                      color: done ? c.muted : c.ink,
-                      fontWeight: FontWeight.w500,
-                      decoration: done ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                ),
-                if (movable)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragStart: (d) {
-                      HapticFeedback.selectionClick();
-                      _pointerY = d.globalPosition.dy;
-                      setState(() {
-                        _dragKey = i.key;
-                        _dragDy = 0;
-                      });
-                      _startEdgeScroll();
-                    },
-                    onVerticalDragUpdate: (d) {
-                      _pointerY = d.globalPosition.dy;
-                      setState(() => _dragDy += d.delta.dy);
-                    },
-                    onVerticalDragCancel: () {
-                      _edge?.cancel();
-                      setState(() {
-                        _dragKey = null;
-                        _dragDy = 0;
-                      });
-                    },
-                    onVerticalDragEnd: (_) async {
-                      _edge?.cancel();
-                      final t = previewStart.clamp(
-                        0,
-                        minutesPerDay - i.duration,
-                      );
-                      setState(() {
-                        _dragKey = null;
-                        _dragDy = 0;
-                      });
-                      if (t == i.start) return;
-                      await moveItemTo(context, ref, i, widget.date, t);
-                    },
-                    child: Semantics(
-                      label: 'اسحب لتغيير وقت ${i.title}',
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Icon(
-                          Icons.drag_indicator,
-                          size: 18,
-                          color: c.accent,
-                        ),
-                      ),
-                    ),
-                  )
-                else if (i.fixed && !done)
-                  Padding(
-                    padding: const EdgeInsets.all(2),
-                    child: Icon(Icons.lock_outline, size: 12, color: c.muted),
-                  ),
-              ],
+    return Padding(
+      key: _nowKey,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Text(
+            'الحين ${fmtTime(at)}',
+            style: T.micro.copyWith(
+              color: c.accent,
+              fontWeight: FontWeight.w600,
             ),
           ),
+          const SizedBox(width: 6),
+          Expanded(child: Container(height: 2, color: c.accent)),
+        ],
+      ),
+    );
+  }
+
+  Widget _gap(BuildContext context, _GapRow g, bool canDrag) {
+    final c = context.c;
+    return DragTarget<PlanItem>(
+      onWillAcceptWithDetails: (d) => canDrag,
+      onAcceptWithDetails: (d) => _drop(d.data, g.at),
+      builder: (context, cand, _) {
+        final hot = cand.isNotEmpty;
+        final fits = hot && cand.first!.duration <= g.mins;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: hot ? c.accentSoft : null,
+            borderRadius: BorderRadius.circular(R.sm),
+            border: Border.all(
+              color: hot ? c.accent : c.line,
+              width: hot ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                hot ? Icons.south : Icons.add,
+                size: 16,
+                color: hot ? c.accent : c.muted,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  hot
+                      ? '${cand.first!.title} يبدأ ${fmtTime(g.at)}'
+                            '${fits ? '' : ' · ونزحزح اللي بعده'}'
+                      : 'فاضي ${fmtRange(g.at, g.end % minutesPerDay)} · ${fmtDurShort(g.mins)}',
+                  style: T.meta.copyWith(
+                    color: hot ? c.accent : c.muted,
+                    fontWeight: hot ? FontWeight.w600 : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _item(BuildContext context, PlanItem i, bool canDrag) {
+    final c = context.c;
+    final done = i.isDoneLike;
+    final movable = canDrag && isMovable(i) && !done && !isContainer(i);
+    final locked = !movable && !done;
+    final dragging = _dragging == i.key;
+    Widget row({bool feedback = false}) => Material(
+      color: feedback
+          ? c.card
+          : done
+          ? c.sunk
+          : locked
+          ? c.bg
+          : c.card,
+      elevation: feedback ? 6 : 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(R.sm),
+        side: BorderSide(color: feedback ? c.accent : c.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 4, 8),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 58,
+              child: Text(
+                fmtTime(i.start),
+                style: T.micro.copyWith(
+                  color: c.ink2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Icon(iconFor(i.icon), size: 16, color: done ? c.muted : c.ink2),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${i.title} · ${fmtDurShort(i.duration)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: T.meta.copyWith(
+                  color: done ? c.muted : c.ink,
+                  fontWeight: FontWeight.w500,
+                  decoration: done ? TextDecoration.lineThrough : null,
+                ),
+              ),
+            ),
+            if (movable)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Icon(Icons.drag_indicator, size: 20, color: c.accent),
+              )
+            else if (locked)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(Icons.lock_outline, size: 14, color: c.muted),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    Widget body = InkWell(
+      borderRadius: BorderRadius.circular(R.sm),
+      onTap: () => showItemSheet(context, ref, i, widget.date),
+      child: Opacity(opacity: dragging ? .35 : 1, child: row()),
+    );
+    if (movable) {
+      body = LongPressDraggable<PlanItem>(
+        data: i,
+        delay: const Duration(milliseconds: 250),
+        axis: Axis.vertical,
+        onDragStarted: () {
+          HapticFeedback.selectionClick();
+          setState(() => _dragging = i.key);
+        },
+        onDragEnd: (_) => setState(() => _dragging = null),
+        feedback: SizedBox(
+          width: MediaQuery.sizeOf(context).width - 32,
+          child: row(feedback: true),
+        ),
+        child: body,
+      );
+    }
+    // تفلت فوق بند: ياخذ الوقت بعده.
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: DragTarget<PlanItem>(
+        onWillAcceptWithDetails: (d) => canDrag && d.data.key != i.key,
+        onAcceptWithDetails: (d) => _drop(d.data, i.end),
+        builder: (context, cand, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            body,
+            if (cand.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${cand.first!.title} بعده · ${fmtTime(i.end)}',
+                  style: T.micro.copyWith(
+                    color: c.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

@@ -8,7 +8,11 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
+import '../../services/notifications.dart' show alarmMetaKey;
+import 'amount_log.dart' show amountKindOf, logUnitKey, showAmountLogSheet;
 import 'message_sheet.dart' show showMessageSheet;
+import 'sleep_now.dart' show showSleepNowSheet;
+import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
 
 class _Action {
   const _Action(this.icon, this.label, this.run, {this.danger = false});
@@ -60,7 +64,10 @@ Future<void> showItemSheet(
     // الدوام الثابت: «وصلت» و«طلعت» الفعلية تعيد ترتيب اليوم حولها.
     if (!off && !flexible && date == today) {
       final now = ref.read(nowMinuteProvider);
-      final arrived = engine.arrivedAt(date);
+      // الوصول «المتوقع» بعد الغفوة مو وصول فعلي: «داومت الحين» يبقى.
+      final arrived = hasRealArrive(ref.read(appDataProvider), date)
+          ? engine.arrivedAt(date)
+          : null;
       final leftKey = recordKey(date, workLeaveKey);
       final left = ref.read(appDataProvider).overrides[leftKey]?.start;
       Future<void> set(String key, int m, String why) => ctrl.setOverride(
@@ -81,6 +88,28 @@ Future<void> showItemSheet(
             () => set(workArriveKey, now, 'وصلت'),
           ),
         );
+      }
+      // قبل الدوام: «بتأخر» يأخّر الدوام (وصول متوقع)، و«بغفى شوي».
+      if (arrived == null && now < i.end) {
+        actions.add(
+          _Action(Icons.schedule, 'بتأخر… (اختر متى توصل)', () async {
+            final m = await pickTime(
+              context,
+              initial: ((now > i.start ? now : i.start) + 30) ~/ 5 * 5,
+              title: 'متى بتوصل الدوام؟',
+            );
+            if (m != null) await set(workArriveKey, m, expectedArriveReason);
+          }),
+        );
+        if (now < i.start) {
+          actions.add(
+            _Action(
+              Icons.bedtime_outlined,
+              'بغفى شوي قبل الدوام',
+              () => showSleepNowSheet(context, ref),
+            ),
+          );
+        }
       }
       actions.add(
         _Action(
@@ -132,7 +161,7 @@ Future<void> showItemSheet(
     actions.add(
       _Action(
         Icons.beach_access_outlined,
-        off ? 'ألغِ إجازة اليوم' : 'إجازة من الدوام هذا اليوم',
+        off ? 'ألغِ غياب أو إجازة اليوم' : 'غياب أو إجازة اليوم',
         () => ctrl.setWorkOff(date, !off),
       ),
     );
@@ -158,6 +187,16 @@ Future<void> showItemSheet(
           () => ctrl.markDone(date, i),
         ),
       );
+      final amount = amountKindOf(i);
+      if (amount != null) {
+        actions.add(
+          _Action(
+            Icons.edit_note,
+            'تمت · ${amount.ask}',
+            () => showAmountLogSheet(context, ref, i, date),
+          ),
+        );
+      }
       actions.add(
         _Action(Icons.history, 'تمت في وقت آخر', () async {
           final at = await pickTime(
@@ -243,6 +282,27 @@ Future<void> showItemSheet(
         Icons.undo,
         'تراجع عن «${statusLabel(i, isToday: false, now: 0)}»',
         () => ctrl.undo(date, i.key),
+      ),
+    );
+  }
+
+  // «ذكّرني» أو «نبّهني»: منبّه قصير بدل الإشعار العادي لهذا النشاط.
+  {
+    final metaKey = alarmMetaKey(i.key);
+    final alarm = ref.read(appDataProvider).meta[metaKey] == 'alarm';
+    actions.add(
+      _Action(
+        alarm ? Icons.notifications_outlined : Icons.alarm,
+        alarm ? 'رجّعه تذكير عادي' : 'نبّهني بمنبّه قصير في وقته',
+        () async {
+          await ctrl.setMeta(metaKey, alarm ? '' : 'alarm');
+          if (context.mounted) {
+            toast(
+              context,
+              alarm ? 'صار تذكير عادي' : 'بنبّهك بصوت قصير وقت «${i.title}»',
+            );
+          }
+        },
       ),
     );
   }
@@ -755,9 +815,9 @@ Future<void> showPagesSheet(
                   label: 'سجّل',
                   onPressed: () {
                     Navigator.pop(ctx);
-                    ref
-                        .read(appDataProvider.notifier)
-                        .markDone(date, i, value: from, value2: to);
+                    final ctrl = ref.read(appDataProvider.notifier);
+                    ctrl.markDone(date, i, value: from, value2: to);
+                    ctrl.setMeta(logUnitKey(seriesIdOf(i)), 'صفحة');
                   },
                 ),
               ],
