@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
-import 'account_page.dart';
 import 'feedback_sheet.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -169,35 +168,22 @@ class SettingsScreen extends ConsumerWidget {
             SettingsGroup(
               title: 'بياناتك',
               children: [
+                // الاسم والصورة والحساب وبلس مكانها «ملفي» (مكان واحد لكل شي).
                 SettingsRow(
                   icon: Icons.person_outline,
-                  title: 'الاسم',
-                  value: p.name.isEmpty ? 'بدون اسم' : p.name,
-                  onTap: () async {
-                    final name = await askText(context, 'الاسم', p.name);
-                    if (name != null) {
-                      await ctrl.updateProfile(p.copyWith(name: name));
-                    }
-                  },
-                ),
-                SettingsRow(
-                  icon: Icons.cloud_sync_outlined,
-                  title: 'حسابك والمزامنة',
-                  subtitle: ref.watch(cloudProvider).signedIn
-                      ? 'متصل: ${ref.watch(cloudProvider).email ?? 'حسابك'}'
-                      : 'اختياري: احفظ بياناتك وانقلها لجوال ثاني',
-                  onTap: () => pushPage(context, const AccountPage()),
-                ),
-                SettingsRow(
-                  icon: Icons.cloud_upload_outlined,
-                  title: 'النسخ الاحتياطي',
-                  subtitle: 'تصدير واسترجاع بملف',
-                  onTap: () => pushPage(context, const DataPage()),
+                  title: 'ملفي وحسابك',
+                  subtitle: [
+                    if (p.name.isNotEmpty) p.name,
+                    ref.watch(cloudProvider).signedIn
+                        ? 'متصل: ${ref.watch(cloudProvider).email ?? 'حسابك'}'
+                        : 'بدون حساب',
+                  ].join(' · '),
+                  onTap: () => context.push('/profile'),
                 ),
                 SettingsRow(
                   icon: Icons.lock_outline,
-                  title: 'الخصوصية',
-                  subtitle: 'على جهازك في قاعدة مشفّرة، والسحابة اختيارية',
+                  title: 'النسخ الاحتياطي والخصوصية',
+                  subtitle: 'تصدير واسترجاع بملف، وبياناتك مشفّرة على جهازك',
                   onTap: () => pushPage(context, const DataPage()),
                 ),
               ],
@@ -209,13 +195,6 @@ class SettingsScreen extends ConsumerWidget {
                   title: 'أرسل ملاحظة',
                   subtitle: 'فكرة، مشكلة، أو شي ما فهمته',
                   onTap: () => showFeedbackSheet(context, ref),
-                ),
-                SettingsRow(
-                  icon: Icons.restart_alt,
-                  title: 'إعادة ضبط التطبيق',
-                  subtitle: 'تبدأ التهيئة من جديد، وتنحذف البيانات من الجهاز',
-                  danger: true,
-                  onTap: () => confirmReset(context, ref),
                 ),
               ],
             ),
@@ -383,6 +362,7 @@ class SleepWorkPage extends ConsumerWidget {
             ],
           ],
         ),
+        // الدوام مكانه روتيني › التزاماتي (مكان واحد)، وهنا رابط له.
         SettingsGroup(
           title: 'الدوام',
           children: [
@@ -390,40 +370,10 @@ class SleepWorkPage extends ConsumerWidget {
               icon: Icons.work_outline,
               title: work == null ? 'أضف دوامك' : 'الدوام',
               subtitle: work == null
-                  ? 'ثابت أو ورديات، مع الاستراحة'
-                  : ruleSummary(work.config),
-              onTap: () async {
-                final initial =
-                    work?.config ??
-                    WorkConfig(
-                      days: {
-                        for (final d in workdays(p.weekend))
-                          d: [
-                            const WorkPeriod(
-                              450,
-                              930,
-                              breakStart: 720,
-                              breakEnd: 750,
-                            ),
-                          ],
-                      },
-                    );
-                final cfg = await editRuleConfig(
-                  context,
-                  initial,
-                  weekend: p.weekend,
-                );
-                if (cfg == null || !context.mounted) return;
-                await saveWithPreview(context, ref, work, cfg, key: 'work');
-              },
+                  ? 'من روتيني › التزاماتي'
+                  : '${ruleSummary(work.config)} · يتعدّل من روتيني',
+              onTap: () => context.go('/routine'),
             ),
-            if (work != null)
-              SettingsRow(
-                icon: Icons.delete_outline,
-                title: 'بدون دوام',
-                danger: true,
-                onTap: () => ctrl.removeRule('work', from: today),
-              ),
           ],
         ),
       ],

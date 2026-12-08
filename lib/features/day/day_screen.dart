@@ -73,6 +73,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   bool? _nightOpen;
 
   final _scroll = ScrollController();
+
+  /// سطر الموسم يظهر بس لما تكون بطاقات الموسم فوق برّا الشاشة.
+  final _seasonHidden = ValueNotifier<bool>(false);
   final _hereKey = GlobalKey();
   final _nightHereKey = GlobalKey();
 
@@ -94,6 +97,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(() {
+      final h = _scroll.offset > 160;
+      if (h != _seasonHidden.value) _seasonHidden.value = h;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final d = ref.read(selectedDayProvider);
@@ -125,6 +132,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   void dispose() {
     _life.dispose();
     _scroll.dispose();
+    _seasonHidden.dispose();
     super.dispose();
   }
 
@@ -584,6 +592,23 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                       minutes: m,
                                     ),
                                   ),
+                                ),
+                                // بطاقة الموسم فوق؟ سطر يذكّر بها.
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: _seasonHidden,
+                                  builder: (context, hidden, _) => !hidden
+                                      ? const SizedBox.shrink()
+                                      : SeasonPeek(
+                                          date: date,
+                                          plan: plan,
+                                          onOpen: () => _scroll.animateTo(
+                                            0,
+                                            duration: const Duration(
+                                              milliseconds: 350,
+                                            ),
+                                            curve: Curves.easeOut,
+                                          ),
+                                        ),
                                 ),
                               ],
                             ),

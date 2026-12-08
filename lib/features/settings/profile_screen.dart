@@ -207,40 +207,7 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ],
         ),
-        SettingsGroup(
-          title: 'يومك',
-          children: [
-            SettingsRow(
-              icon: Icons.bedtime_outlined,
-              title: 'النوم والدوام',
-              value: prof.wakeFajr != null
-                  ? 'مع الفجر'
-                  : fmtRange(prof.wake, prof.sleep),
-              onTap: () => pushPage(context, const SleepWorkPage()),
-            ),
-            SettingsRow(
-              icon: Icons.mosque_outlined,
-              title: 'أوقات الصلاة والإقامة',
-              value: prof.city,
-              onTap: () => pushPage(context, const PrayerTimesPage()),
-            ),
-          ],
-        ),
-        SettingsGroup(
-          title: 'التطبيق',
-          children: [
-            SettingsRow(
-              icon: Icons.notifications_none,
-              title: 'التنبيهات',
-              onTap: () => pushPage(context, const NotificationsPage()),
-            ),
-            SettingsRow(
-              icon: Icons.palette_outlined,
-              title: 'المظهر',
-              onTap: () => pushPage(context, const AppearancePage()),
-            ),
-          ],
-        ),
+        // النوم والصلاة والتنبيهات والمظهر مكانها الإعدادات فقط.
         const SizedBox(height: 4),
         InkWell(
           borderRadius: BorderRadius.circular(R.lg),

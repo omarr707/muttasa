@@ -301,3 +301,85 @@ class SeasonCard extends StatelessWidget {
     );
   }
 }
+
+/// سطر صغير ثابت تحت «الحين»: يومي يفتح على الحين، فبطاقة رمضان أو العيد
+/// أو الإجازة فوق ما تنشاف. السطر يذكّر بها، والضغط يطلع لها.
+class SeasonPeek extends ConsumerWidget {
+  const SeasonPeek({
+    super.key,
+    required this.date,
+    required this.plan,
+    required this.onOpen,
+  });
+  final Day date;
+  final DayPlan plan;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ctx = plan.context;
+    if (ctx == null) return const SizedBox.shrink();
+    final today = ref.watch(todayProvider);
+    final offset = ref.watch(
+      appDataProvider.select((d) => d.profile?.hijriOffset ?? 0),
+    );
+    (IconData, String)? peek;
+    if (date == today && ctx.ramadanPending && ctx.hijri != null) {
+      final soon = daysToRamadan(date, hijriOffset: offset) ?? 0;
+      peek = (
+        Icons.nightlight_outlined,
+        soon <= 0
+            ? 'رمضان مبارك! جدول رمضان جاهز'
+            : soon == 1
+            ? 'رمضان بكرة. جهّز جدول رمضان'
+            : soon == 2
+            ? 'رمضان بعد يومين. جهّز جدول رمضان'
+            : 'رمضان بعد ${nums(soon)} أيام. جهّز جدول رمضان',
+      );
+    } else if (ctx.eid != null) {
+      peek = (Icons.redeem_outlined, '${ctx.eid!.kind.label} مبارك');
+    } else if (ctx.mode != null) {
+      final m = ctx.mode!;
+      final until = 'حتى ${fmtDayShort(m.to)}';
+      peek = switch (m.kind) {
+        ModeKind.vacation => (Icons.beach_access_outlined, 'إجازة $until'),
+        ModeKind.travel => (Icons.flight_takeoff, 'مسافر $until'),
+        ModeKind.pause => (Icons.pause_circle_outline, 'الجدول موقوف $until'),
+      };
+    } else if (ctx.holiday != null) {
+      peek = (Icons.flag_outlined, ctx.holiday!.name);
+    }
+    if (peek == null) return const SizedBox.shrink();
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Material(
+        color: c.amberSoft,
+        borderRadius: BorderRadius.circular(R.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(R.md),
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                Icon(peek.$1, size: 18, color: c.amber),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    peek.$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.label.copyWith(color: c.ink),
+                  ),
+                ),
+                Text('افتح', style: T.label.copyWith(color: c.amber)),
+                const EnterChevron(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

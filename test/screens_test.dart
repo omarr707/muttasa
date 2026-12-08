@@ -1101,7 +1101,11 @@ void main() {
 
   testWidgets('العيد', (tester) async {
     await pumpApp(tester, clock: EidClock.new);
-    await toTop(tester);
+    // يفتح على «الحين»: سطر الموسم يذكّر بالبطاقة اللي فوق.
+    expect(find.text('عيد الفطر مبارك'), findsOneWidget);
+    await shot(tester, 'eid_peek');
+    await tester.tap(find.text('افتح').first);
+    await tester.pumpAndSettle();
     expect(find.text('عيد الفطر مبارك'), findsOneWidget);
     await shot(tester, 'eid_day');
   });
@@ -1555,8 +1559,8 @@ void main() {
       'أوقات الصلاة',
       'التقويمات',
       'التنبيهات',
-      'حسابك والمزامنة',
-      'النسخ الاحتياطي',
+      'ملفي وحسابك',
+      'النسخ الاحتياطي والخصوصية',
     ]) {
       await scrollTo(tester, t);
       await tester.tap(find.text(t).first);
