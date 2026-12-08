@@ -58,10 +58,20 @@ void main() {
       wrap(const LogPage(id: 'health:g', title: 'قياس السكر'), sample()),
     );
     await tester.pumpAndSettle();
-    expect(find.text('المتوسط'), findsOneWidget);
+    expect(find.textContaining('المتوسط'), findsOneWidget);
     expect(find.text('110'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('طلّع تقرير PDF'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('طلّع تقرير PDF'), findsOneWidget);
-    await tester.tap(find.text('3 أشهر'));
+    await tester.scrollUntilVisible(
+      find.text('الكل'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('الكل'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -69,7 +79,8 @@ void main() {
   testWidgets('«سجلّاتي» تعرض السكر و«أضف سيارتك»', (tester) async {
     await tester.pumpWidget(wrap(const RecordsView(), sample()));
     await tester.pumpAndSettle();
-    expect(find.text('قياس السكر'), findsOneWidget);
+    expect(find.text('قياس السكر'), findsWidgets);
+    expect(find.text('صحتك آخر 30 يوم'), findsOneWidget);
     expect(find.text('أضف سيارتك'), findsOneWidget);
   });
 

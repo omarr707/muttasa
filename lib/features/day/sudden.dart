@@ -11,6 +11,7 @@ import '../meds/meds.dart' show medsOf, takeMed, takePrn;
 import 'breathe_sheet.dart' show showBreatheDialog;
 import 'day_screen.dart' show waterLabel;
 import 'move_sheet.dart' show showMoveDialog;
+import 'meals.dart' show showSnackSheet;
 import 'reorder_sheet.dart' show showReorderSheet;
 import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
@@ -34,6 +35,7 @@ const _types = [
   ('car', 'السيارة', Icons.directions_car_outlined),
   ('call', 'اتصال مهم', Icons.call_outlined),
   ('med', 'دواء', Icons.medication_outlined),
+  ('food', 'أكلت شي', Icons.cookie_outlined),
   ('tired', 'تعبان', Icons.sick_outlined),
   ('emergency', 'طارئ', Icons.emergency_outlined),
   ('other', 'غيره', Icons.more_horiz),
@@ -71,6 +73,10 @@ Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
   );
   // «غفوة»: نفس «بنام الحين»، والتطبيق كله يدخل وضع النوم.
   if (next == 'nap' && context.mounted) await showSleepNowSheet(context, ref);
+  // «أكلت شي»: سناك بالنوع والكمية، بدون بطاقة ولا إعادة ترتيب.
+  if (next == 'food' && context.mounted) {
+    await showSnackSheet(context, ref, ref.read(todayProvider));
+  }
 }
 
 class _SuddenSheet extends ConsumerStatefulWidget {
@@ -111,6 +117,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     final c = context.c;
     final now = ref.watch(nowMinuteProvider);
     final meds = medsOf(ref).where((m) => !m.paused).toList();
+    final past = _pastMeds(meds);
     final t = _type;
     final needs = <Need>[
       if (t == null) Need(_typeKey, 'وش صار'),
@@ -125,8 +132,8 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       final on = t == x;
       return InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => x.$1 == 'nap'
-            ? Navigator.pop(context, 'nap')
+        onTap: () => x.$1 == 'nap' || x.$1 == 'food'
+            ? Navigator.pop(context, x.$1)
             : setState(() {
                 _type = x;
                 if (x.$1 == 'other' || (x.$1 == 'med' && meds.isEmpty)) {
@@ -213,15 +220,36 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                   ),
                   const SizedBox(height: 8),
                 ],
+                if (past.isNotEmpty) ...[
+                  Text(
+                    meds.isEmpty ? 'أي دواء؟' : 'أخذته قبل',
+                    style: T.label.copyWith(color: c.ink2),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final n in past)
+                        chip(n, _med == null && _title.text.trim() == n, () {
+                          setState(() {
+                            _med = null;
+                            _title.text = _title.text.trim() == n ? '' : n;
+                          });
+                        }),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (_med == null)
                   TextField(
                     controller: _title,
                     focusNode: _titleFocus,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      hintText: meds.isEmpty
+                      hintText: meds.isEmpty && past.isEmpty
                           ? 'اسم الدواء: مسكّن، دواء حرارة…'
-                          : 'أو اكتب اسم دواء ثاني',
+                          : 'دواء جديد؟ اكتب اسمه',
                       isDense: true,
                     ),
                   ),
@@ -489,6 +517,31 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     if (!mounted) return;
     Navigator.pop(context);
     toast(context, 'انسجّل «${o.title}» من ${fmtTime(now)}');
+  }
+
+  /// أدوية سجّلتها قبل في «صار شي»، ودواء صحتي: الأكثر استعمالًا أول.
+  List<String> _pastMeds(List<Med> mine) {
+    final data = ref.read(appDataProvider);
+    final count = <String, int>{};
+    for (final o in data.oneOffs) {
+      if (o.note != 'sudden:med' || !o.title.startsWith('دواء · ')) continue;
+      final n = o.title.substring('دواء · '.length).trim();
+      if (n.isNotEmpty) count[n] = (count[n] ?? 0) + 1;
+    }
+    final today = ref.read(todayProvider);
+    for (final r in ref.read(engineProvider).rulesOn(today)) {
+      final cfg = r.config;
+      if (cfg is! HealthConfig) continue;
+      for (final ch in cfg.checks) {
+        if (ch.kind == HealthCheckKind.medicine) {
+          count.putIfAbsent(ch.title, () => 0);
+        }
+      }
+    }
+    final names = {for (final m in mine) m.name};
+    final list = count.keys.where((n) => !names.contains(n)).toList()
+      ..sort((a, b) => count[b]!.compareTo(count[a]!));
+    return list.take(10).toList();
   }
 
   /// دواء من أدويتك: إذا له موعد اليوم قريب ما سجّلته نسجّله، وإلا «عند الحاجة».

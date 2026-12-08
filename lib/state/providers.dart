@@ -295,6 +295,11 @@ class AppController extends Notifier<AppData> {
     int? value2,
   }) async {
     final when = at ?? (d == _today ? _nowMin : i.start);
+    // ورد بالصفحات: «تم» بدون تحديد = قرأ المخطط له، فيتقدّم الورد.
+    if (value == null && i.pagesFrom != null) {
+      value = i.pagesFrom;
+      value2 = i.pagesTo ?? i.pagesFrom;
+    }
     if (d == _today) fx(FxSound.done);
     await _putLog(
       _baseLog(d, i).copyWith(

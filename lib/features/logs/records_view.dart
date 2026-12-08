@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../car/car_page.dart' show openCarPage;
 import '../car/car_model.dart' show carOf;
+import '../health/ranges.dart';
 import 'log_page.dart';
 import 'logs.dart';
 import 'report_pdf.dart';
@@ -32,6 +33,9 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
   var _range = LogRange.month;
   var _busy = false;
 
+  /// سجلات شلتها من التقرير.
+  final _off = <String>{};
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -43,7 +47,33 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
     for (final s in all) {
       (groups[s.group] ??= []).add(s);
     }
-    final from = today.add(-(_range.days - 1));
+    final first = [
+      for (final s in all)
+        for (final p in s.points) p.date,
+    ].fold<Day>(today, (a, b) => b.isBefore(a) ? b : a);
+    final from = _range == LogRange.all ? first : today.add(-(_range.days - 1));
+    final picked = all.where((s) => !_off.contains(s.id)).toList();
+    // ملخص صحتك هالشهر: توزيع الوسوم.
+    final monthFrom = today.add(-29);
+    final healthRows = <(String, int, int, int)>[];
+    for (final s in all.where((s) => s.health != null)) {
+      final lv = [for (final p in s.between(monthFrom, today)) ?p.level];
+      if (lv.isEmpty) continue;
+      healthRows.add((
+        s.title,
+        (100 * lv.where((l) => l == ReadingLevel.normal).length / lv.length)
+            .round(),
+        lv
+            .where(
+              (l) =>
+                  l == ReadingLevel.high ||
+                  l == ReadingLevel.veryHigh ||
+                  l == ReadingLevel.borderline,
+            )
+            .length,
+        lv.where((l) => l == ReadingLevel.low).length,
+      ));
+    }
 
     Widget row(LogSeries s) {
       final last = s.last;
@@ -85,6 +115,48 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
       children: [
+        if (healthRows.isNotEmpty) ...[
+          MCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('صحتك آخر 30 يوم', style: T.cardTitle),
+                const SizedBox(height: 6),
+                for (final r in healthRows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(r.$1, style: T.meta)),
+                        LevelChip(
+                          HealthCheckKind.other,
+                          ReadingLevel.normal,
+                          text: nums('${r.$2}٪ طبيعي'),
+                        ),
+                        if (r.$3 > 0) ...[
+                          const SizedBox(width: 4),
+                          LevelChip(
+                            HealthCheckKind.other,
+                            ReadingLevel.high,
+                            text: nums('${r.$3} مرتفع'),
+                          ),
+                        ],
+                        if (r.$4 > 0) ...[
+                          const SizedBox(width: 4),
+                          LevelChip(
+                            HealthCheckKind.other,
+                            ReadingLevel.low,
+                            text: nums('${r.$4} منخفض'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         if (all.isEmpty)
           MCard(
             child: Text(
@@ -141,15 +213,33 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
             onChanged: (r) => setState(() => _range = r),
           ),
           const SizedBox(height: 10),
+          Text('وش يدخل في التقرير؟', style: T.label.copyWith(color: c.muted)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final s in all)
+                FilterChip(
+                  label: Text(s.title),
+                  selected: !_off.contains(s.id),
+                  onSelected: (on) =>
+                      setState(() => on ? _off.remove(s.id) : _off.add(s.id)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
           PrimaryButton(
-            label: _busy ? 'نجهّز التقرير…' : 'طلّع تقرير PDF لكل سجلّاتي',
-            onPressed: _busy
+            label: _busy
+                ? 'نجهّز التقرير…'
+                : nums('طلّع تقرير PDF (${picked.length} سجل)'),
+            onPressed: _busy || picked.isEmpty
                 ? null
                 : () async {
                     setState(() => _busy = true);
                     try {
                       await shareLogReport(
-                        all,
+                        picked,
                         from: from,
                         to: today,
                         name: 'سجلّاتي',

@@ -1094,16 +1094,36 @@ class SavingsConfig extends RuleConfig {
 enum HealthCheckKind {
   glucose('قياس السكر', 'glucose', 'ملغ/دل'),
   pressure('قياس الضغط', 'pressure', 'ملم زئبق'),
+  weight('الوزن', 'weight', 'كغ', scale: 10),
+  pulse('النبض', 'pulse', 'نبضة/د'),
+  temperature('الحرارة', 'thermo', '°م', scale: 10),
+  oxygen('الأكسجين', 'spo2', '٪'),
   medicine('الدواء', 'pill', null),
   other('متابعة أخرى', 'health', null);
 
-  const HealthCheckKind(this.label, this.icon, this.unit);
+  const HealthCheckKind(this.label, this.icon, this.unit, {this.scale = 1});
   final String label;
   final String icon;
 
   /// وحدة القراءة، أو null إذا ما فيه قراءة (الدواء: تمّ فقط).
   final String? unit;
+
+  /// القراءة تنحفظ رقمًا صحيحًا × [scale] (الوزن 78.5 = 785).
+  final int scale;
   bool get hasReading => unit != null;
+}
+
+/// سياق قياس السكر، ينحفظ في value2 لقراءة السكر.
+enum GlucoseContext {
+  fasting(1, 'صايم'),
+  afterMeal(2, 'بعد الأكل بساعتين'),
+  random(3, 'عشوائي');
+
+  const GlucoseContext(this.code, this.label);
+  final int code;
+  final String label;
+  static GlucoseContext? of(int? code) =>
+      values.where((c) => c.code == code).firstOrNull;
 }
 
 class HealthCheck {

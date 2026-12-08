@@ -23,15 +23,16 @@ enum AmountKind {
   final String unit;
 }
 
-/// عناصر تقبل تسجيل كمية بعد «تم». اللي لها صفحات محددة مسبقًا
-/// (ختمة/كتاب) تفتح نافذة الصفحات مباشرة، فما تدخل هنا.
+/// عناصر تقبل تسجيل كمية بعد «تم». اللي لها صفحات محددة (ورد/ختمة/كتاب)
+/// تسجّل من صفحة لصفحة، ونبدأ بالمخطط لها.
 AmountKind? amountKindOf(PlanItem i) {
-  if (i.pagesFrom != null) return null;
+  if (i.pagesFrom != null) return AmountKind.quran;
   if (i.kind == ItemKind.quran || i.category == 'quran' || i.icon == 'quran') {
     return AmountKind.quran;
   }
   if (i.icon == 'book') return AmountKind.pages;
-  if (i.icon == 'language' || i.icon == 'course') return AmountKind.minutes;
+  const minuteIcons = {'language', 'course', 'sport', 'walk', 'laptop'};
+  if (minuteIcons.contains(i.icon)) return AmountKind.minutes;
   return null;
 }
 
@@ -50,8 +51,11 @@ Future<void> showAmountLogSheet(
   final kind = amountKindOf(i)!;
   final meta = ref.read(appDataProvider).meta;
   final last = int.tryParse(meta[quranLastPageKey] ?? '') ?? 0;
-  var from = i.log?.value ?? (last >= 604 ? 1 : last + 1);
-  var to = i.log?.value2 ?? (from + 9).clamp(from, 604);
+  final isQuran =
+      i.kind == ItemKind.quran || i.category == 'quran' || i.icon == 'quran';
+  final maxPage = isQuran ? 604 : 9999;
+  var from = i.log?.value ?? i.pagesFrom ?? (last >= 604 ? 1 : last + 1);
+  var to = i.log?.value2 ?? i.pagesTo ?? (from + 9).clamp(from, maxPage);
   var count =
       i.log?.value ??
       (kind == AmountKind.minutes ? (i.end - i.start).clamp(5, 180) : 10);
@@ -121,14 +125,14 @@ Future<void> showAmountLogSheet(
                             'من صفحة',
                             from,
                             (v) => set(() {
-                              from = v.clamp(1, 604);
+                              from = v.clamp(1, maxPage);
                               if (to < from) to = from;
                             }),
                           ),
                           stepper(
                             'إلى صفحة',
                             to,
-                            (v) => set(() => to = v.clamp(from, 604)),
+                            (v) => set(() => to = v.clamp(from, maxPage)),
                           ),
                         ]
                       : [
@@ -161,7 +165,9 @@ Future<void> showAmountLogSheet(
                       value2: quran ? to : null,
                     );
                     await ctrl.setMeta(logUnitKey(seriesIdOf(i)), kind.unit);
-                    if (quran) await ctrl.setMeta(quranLastPageKey, '$to');
+                    if (quran && isQuran) {
+                      await ctrl.setMeta(quranLastPageKey, '$to');
+                    }
                   },
                 ),
               ],

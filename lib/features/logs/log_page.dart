@@ -7,6 +7,8 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/repository.dart';
 import '../../state/providers.dart';
+import '../health/limits_sheet.dart';
+import '../health/ranges.dart';
 import 'logs.dart';
 import 'report_pdf.dart';
 
@@ -23,7 +25,7 @@ HealthLookup healthLookupOf(AppData d) {
 enum LogRange {
   week(7, 'أسبوع'),
   month(30, 'شهر'),
-  quarter(90, '3 أشهر');
+  all(0, 'الكل');
 
   const LogRange(this.days, this.label);
   final int days;
@@ -73,9 +75,16 @@ class _LogPageState extends ConsumerState<LogPage> {
       icon: widget.icon,
       health: healthLookupOf(data),
     );
-    final from = today.add(-(_range.days - 1));
+    final first = s.points.isEmpty
+        ? today
+        : s.points.map((p) => p.date).reduce((a, b) => a.isBefore(b) ? a : b);
+    final span = _range == LogRange.all
+        ? (today.difference(first) + 1).clamp(7, 3650)
+        : _range.days;
+    final from = today.add(-(span - 1));
     final pts = s.between(from, today);
-    final st = statsOf(s, pts, _range.days);
+    final st = statsOf(s, pts, span);
+    final head = headlineOf(s, pts, span);
     return Scaffold(
       appBar: AppBar(title: Text(s.title)),
       body: ListView(
@@ -87,8 +96,30 @@ class _LogPageState extends ConsumerState<LogPage> {
             selected: _range,
             onChanged: (r) => setState(() => _range = r),
           ),
+          const SizedBox(height: 14),
+          Center(
+            child: Column(
+              children: [
+                Text(
+                  head.$1,
+                  style: const TextStyle(
+                    fontFamily: fontDisplay,
+                    fontSize: 38,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
+                ),
+                Text(head.$2, style: T.meta.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
           const SizedBox(height: 12),
-          _StatsRow(series: s, stats: st, days: _range.days),
+          _StatsRow(series: s, stats: st, days: span, points: pts),
+          if (s.health == HealthCheckKind.glucose ||
+              s.health == HealthCheckKind.pressure) ...[
+            const SizedBox(height: 8),
+            _LimitsRow(kind: s.health!),
+          ],
           const SizedBox(height: 12),
           if (s.kind != LogKind.entries)
             MCard(
@@ -144,18 +175,58 @@ class _StatsRow extends StatelessWidget {
     required this.series,
     required this.stats,
     required this.days,
+    required this.points,
   });
   final LogSeries series;
   final LogStats stats;
   final int days;
+  final List<LogPoint> points;
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final s = series;
     final st = stats;
+    final levels = [for (final p in points) ?p.level];
+    final dayCount = st.days;
     final items = <(String, String)>[
-      if (s.kind == LogKind.done || s.kind == LogKind.entries) ...[
+      if (levels.isNotEmpty) ...[
+        (
+          'طبيعي',
+          nums(
+            '${(100 * levels.where((l) => l == ReadingLevel.normal).length / levels.length).round()}٪',
+          ),
+        ),
+        (
+          'مرتفع',
+          nums(
+            '${levels.where((l) => l == ReadingLevel.high || l == ReadingLevel.veryHigh || l == ReadingLevel.borderline).length}',
+          ),
+        ),
+        ('منخفض', nums('${levels.where((l) => l == ReadingLevel.low).length}')),
+      ] else if (s.group != 'health' && s.kind != LogKind.entries) ...[
+        ('الأيام', nums('$dayCount من $days')),
+        if (s.kind == LogKind.done)
+          ('التسجيلات', nums('${st.count}'))
+        else
+          (
+            'متوسط اليوم',
+            s.kind == LogKind.minutes
+                ? fmtLogValue(s, st.avg)
+                : nums(
+                    dayCount == 0
+                        ? '—'
+                        : (points.fold<num>(
+                                    0,
+                                    (a, p) => a + (amountOf(s, p) ?? 0),
+                                  ) /
+                                  dayCount)
+                              .toStringAsFixed(1)
+                              .replaceAll('.0', ''),
+                  ),
+          ),
+        ('أطول سلسلة', nums('${longestStreak(points)} يوم')),
+      ] else if (s.kind == LogKind.done || s.kind == LogKind.entries) ...[
         ('الأيام', nums('${st.days} من $days')),
         ('التسجيلات', nums('${st.count}')),
         if (st.missed > 0) ('فاتت', nums('${st.missed}')),
@@ -190,7 +261,11 @@ class _StatsRow extends StatelessWidget {
                       style: T.cardTitle.copyWith(color: c.ink),
                     ),
                   ),
-                  if (s.unit != null && i == 0 && s.kind != LogKind.done)
+                  if (s.unit != null &&
+                      i == 0 &&
+                      s.kind != LogKind.done &&
+                      levels.isEmpty &&
+                      s.group == 'health')
                     Text(s.unit!, style: T.micro.copyWith(color: c.muted)),
                 ],
               ),
@@ -226,16 +301,21 @@ class _Bars extends StatelessWidget {
       if (p.missed) continue;
       final i = p.date.difference(from);
       if (i < 0 || i >= n) continue;
+      final pages = series.unit == 'صفحة';
       final v = switch (series.kind) {
         LogKind.done || LogKind.count => 1.0,
+        _ when pages => (amountOf(series, p) ?? 1).toDouble(),
         _ => p.v?.toDouble(),
       };
       if (v == null) continue;
       vals[i] = (vals[i] ?? 0) + v;
-      if (p.v2 != null) vals2[i] = (vals2[i] ?? 0) + p.v2!.toDouble();
+      if (p.v2 != null && !pages) {
+        vals2[i] = (vals2[i] ?? 0) + p.v2!.toDouble();
+      }
       cnt[i]++;
     }
-    if (series.kind == LogKind.number || series.kind == LogKind.pair) {
+    if ((series.kind == LogKind.number || series.kind == LogKind.pair) &&
+        series.health != null) {
       for (var i = 0; i < n; i++) {
         if (cnt[i] > 0) {
           vals[i] = vals[i]! / cnt[i];
@@ -410,4 +490,35 @@ class _Table extends StatelessWidget {
 
 extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
+}
+
+/// «المرجع: منظمة الصحة · غيّر» تحت إحصائيات السكر والضغط.
+class _LimitsRow extends ConsumerWidget {
+  const _LimitsRow({required this.kind});
+  final HealthCheckKind kind;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final range = rangeContextOf(ref.watch(appDataProvider));
+    return InkWell(
+      borderRadius: BorderRadius.circular(R.sm),
+      onTap: () => showLimitsSheet(context, ref),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Icon(Icons.rule, size: 16, color: c.muted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'الوسم حسب ${range.source(kind)}',
+                style: T.meta.copyWith(color: c.muted),
+              ),
+            ),
+            Text('حدود طبيبي', style: T.meta.copyWith(color: c.accent)),
+          ],
+        ),
+      ),
+    );
+  }
 }

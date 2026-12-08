@@ -16,6 +16,7 @@ import 'ask_row.dart';
 import 'breathe_sheet.dart';
 import 'fun.dart';
 import 'health_sheet.dart';
+import '../health/ranges.dart' show levelLabel;
 import 'amount_log.dart' show amountKindOf, showAmountLogSheet;
 import 'item_sheet.dart';
 import 'meals.dart' show MealLogRow;
@@ -86,7 +87,6 @@ class ItemCard extends ConsumerWidget {
         await ctrl.undo(date, i.key);
         return;
       }
-      if (i.pagesFrom != null) return showPagesSheet(context, ref, i, date);
       if (i.track == TrackMode.start && isToday && !(i.end <= now)) {
         return running ? ctrl.pauseTimer(date, i) : ctrl.startTimer(date, i);
       }
@@ -123,14 +123,24 @@ class ItemCard extends ConsumerWidget {
           appDataProvider.select((d) => d.meta[stageKey] == 'scheduled'),
         );
     final healthKind = healthKindOf(i);
+    final healthLog = healthKind == null
+        ? null
+        : ref.watch(
+            appDataProvider.select((d) => d.logs[recordKey(date, i.key)]),
+          );
+    final healthLevel = healthKind == null
+        ? null
+        : levelOfLog(
+            healthKind,
+            healthLog,
+            rangeContextOf(ref.read(appDataProvider)),
+          );
     final reading = healthKind == null
         ? null
-        : readingText(
-            healthKind,
-            ref.watch(
-              appDataProvider.select((d) => d.logs[recordKey(date, i.key)]),
-            ),
-          );
+        : [
+            ?readingText(healthKind, healthLog),
+            if (healthLevel != null) levelLabel(healthKind, healthLevel),
+          ].join(' · ').ifEmptyNull;
     final meta = <String>[
       if (outing && !done && !off) scheduled ? 'مجدولة' : 'مقترحة',
       ?reading,
@@ -948,7 +958,7 @@ class _PagesRow extends ConsumerWidget {
           ),
           SmallButton(
             label: 'سجّل تقدمي',
-            onTap: () => showPagesSheet(context, ref, item, date),
+            onTap: () => showAmountLogSheet(context, ref, item, date),
           ),
         ],
       ),
@@ -1268,4 +1278,8 @@ class PrayerEdge extends StatelessWidget {
       ),
     );
   }
+}
+
+extension on String {
+  String? get ifEmptyNull => isEmpty ? null : this;
 }
