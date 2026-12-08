@@ -12,13 +12,13 @@ void main() {
   };
 
   test('تذكير نهاية التجربة قبلها بيومين', () {
-    final n = plusNotifications(meta, Day(2026, 12, 2));
+    final n = plusNotifications(meta, const Day(2026, 12, 2));
     if (testersFree) {
       expect(n, isEmpty);
       return;
     }
-    expect(n.single.date, Day(2026, 12, 6));
-    expect(plusNotifications(meta, Day(2026, 12, 7)), isEmpty);
+    expect(n.single.date, const Day(2026, 12, 6));
+    expect(plusNotifications(meta, const Day(2026, 12, 7)), isEmpty);
   });
 
   test('كم باقي على التجربة', () {
