@@ -20,6 +20,7 @@ import '../routine/labels.dart';
 import '../routine/rule_editors.dart';
 import '../day/first_run.dart' show notifAskedKey;
 import '../settings/account_page.dart';
+import '../settings/person_sheet.dart' show showPersonSheet;
 
 /// اهتمام في شاشة «وش تبغى يكون في يومك؟» وما يفعّله من القواعد.
 class _Interest {
@@ -326,7 +327,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   /// صفحة «جدولك جاهز».
-  static const _last = 5;
+  static const _last = 6;
+
+  /// «ناسك»: الأشخاص اللي أضافهم في البداية (يتحفظون مع الجدول).
+  final List<Person> _people = [];
 
   /// «تخطَّ»: الأدوار تنطبق حتى لو تخطّى، والدوام يبقى يتبع الأدوار.
   void _skip() {
@@ -405,6 +409,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         _dayStep(),
                         _aboutStep(),
                         _interestsStep(),
+                        _peopleStep(),
                         _summaryStep(),
                       ],
                     ),
@@ -1192,6 +1197,94 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           style: T.meta.copyWith(color: c.muted),
         ),
       ),
+      next: 'التالي',
+      onNext: () => _go(5),
+    );
+  }
+
+  /// «مين تبغى تتواصل معه؟»: خطوة من المسار، وتقدر تتخطاها.
+  Widget _peopleStep() {
+    final c = context.c;
+    final today = Day.fromDateTime(DateTime.now());
+    Future<void> add({bool pick = false}) async {
+      final p = await showPersonSheet(context, today: today, pickFirst: pick);
+      if (p != null && mounted) setState(() => _people.add(p));
+    }
+
+    return _page(
+      title: 'مين تبغى تتواصل معه؟',
+      subtitle:
+          'أهلك وأصحابك. نقترح لك اتصال أو رسالة في وقت فاضي، والقرار لك. ما نرسل شي من نفسنا.',
+      children: [
+        if (_people.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'ابدأ بشخص أو اثنين، مثل أمك وأبوك. تقدر تضيف الباقي من روتيني › التواصل مع الناس.',
+              style: T.meta.copyWith(color: c.muted),
+            ),
+          )
+        else
+          SettingsGroup(
+            children: [
+              for (final p in _people)
+                ListTile(
+                  leading: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: c.accentSoft,
+                    child: Text(
+                      p.initial,
+                      style: T.section.copyWith(color: c.accent),
+                    ),
+                  ),
+                  title: Text(p.name, style: T.cardTitle),
+                  subtitle: Text(
+                    nums('${p.relation.label} · ${p.freqLabel}'),
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'احذف',
+                    icon: Icon(Icons.close, size: 18, color: c.muted),
+                    onPressed: () => setState(() => _people.remove(p)),
+                  ),
+                  onTap: () async {
+                    final e = await showPersonSheet(
+                      context,
+                      initial: p,
+                      today: today,
+                    );
+                    if (e == null || !mounted) return;
+                    setState(() => _people[_people.indexOf(p)] = e);
+                  },
+                ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        SettingsGroup(
+          children: [
+            ListTile(
+              leading: Icon(Icons.contacts_outlined, color: c.accent),
+              title: const Text('اختر من جهات الاتصال'),
+              trailing: const EnterChevron(),
+              onTap: () => add(pick: true),
+            ),
+            ListTile(
+              leading: Icon(Icons.person_add_alt, color: c.accent),
+              title: const Text('اكتب الاسم'),
+              trailing: const EnterChevron(),
+              onTap: () => add(),
+            ),
+          ],
+        ),
+      ],
+      footer: _people.isEmpty
+          ? null
+          : Center(
+              child: Text(
+                nums('أضفت ${_people.length} · نوزّعهم على الأسبوع بدون زحمة'),
+                style: T.meta.copyWith(color: c.muted),
+              ),
+            ),
       next: 'جهّز جدولي',
       onNext: () => _go(_last),
     );
@@ -1421,7 +1514,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final ci = _city!;
     final profile = _profile(co, ci, now);
     final rules = _rules(today);
-    final people = _wantsPeople;
+    final people = _wantsPeople || _people.isNotEmpty;
     final family = _picked.contains('family');
     await Future<void>.delayed(const Duration(milliseconds: 1400));
     if (!mounted) return;
@@ -1458,6 +1551,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       await ref.read(appDataProvider.notifier).answerRamadan(y + 1, false);
     }
     final ctrl = ref.read(appDataProvider.notifier);
+    for (final p in _people) {
+      await ctrl.savePerson(p);
+    }
     // «فيه عادة تبغى تتركها؟» تطلع كبطاقة في «يومي» بعد أول يوم.
     await ctrl.setMeta('quit.invite', 'from:${today.add(1).key}');
     await ctrl.setMeta('snack.enabled', _meals.contains('snack') ? '1' : '0');
@@ -1511,6 +1607,8 @@ class _GeneratingState extends State<_Generating> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Center(child: LogoLoader(size: 72)),
+          const SizedBox(height: 24),
           const Text('نحوّل روتينك إلى جدول', style: T.onboardTitle),
           const SizedBox(height: 6),
           Text(
@@ -1827,15 +1925,7 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
                   ],
                 ),
               ),
-              if (_busy)
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: c.ink2,
-                  ),
-                ),
+              if (_busy) const LogoLoader(size: 20),
             ],
           ),
           const SizedBox(height: 12),

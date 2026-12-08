@@ -152,7 +152,9 @@ class WeekSummary extends ConsumerWidget {
       final pts = s.between(from, today);
       if (pts.isEmpty) return;
       final h = headlineOf(s, pts, 7);
-      tiles.add((label, h.$1, s.id, s.icon));
+      // الرقم مع وحدته (٠٫٥ لتر، ٣٢ صفحة) بدل رقم بلا معنى.
+      final unit = s.unit != null && h.$2 == s.unit ? ' ${s.unit}' : '';
+      tiles.add((label, '${h.$1}$unit', s.id, s.icon));
     }
 
     for (final s in all) {
@@ -212,40 +214,52 @@ class WeekSummary extends ConsumerWidget {
         children: [
           if (tiles.isNotEmpty) ...[
             const SectionTitle('ملخص أسبوعك'),
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.25,
-              children: [
-                for (final t in tiles)
-                  MCard(
-                    padding: const EdgeInsets.all(10),
-                    onTap: () =>
-                        openLogPage(context, id: t.$3, title: t.$1, icon: t.$4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Icon(iconFor(t.$4), size: 18, color: c.ink2),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(t.$2, style: T.cardTitle),
-                        ),
-                        Text(
-                          t.$1,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: T.micro.copyWith(color: c.muted),
+            // صفوف تملأ العرض: 1 كامل، 2 نص نص، 3 أثلاث، 4 = 2+2، 5 = 3+2.
+            for (final row in _rows(tiles.length))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(
+                  height: 92,
+                  child: Row(
+                    children: [
+                      for (final (k, t) in [
+                        for (final x in row) (x, tiles[x]),
+                      ]) ...[
+                        if (k != row.first) const SizedBox(width: 8),
+                        Expanded(
+                          child: MCard(
+                            padding: const EdgeInsets.all(10),
+                            onTap: () => openLogPage(
+                              context,
+                              id: t.$3,
+                              title: t.$1,
+                              icon: t.$4,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Icon(iconFor(t.$4), size: 18, color: c.ink2),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(t.$2, style: T.cardTitle),
+                                ),
+                                Text(
+                                  t.$1,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.micro.copyWith(color: c.muted),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-              ],
-            ),
+                ),
+              ),
           ],
           if (notes.isEmpty && joined < 14) ...[
             const SizedBox(height: 12),
@@ -327,4 +341,20 @@ class WeekSummary extends ConsumerWidget {
       ],
     ),
   );
+}
+
+/// تقسيم المربعات على صفوف بدون فراغ في آخر صف.
+List<List<int>> _rows(int n) {
+  final sizes = n <= 3
+      ? [n]
+      : n == 4
+      ? [2, 2]
+      : [3, n - 3];
+  final out = <List<int>>[];
+  var i = 0;
+  for (final k in sizes) {
+    out.add([for (var j = 0; j < k; j++) i + j]);
+    i += k;
+  }
+  return out;
 }

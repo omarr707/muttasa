@@ -72,7 +72,7 @@ NowNext nowNextOf(DayPlan plan, int now) {
     return NowNext(
       title: cur.title,
       sub:
-          'باقي ${fmtDurShort(cur.end - now)} · لين ${fmtTime(cur.end % minutesPerDay)}',
+          'باقي ${fmtDurCompact(cur.end - now)} · لين ${fmtTime(cur.end % minutesPerDay)}',
       now: cur,
       next: next,
       progress: prog(cur),
@@ -81,7 +81,7 @@ NowNext nowNextOf(DayPlan plan, int now) {
   if (next != null) {
     final gap = next.start - now;
     return NowNext(
-      title: gap >= 5 ? 'فاضي · ${fmtDurShort(gap)}' : 'يبدأ الحين',
+      title: gap >= 5 ? 'فاضي · ${fmtDurCompact(gap)}' : 'يبدأ الحين',
       sub: gap >= 15 ? 'تبغى اقتراح؟' : null,
       next: next,
       free: gap >= 15 ? gap : null,
@@ -203,12 +203,16 @@ class FriendLine extends StatelessWidget {
                 Text('التالي', style: label),
                 Text(
                   next.title,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: T.cardTitle.copyWith(fontSize: 14),
                 ),
                 Text(
-                  '${fmtTime(next.start % minutesPerDay)} · بعد ${fmtDurShort(next.start - now)}',
+                  next.start - now < 60
+                      ? '${fmtTime(next.start % minutesPerDay)} · بعد ${fmtDurCompact(next.start - now)}'
+                      : fmtTime(next.start % minutesPerDay),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: T.meta.copyWith(color: c.ink2),
                 ),
                 // الدوام الجاي: «إجراء» (داومت، بتأخر، غفوة، غياب أو إجازة).

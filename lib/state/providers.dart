@@ -314,6 +314,21 @@ class AppController extends Notifier<AppData> {
         clearTimer: true,
       ),
     );
+    // بطاقة الوالدين المدمجة: تُحسب تواصلًا مع كل واحد منهم.
+    if (i.key.startsWith('contact:') && i.key.contains('+')) {
+      for (final pid in i.key.substring(8).split('+')) {
+        await _putLog(
+          ItemLog(
+            date: d,
+            itemKey: 'contact:$pid',
+            status: ItemStatus.done,
+            doneAt: when,
+            category: 'contacts',
+            title: i.title,
+          ),
+        );
+      }
+    }
     // الطلعة مع أشخاص تُحسب تواصلًا معهم.
     final outing = outingKindOf(i.key);
     if (outing != null) {

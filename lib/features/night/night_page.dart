@@ -14,7 +14,8 @@ import '../day/light_day_sheet.dart'
 import '../day/sleep_log.dart';
 import 'day_review.dart';
 import '../day/nap.dart' show napMinutesOf;
-import '../day/sleep_now.dart' show activeSleepNow, setNapLying, wakeFromSleepNow;
+import '../day/sleep_now.dart'
+    show activeSleepNow, setNapLying, wakeFromSleepNow;
 
 // ---------------------------------------------------------------------------
 // صفحة الليل: تتفعل مع آخر مهمة في اليوم.
@@ -1039,7 +1040,7 @@ class _NapSleeping extends ConsumerWidget {
           const Icon(Icons.hotel_outlined, size: 64, color: NightInk.moon),
           const SizedBox(height: 16),
           Text(
-            s.item != null ? 'قيلولة' : 'نوم مؤقت',
+            'قيلولة',
             textAlign: TextAlign.center,
             style: _h,
           ),

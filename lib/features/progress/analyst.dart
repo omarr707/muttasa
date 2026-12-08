@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/art/logo.dart' show LogoLoader;
 import '../../core/theme.dart';
 import '../../data/repository.dart' show AppData;
 import '../../core/widgets.dart';
@@ -14,7 +15,9 @@ import '../../state/providers.dart';
 import '../health/ranges.dart' show ReadingLevel;
 import '../logs/log_page.dart' show healthLookupOf;
 import '../logs/logs.dart';
+import '../../services/plus.dart' show plusUnlockedProvider;
 import '../settings/account_page.dart';
+import '../settings/plus_page.dart' show PlusPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'week_summary.dart' show insightsOf;
 
@@ -58,8 +61,7 @@ Map<String, Object?> analystSummary(
       per[i.title] = (cur.$1 + (i.isDoneLike ? 1 : 0), cur.$2 + 1);
     }
   }
-  String r(num? v) =>
-      v == null ? '' : (v is int ? '$v' : v.toStringAsFixed(1));
+  String r(num? v) => v == null ? '' : (v is int ? '$v' : v.toStringAsFixed(1));
   final logs = <Map<String, Object?>>[];
   final health2 = <Map<String, Object?>>[];
   for (final s in series) {
@@ -169,7 +171,9 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
             children: [
               Icon(i, size: 18, color: c.ink2),
               const SizedBox(width: 8),
-              Expanded(child: Text(t, style: T.meta.copyWith(color: c.ink2))),
+              Expanded(
+                child: Text(t, style: T.meta.copyWith(color: c.ink2)),
+              ),
             ],
           ),
         );
@@ -262,7 +266,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
       final code = e.details is Map ? (e.details as Map)['error'] : null;
       setState(
         () => _error = switch (code) {
-          'limit' => 'خلصت تحاليل هالأسبوع (${nums(4)}). ترجع بعد أيام.',
+          'limit' => 'خلصت تحاليل هالأسبوع (${nums(3)}). ترجع بعد أيام.',
           'not_configured' => 'المحلّل للحين ما تفعّل في الخادم.',
           'auth' => 'سجّل دخولك من جديد وجرّب.',
           'refusal' => 'ما قدر المحلّل يحلل هالمرة. جرّب بعدين.',
@@ -290,7 +294,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
     final at = DateTime.tryParse('${info?['at']}');
     final left = info == null
         ? null
-        : ((info['limit'] as num? ?? 4) - (info['used'] as num? ?? 0)).toInt();
+        : ((info['limit'] as num? ?? 3) - (info['used'] as num? ?? 0)).toInt();
 
     Widget head(String sub) => Row(
       children: [
@@ -309,7 +313,25 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
     );
 
     final children = <Widget>[];
-    if (!CloudController.available || !cloud.signedIn) {
+    if (!ref.watch(plusUnlockedProvider)) {
+      children.addAll([
+        head('يقرأ أسبوعك ويطلع لك 3 ملاحظات واقتراح'),
+        const SizedBox(height: 10),
+        Text(
+          'من مزايا «مُتَّسَع بلس». جرّبه ${nums(7)} أيام مجانًا.',
+          style: T.meta.copyWith(color: c.ink2),
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SmallButton(
+            label: 'اعرف أكثر',
+            primary: true,
+            onTap: () => pushPage(context, const PlusPage()),
+          ),
+        ),
+      ]);
+    } else if (!CloudController.available || !cloud.signedIn) {
       children.addAll([
         head('يقرأ أسبوعك ويطلع لك 3 ملاحظات واقتراح'),
         const SizedBox(height: 10),
@@ -347,8 +369,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
             Text(o.$1, style: T.label),
             Text(o.$2, style: T.meta.copyWith(color: c.ink2)),
           ],
-          if (last.suggestion != null &&
-              (meta[_dismissKey] ?? '').isEmpty) ...[
+          if (last.suggestion != null && (meta[_dismissKey] ?? '').isEmpty) ...[
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(10),
@@ -410,17 +431,15 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
           child: _busy
               ? const Padding(
                   padding: EdgeInsets.all(6),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  child: SizedBox(width: 20, height: 20, child: LogoLoader()),
                 )
               : SmallButton(
                   icon: Icons.auto_awesome,
                   label: last == null ? 'حلّل أسبوعي' : 'حلّل من جديد',
                   primary: last == null,
-                  onTap: (left ?? 1) <= 0 && at != null &&
+                  onTap:
+                      (left ?? 1) <= 0 &&
+                          at != null &&
                           DateTime.now().difference(at).inDays < 7
                       ? null
                       : _run,

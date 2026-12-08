@@ -73,6 +73,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   bool? _nightOpen;
 
   final _scroll = ScrollController();
+
+  /// سطر الموسم يظهر بس لما تكون بطاقات الموسم فوق برّا الشاشة.
+  final _seasonHidden = ValueNotifier<bool>(false);
   final _hereKey = GlobalKey();
   final _nightHereKey = GlobalKey();
 
@@ -94,6 +97,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(() {
+      final h = _scroll.offset > 160;
+      if (h != _seasonHidden.value) _seasonHidden.value = h;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final d = ref.read(selectedDayProvider);
@@ -125,6 +132,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   void dispose() {
     _life.dispose();
     _scroll.dispose();
+    _seasonHidden.dispose();
     super.dispose();
   }
 
@@ -362,6 +370,25 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 onTap: () => showSuddenSheet(context, ref),
               ),
             const Spacer(),
+            // «ارجع للحين» بين الزرين تحت، عشان ما تغطي البطاقات.
+            if (isToday && !_grid && _awayFromNow) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.now,
+                    foregroundColor: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => _scrollTo(null),
+                  icon: const Icon(Icons.my_location, size: 16),
+                  label: const Text('الحين'),
+                ),
+              ),
+              const Spacer(),
+            ],
             _Fabs(
               onAdd: () => showAddSheet(context, ref, date),
               onRearrange: null,
@@ -585,6 +612,23 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                     ),
                                   ),
                                 ),
+                                // بطاقة الموسم فوق؟ سطر يذكّر بها.
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: _seasonHidden,
+                                  builder: (context, hidden, _) => !hidden
+                                      ? const SizedBox.shrink()
+                                      : SeasonPeek(
+                                          date: date,
+                                          plan: plan,
+                                          onOpen: () => _scroll.animateTo(
+                                            0,
+                                            duration: const Duration(
+                                              milliseconds: 350,
+                                            ),
+                                            curve: Curves.easeOut,
+                                          ),
+                                        ),
+                                ),
                               ],
                             ),
                           ),
@@ -698,25 +742,6 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 ],
               ),
             ),
-            if (isToday && !_grid && _awayFromNow)
-              PositionedDirectional(
-                start: 0,
-                end: 0,
-                bottom: 96,
-                child: Center(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c.now,
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: () => _scrollTo(null),
-                    icon: const Icon(Icons.my_location, size: 16),
-                    label: const Text('ارجع للحين'),
-                  ),
-                ),
-              ),
           ],
         ),
       ),

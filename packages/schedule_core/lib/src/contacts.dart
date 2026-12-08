@@ -887,3 +887,16 @@ const defaultOutings = [
     windowEnd: 22 * 60 + 30,
   ),
 ];
+
+/// «أمس»، «قبل يومين»، «قبل 5 أيام»، «قبل أسبوعين»، «قبل شهر».
+String daysAgoLabel(int days) {
+  if (days <= 0) return 'اليوم';
+  if (days == 1) return 'أمس';
+  if (days == 2) return 'قبل يومين';
+  if (days <= 10) return 'قبل $days أيام';
+  if (days < 14) return 'قبل $days يوم';
+  if (days < 21) return 'قبل أسبوعين';
+  if (days < 45) return 'قبل ${days ~/ 7} أسابيع';
+  if (days < 60) return 'قبل شهر';
+  return 'قبل ${days ~/ 30} شهور';
+}

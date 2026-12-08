@@ -40,7 +40,8 @@ String nums(Object? v) {
 /// «5:35 م».
 String fmtTime(int minute) {
   final (h, mm, pm) = _hm(minute);
-  return nums('$h:${mm.toString().padLeft(2, '0')} ${pm ? 'م' : 'ص'}');
+  // مسافة غير قابلة للكسر: «4:00 م» ما تنقسم على سطرين.
+  return nums('$h:${mm.toString().padLeft(2, '0')}\u00A0${pm ? 'م' : 'ص'}');
 }
 
 /// «5:19–5:39 ص» إذا اتفق الطرفان في الفترة، وإلا «11:48 ص–12:33 م».
@@ -49,8 +50,10 @@ String fmtRange(int start, int end) {
   final (h2, m2, p2) = _hm(end);
   String t(int h, int m) => '$h:${m.toString().padLeft(2, '0')}';
   String p(bool pm) => pm ? 'م' : 'ص';
-  if (p1 == p2) return nums('${t(h1, m1)} – ${t(h2, m2)} ${p(p2)}');
-  return nums('${t(h1, m1)} ${p(p1)} – ${t(h2, m2)} ${p(p2)}');
+  if (p1 == p2) {
+    return nums('${t(h1, m1)}\u00A0–\u00A0${t(h2, m2)}\u00A0${p(p2)}');
+  }
+  return nums('${t(h1, m1)}\u00A0${p(p1)} –\u00A0${t(h2, m2)}\u00A0${p(p2)}');
 }
 
 /// للتفاصيل: «من 5:35 م إلى 6:05 م».
@@ -62,7 +65,7 @@ String fmtHour(int minute) {
   final h24 = (minute % minutesPerDay) ~/ 60;
   var h = h24 % 12;
   if (h == 0) h = 12;
-  return nums('$h ${h24 >= 12 ? 'م' : 'ص'}');
+  return nums('$h\u00A0${h24 >= 12 ? 'م' : 'ص'}');
 }
 
 /// المدة بالعربية: «10 دقائق»، «ساعة»، «ساعة ونص»، «ساعتين».
@@ -97,6 +100,13 @@ String _minuteWord(int n) => (n >= 3 && n <= 10) ? 'دقائق' : 'دقيقة';
 /// مدة مختصرة لسطر البطاقة: «30 د»، «ساعة»، «ساعة ونص».
 String fmtDurShort(int minutes) =>
     minutes < 60 ? nums('$minutes د') : fmtDuration(minutes);
+
+/// مدة مختصرة للأماكن الضيقة: «45 د»، «2 س»، «6 س 20 د».
+String fmtDurCompact(int minutes) {
+  if (minutes < 60) return nums('$minutes د');
+  final h = minutes ~/ 60, m = minutes % 60;
+  return nums(m == 0 ? '$h س' : '$h س $m د');
+}
 
 /// «5 من 18».
 String fmtCount(int done, int total) => nums('$done من $total');

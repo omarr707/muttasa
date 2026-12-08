@@ -78,7 +78,10 @@ Future<void> showItemSheet(
           .map((r) => r.config)
           .whereType<WorkConfig>()
           .any((w) => w.leaveFollowsArrive);
-      if (arrived == null && now < i.end) {
+      // الخيارات حسب وقتك من الدوام: قبله، أثناءه، بعده (مو كلها دفعة وحدة).
+      final before = now < i.start;
+      final after = now >= i.end;
+      void arriveNow() {
         final leave = (now + i.end - i.start) % minutesPerDay;
         actions.add(
           _Action(
@@ -89,29 +92,18 @@ Future<void> showItemSheet(
           ),
         );
       }
-      // قبل الدوام: «بتأخر» يأخّر الدوام (وصول متوقع)، و«بغفى شوي».
-      if (arrived == null && now < i.end) {
-        actions.add(
-          _Action(Icons.schedule, 'بتأخر… (اختر متى توصل)', () async {
-            final m = await pickTime(
-              context,
-              initial: ((now > i.start ? now : i.start) + 30) ~/ 5 * 5,
-              title: 'متى بتوصل الدوام؟',
-            );
-            if (m != null) await set(workArriveKey, m, expectedArriveReason);
-          }),
-        );
-        if (now < i.start) {
-          actions.add(
-            _Action(
-              Icons.bedtime_outlined,
-              'بغفى شوي قبل الدوام',
-              () => showSleepNowSheet(context, ref),
-            ),
+
+      void late() => actions.add(
+        _Action(Icons.schedule, 'بتأخر… (اختر متى توصل)', () async {
+          final m = await pickTime(
+            context,
+            initial: ((now > i.start ? now : i.start) + 30) ~/ 5 * 5,
+            title: 'متى بتوصل الدوام؟',
           );
-        }
-      }
-      actions.add(
+          if (m != null) await set(workArriveKey, m, expectedArriveReason);
+        }),
+      );
+      void arriveOther() => actions.add(
         _Action(
           Icons.edit_calendar_outlined,
           arrived == null ? 'داومت في وقت ثاني' : 'عدّل وقت وصولك',
@@ -125,30 +117,69 @@ Future<void> showItemSheet(
           },
         ),
       );
-      // قبل نهايته («طلعت بدري») أو بعدها لو طوّلت.
-      if (left == null && now > i.start) {
+      void leaveNow() => actions.add(
+        _Action(
+          Icons.logout,
+          'طلعت الحين (${fmtTime(now)})',
+          () =>
+              set(workLeaveKey, now, now < i.end ? 'طلعت بدري' : 'طلعت متأخر'),
+        ),
+      );
+      void leaveOther() => actions.add(
+        _Action(
+          Icons.history,
+          left == null ? 'طلعت في وقت ثاني' : 'عدّل وقت طلوعك',
+          () async {
+            final m = await pickTime(
+              context,
+              initial: left ?? i.end % minutesPerDay,
+              title: 'متى طلعت؟',
+            );
+            if (m != null) await set(workLeaveKey, m, 'طلعت');
+          },
+        ),
+      );
+
+      if (before) {
+        // قبل الدوام: وصلت بدري، بتأخر، أو بغفى شوي.
+        arriveNow();
+        late();
         actions.add(
           _Action(
-            Icons.logout,
-            'طلعت الحين (${fmtTime(now)})',
-            () => set(
-              workLeaveKey,
-              now,
-              now < i.end ? 'طلعت بدري' : 'طلعت متأخر',
-            ),
+            Icons.bedtime_outlined,
+            'بنام قيلولة قبل الدوام',
+            () => showSleepNowSheet(context, ref),
           ),
         );
-      }
-      actions.add(
-        _Action(Icons.history, 'طلعت في وقت ثاني', () async {
-          final m = await pickTime(
-            context,
-            initial: left ?? i.end % minutesPerDay,
-            title: 'متى طلعت؟',
+      } else if (!after) {
+        // أثناء الدوام: ما سجلت وصولك؟ داومت/بتأخر. وصلت؟ طلعت بدري.
+        if (arrived == null) {
+          arriveNow();
+          late();
+          arriveOther();
+        } else {
+          if (left == null) leaveNow();
+          arriveOther();
+          if (left != null) leaveOther();
+        }
+      } else {
+        // بعد وقته: لسا هناك؟ متى بتطلع. أو طلعت الحين/في وقت ثاني.
+        if (left == null) {
+          actions.add(
+            _Action(Icons.work_history_outlined, 'إي، لسا في الدوام', () async {
+              final m = await pickTime(
+                context,
+                initial: (now + 30) ~/ 5 * 5,
+                title: 'متى بتطلع؟',
+              );
+              if (m != null) await set(workLeaveKey, m, 'طوّلت في الدوام');
+            }),
           );
-          if (m != null) await set(workLeaveKey, m, 'طلعت');
-        }),
-      );
+          leaveNow();
+        }
+        leaveOther();
+        arriveOther();
+      }
       if (arrived != null || left != null) {
         actions.add(
           _Action(Icons.undo, 'رجّع الدوام لوقته', () async {

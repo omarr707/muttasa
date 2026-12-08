@@ -6,6 +6,7 @@ import '../../core/icons.dart';
 import '../meds/meds.dart' show MedsScreen;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../settings/settings_screen.dart' show PrayerTimesPage, pushPage;
 import '../../state/providers.dart';
 
 /// يفتح محرر القاعدة المناسب ويعيد الإعداد الجديد، أو null عند الإلغاء.
@@ -1258,11 +1259,13 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
               ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            'مواقيت اليوم. طريقة الحساب والمدينة من الإعدادات ← الإسلام.',
-            style: TextStyle(color: c.muted, fontSize: 12),
+        // الوقت وطريقة الحساب مكانها الإعدادات؛ رابط مباشر بدل جملة.
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => pushPage(context, const PrayerTimesPage()),
+            icon: const Icon(Icons.schedule, size: 16),
+            label: const Text('المواقيت وطريقة الحساب'),
           ),
         ),
         const FieldLabel('بين الأذان والإقامة'),

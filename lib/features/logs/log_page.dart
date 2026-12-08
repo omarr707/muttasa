@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../health/limits_sheet.dart';
 import '../health/ranges.dart';
 import 'logs.dart';
+import '../settings/plus_page.dart' show requirePlus;
 import 'report_pdf.dart';
 
 /// أوقات المتابعة الصحية المعتمدة من قواعدك.
@@ -139,6 +140,7 @@ class _LogPageState extends ConsumerState<LogPage> {
             onPressed: _busy || pts.isEmpty
                 ? null
                 : () async {
+                    if (!requirePlus(context, ref)) return;
                     setState(() => _busy = true);
                     try {
                       await shareLogReport(
@@ -471,6 +473,7 @@ class _Table extends StatelessWidget {
       if (keys.isEmpty) return null;
       return () => showLogEditSheet(context, series, d, keys.toList());
     }
+
     final table = Table(
       defaultColumnWidth: const IntrinsicColumnWidth(),
       border: TableBorder.symmetric(inside: BorderSide(color: c.line)),
@@ -555,9 +558,8 @@ Future<void> showLogEditSheet(
       final c = ctx.c;
       final data = ref.watch(appDataProvider);
       final ctrl = ref.read(appDataProvider.notifier);
-      final logs = [
-        for (final k in keys) ?data.logs[recordKey(d, k)],
-      ]..sort((a, b) => (a.doneAt ?? 0).compareTo(b.doneAt ?? 0));
+      final logs = [for (final k in keys) ?data.logs[recordKey(d, k)]]
+        ..sort((a, b) => (a.doneAt ?? 0).compareTo(b.doneAt ?? 0));
       final scale = s.health?.scale ?? 1;
       return SafeArea(
         child: Padding(
@@ -596,7 +598,8 @@ Future<void> showLogEditSheet(
                       onTap: () async {
                         final at = await pickTime(
                           ctx,
-                          initial: (l.doneAt ?? l.plannedStart ?? 12 * 60) %
+                          initial:
+                              (l.doneAt ?? l.plannedStart ?? 12 * 60) %
                               minutesPerDay,
                           title: 'متى؟',
                         );

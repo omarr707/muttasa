@@ -715,7 +715,7 @@ class _Grid extends StatelessWidget {
           SizedBox(
             width: 40,
             child: Text(
-              fmtTime(time % minutesPerDay).split(' ').first,
+              fmtTime(time % minutesPerDay).split('\u00A0').first,
               maxLines: 1,
               style: T.micro.copyWith(
                 color: timeColor ?? c.muted,

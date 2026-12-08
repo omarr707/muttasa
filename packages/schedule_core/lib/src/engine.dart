@@ -2091,8 +2091,38 @@ class ScheduleEngine {
       final prev = last[pid];
       if (prev == null || l.date.isAfter(prev)) last[pid] = l.date;
     }
-    Day lastOf(Person p) =>
-        last[p.id] ?? p.addedAt.add(-(p.interval ?? 7).round());
+    // اقتراح ما انسجّل يُحسب فرصة: الشخص كل أسبوعين ما يرجع الأسبوع
+    // الجاي لو تجاهلته، ينتظر دوره.
+    Day? suggested(Person p) {
+      final iv = p.interval ?? 0;
+      if (iv < 7 || ws.isBefore(_p.joinDay.weekStart.add(7))) return null;
+      for (var k = 1; k <= (iv / 7).ceil(); k++) {
+        final prev = ws.add(-7 * k);
+        if (prev.isBefore(_p.joinDay.weekStart)) break;
+        final week = contactWeek(prev);
+        for (var i = 6; i >= 0; i--) {
+          if (week[prev.add(i)]?.any((x) => x.id == p.id) ?? false) {
+            return prev.add(i);
+          }
+        }
+      }
+      return null;
+    }
+
+    Day lastOf(Person p) {
+      final done = last[p.id];
+      final seen = suggested(p);
+      if (done == null) {
+        // أول مرة: نوزّع اللي تكرارهم أسبوعين أو أكثر على الأسابيع بدل ما
+        // يجون كلهم نفس الأسبوع (أغلبهم ينضافون نفس اليوم).
+        final iv = (p.interval ?? 7).round();
+        final weeks = (iv / 7).floor();
+        final idx = input.people.indexOf(p);
+        final shift = weeks > 1 ? (idx % weeks) * 7 : 0;
+        return seen ?? p.addedAt.add(-iv + shift);
+      }
+      return seen != null && seen.isAfter(done) ? seen : done;
+    }
     var allowed = [
       for (var i = 0; i < 7; i++)
         if (!c.excludedDays.contains(ws.add(i).weekday)) i,
@@ -2105,12 +2135,28 @@ class ScheduleEngine {
 
     bool isWeekend(Day d) => _p.weekend.contains(d.weekday);
 
+    // حد اليوم يشمل الكل (الوالدين وغيرهم)، والوالدين معًا يُحسبون بطاقة
+    // وحدة لأنهم يندمجون في يومهم. الزيارة الثابتة ما تُحسب.
+    final cap = c.maxPerDay.clamp(1, 10);
+    final fixed = <String>{};
+    String unit(Person p) => _parentPair.contains(p.id) ? 'parents' : p.id;
+    bool room(Day d, Person p) {
+      final l = out[d] ?? const <Person>[];
+      if (l.any((x) => unit(x) == unit(p))) return true;
+      final units = {
+        for (final x in l)
+          if (!fixed.contains('${d.key}:${x.id}')) unit(x),
+      };
+      return units.length < cap;
+    }
+
     // الزيارة الثابتة: نفس اليوم كل أسبوع.
     for (final p in input.people) {
       final vd = p.visitDay;
       if (vd == null || p.times <= 0) continue;
       final d = ws.add((vd - ws.weekday + 7) % 7);
       put(d, p);
+      fixed.add('${d.key}:${p.id}');
       _wayCache['${d.key}:${p.id}'] = ContactWay.visit;
     }
 
@@ -2123,7 +2169,10 @@ class ScheduleEngine {
       final days = <int>[];
       while (t < 7) {
         var k = t.round();
-        while (k < 7 && !allowed.contains(k)) {
+        while (k < 7 &&
+            (!allowed.contains(k) ||
+                (!(out[ws.add(k)]?.any((x) => x.id == p.id) ?? false) &&
+                    !room(ws.add(k), p)))) {
           k++;
         }
         if (k >= 7) break;
@@ -2169,22 +2218,20 @@ class ScheduleEngine {
       put(day, visits[k]);
       _wayCache['${day.key}:${visits[k].id}'] = ContactWay.visit;
     }
-    final cap = c.maxPerDay.clamp(1, 10);
-    int load(int i) => (out[ws.add(i)] ?? const <Person>[])
-        .where((p) => (p.interval ?? 0) >= 7)
-        .length;
     final n = chosen.length;
     final len = allowed.length;
     for (var k = 0; k < n; k++) {
       final p = chosen[k];
-      final earliest = soon(p)
+      // أقرب يوم يحسب من آخر تواصل فعلي فقط، مو من اقتراح تجاهلته.
+      final done = last[p.id];
+      final earliest = soon(p) || done == null
           ? 0
-          : lastOf(p).add(every(p)).difference(ws).clamp(0, 6);
+          : done.add(every(p)).difference(ws).clamp(0, 6);
       final idx = ((k * len + len ~/ 2) ~/ n).clamp(0, len - 1);
       int? slot;
       for (var j = 0; j < len; j++) {
         final cand = allowed[(idx + j) % len];
-        if (cand >= earliest && load(cand) < cap) {
+        if (cand >= earliest && room(ws.add(cand), p)) {
           slot = cand;
           break;
         }
@@ -2198,6 +2245,27 @@ class ScheduleEngine {
   }
 
   final _wayCache = <String, ContactWay>{};
+
+  /// الأم والأب (إذا الاثنين في القائمة): يندمجون في بطاقة وحدة لما يجون
+  /// نفس اليوم بنفس الطريقة (اتصال أو زيارة).
+  late final Set<String> _parentPair = () {
+    final ps = [
+      for (final p in input.people)
+        if (p.relation == Relation.parent && p.times > 0) p.id,
+    ];
+    return ps.length == 2 ? ps.toSet() : const <String>{};
+  }();
+
+  /// آخر تواصل مسجّل مع الشخص قبل [d].
+  Day? lastContact(Person p, Day d) {
+    Day? last;
+    for (final l in input.logs.values) {
+      if (l.itemKey != p.itemKey || l.status != ItemStatus.done) continue;
+      if (!l.date.isBefore(d)) continue;
+      if (last == null || l.date.isAfter(last)) last = l.date;
+    }
+    return last;
+  }
 
   /// الطريقة حسب الدورة: رقم المرة منذ الإضافة على نمط التوزيع.
   ContactWay _wayAt(Person p, Day d) {
@@ -2331,19 +2399,46 @@ class ScheduleEngine {
       c.windowStart.clamp(wake, bed.clamp(0, minutesPerDay)),
       c.windowEnd.clamp(wake, bed.clamp(0, minutesPerDay)),
     );
-    for (final p in contactWeek(d)[d] ?? const <Person>[]) {
+    ContactWay wayOf(Person p) {
       var way = contactWay(p, d);
       if (way == ContactWay.call && !c.calls) way = ContactWay.message;
       if (way == ContactWay.message && !c.messages) way = ContactWay.call;
-      final sub = '${p.relation.label} · ${p.freqLabel}';
+      return way;
+    }
+
+    // الوالدين نفس اليوم بنفس الطريقة (اتصال أو زيارة): بطاقة وحدة.
+    final today = [...contactWeek(d)[d] ?? const <Person>[]];
+    final pair = [
+      for (final p in today)
+        if (_parentPair.contains(p.id)) p,
+    ];
+    Person? partner;
+    if (pair.length == 2 &&
+        wayOf(pair[0]) == wayOf(pair[1]) &&
+        wayOf(pair[0]) != ContactWay.message) {
+      partner = pair[1];
+      today.remove(partner);
+    }
+    for (final p in today) {
+      final way = wayOf(p);
+      final both = partner != null && p.id == pair[0].id;
+      final name = both ? '${p.name} و${partner.name}' : p.name;
+      final key = both ? 'contact:${p.id}+${partner.id}' : p.itemKey;
+      final last = lastContact(p, d);
+      final ago = last == null ? null : d.difference(last);
+      final sub = both
+          ? p.relation.label
+          : ago == null
+          ? '${p.relation.label} · أول مرة'
+          : '${p.relation.label} · آخر تواصل ${daysAgoLabel(ago)}';
       if (way == ContactWay.visit) {
         final end = bed.clamp(0, minutesPerDay);
         final fixedVisit = p.visitDay == d.weekday;
         out.add(
           _Flex(
-            key: p.itemKey,
+            key: key,
             kind: ItemKind.contact,
-            title: 'زُر ${p.name}',
+            title: 'زُر $name',
             subtitle: fixedVisit ? 'زيارة ثابتة · ${p.relation.label}' : sub,
             icon: 'visit',
             duration: 60,
@@ -2365,9 +2460,9 @@ class ScheduleEngine {
       }
       final call = way == ContactWay.call;
       final flex = _Flex(
-        key: p.itemKey,
+        key: key,
         kind: ItemKind.contact,
-        title: call ? 'اتصل ب${p.name}' : 'أرسل إلى ${p.name}',
+        title: call ? 'اتصل ب$name' : 'أرسل إلى ${p.name}',
         subtitle: call ? sub : contactDraft(p, c.windowStart),
         icon: call ? 'call' : 'message',
         duration: call ? 15 : 5,

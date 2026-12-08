@@ -242,7 +242,7 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
           GoalMetric.pages =>
             'تنحسب الصفحات اللي تسجلها في جلسات العادة من اليوم.',
           GoalMetric.books =>
-            'كل ما تخلص كتاب اضغط «+١». العادة تبيّن لك وين تقرأ.',
+            'كل ما تخلص كتاب اضغط «+${nums(1)}». العادة تبيّن لك وين تقرأ.',
           GoalMetric.sessions => 'تنحسب كل جلسة «تمت» للعادة من اليوم.',
           GoalMetric.money =>
             'ينحسب مجموع ما سجّلته من ادخار، من بطاقة يوم الراتب أو يدويًا.',

@@ -8,7 +8,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.12.0";
 import { createClient } from "npm:@supabase/supabase-js@2.86.0";
 
 const MODEL = "claude-opus-5-5";
-const WEEKLY_LIMIT = 4;
+const WEEKLY_LIMIT = 3;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

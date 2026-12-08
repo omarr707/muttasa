@@ -91,7 +91,7 @@ class _AskCardState extends ConsumerState<_AskCard> {
                 step(Icons.add, 5),
                 const Spacer(),
                 SmallButton(
-                  label: 'حفظ',
+                  label: 'احفظ',
                   primary: true,
                   onTap: () =>
                       ctrl.setActualMinutes(widget.date, widget.itemKey, _min),
