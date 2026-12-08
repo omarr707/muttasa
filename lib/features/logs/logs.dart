@@ -325,7 +325,12 @@ LogSeries? _itemSeries(
     title: title,
     icon: hkKind?.icon ?? _iconGuess(id, category),
     kind: kind,
-    unit: hkKind?.unit ?? unit,
+    unit:
+        hkKind?.unit ??
+        unit ??
+        (category != 'health' && logs.any((l) => l.value2 != null)
+            ? 'صفحة'
+            : null),
     group: _groupOf(id, category),
     cols: colList,
     points: points,

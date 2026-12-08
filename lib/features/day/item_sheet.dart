@@ -9,7 +9,7 @@ import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
-import 'amount_log.dart' show amountKindOf, logUnitKey, showAmountLogSheet;
+import 'amount_log.dart' show AmountKind, amountKindOf, showAmountLogSheet;
 import 'message_sheet.dart' show showMessageSheet;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
@@ -192,7 +192,9 @@ Future<void> showItemSheet(
         actions.add(
           _Action(
             Icons.edit_note,
-            'تمت · ${amount.ask}',
+            amount == AmountKind.minutes
+                ? 'تمت وسجّل الدقائق'
+                : 'تمت وسجّل الصفحات',
             () => showAmountLogSheet(context, ref, i, date),
           ),
         );
@@ -729,102 +731,4 @@ Future<Map<String, int>?> askReflow(
     'keep' => const {},
     _ => null,
   };
-}
-
-/// «سجّل تقدمي»: نطاق الصفحات. الصفحات تُحسب للهدف حتى لو الجلسة جزئية.
-Future<void> showPagesSheet(
-  BuildContext context,
-  WidgetRef ref,
-  PlanItem i,
-  Day date,
-) {
-  var from = i.log?.value ?? i.pagesFrom ?? 1;
-  var to = i.log?.value2 ?? i.pagesTo ?? from;
-  return showModalBottomSheet<void>(
-    useRootNavigator: true,
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) {
-        final c = ctx.c;
-        Widget stepper(String label, int v, ValueChanged<int> on) => Expanded(
-          child: Column(
-            children: [
-              Text(label, style: TextStyle(color: c.ink2)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    onPressed: () => on(v + 1),
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
-                  Text(
-                    nums(v),
-                    style: const TextStyle(
-                      fontFamily: fontDisplay,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: v > 1 ? () => on(v - 1) : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'سجّل تقدمك في ${i.book ?? i.title}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    stepper(
-                      'من صفحة',
-                      from,
-                      (v) => set(() {
-                        from = v;
-                        if (to < from) to = from;
-                      }),
-                    ),
-                    stepper(
-                      'إلى صفحة',
-                      to,
-                      (v) => set(() => to = v < from ? from : v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${nums(to - from + 1)} صفحات',
-                  style: TextStyle(color: c.muted),
-                ),
-                const SizedBox(height: 12),
-                PrimaryButton(
-                  label: 'سجّل',
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    final ctrl = ref.read(appDataProvider.notifier);
-                    ctrl.markDone(date, i, value: from, value2: to);
-                    ctrl.setMeta(logUnitKey(seriesIdOf(i)), 'صفحة');
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    ),
-  );
 }

@@ -86,7 +86,6 @@ class ItemCard extends ConsumerWidget {
         await ctrl.undo(date, i.key);
         return;
       }
-      if (i.pagesFrom != null) return showPagesSheet(context, ref, i, date);
       if (i.track == TrackMode.start && isToday && !(i.end <= now)) {
         return running ? ctrl.pauseTimer(date, i) : ctrl.startTimer(date, i);
       }
@@ -948,7 +947,7 @@ class _PagesRow extends ConsumerWidget {
           ),
           SmallButton(
             label: 'سجّل تقدمي',
-            onTap: () => showPagesSheet(context, ref, item, date),
+            onTap: () => showAmountLogSheet(context, ref, item, date),
           ),
         ],
       ),
