@@ -945,7 +945,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('الإحصائيات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('شهري'));
+    await tester.tap(find.text('شهر'));
     await tester.pumpAndSettle();
     await shot(tester, 'report_month');
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
@@ -953,7 +953,7 @@ void main() {
     await shot(tester, 'report_month2');
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('سنوي'));
+    await tester.tap(find.text('سنة'));
     await tester.pumpAndSettle();
     await shot(tester, 'report_year');
   });

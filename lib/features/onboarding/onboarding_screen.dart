@@ -15,10 +15,10 @@ import '../../data/defaults.dart';
 import '../../data/library.dart';
 import '../../services/cloud/cloud.dart';
 import '../../services/location.dart';
-import '../../services/notifications.dart';
 import '../../state/providers.dart';
 import '../routine/labels.dart';
 import '../routine/rule_editors.dart';
+import '../day/first_run.dart' show notifAskedKey;
 import '../settings/account_page.dart';
 
 /// اهتمام في شاشة «وش تبغى يكون في يومك؟» وما يفعّله من القواعد.
@@ -1350,7 +1350,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             SettingsRow(
               icon: Icons.notifications_outlined,
               title: 'ذكّرني بالمهام',
-              subtitle: 'نطلب إذن الإشعارات لما تفتح يومك',
+              subtitle: 'نطلب الإذن بعد ما تشوف جدولك',
               toggle: _remind,
               onToggle: (v) => setState(() => _remind = v),
             ),
@@ -1425,12 +1425,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final family = _picked.contains('family');
     await Future<void>.delayed(const Duration(milliseconds: 1400));
     if (!mounted) return;
-    if (_remind) {
-      try {
-        await NotificationService.instance.requestPermissions();
-      } catch (_) {
-        // بدون إذن يكمل التطبيق، ويُطلب لاحقًا من الإعدادات.
-      }
+    // إذن التنبيهات نطلبه في يومي بعد ما يشوف جدوله، مع جملة توضح ليش.
+    // «لا» هنا = ما نعرض بطاقة الطلب.
+    if (!_remind) {
+      await ref.read(appDataProvider.notifier).setMeta(notifAskedKey, 'off');
     }
     await ref
         .read(appDataProvider.notifier)

@@ -33,6 +33,7 @@ import 'item_card.dart';
 import 'hour_grid.dart';
 import 'hours.dart';
 import '../meds/meds.dart' show showMedSheet;
+import 'first_run.dart' show FirstTipsCard, NotifPermissionCard;
 import 'sleep_now.dart' show NapEntry, NapTile, SleepBanner, napsOf;
 import 'item_sheet.dart';
 import 'light_day_sheet.dart';
@@ -595,6 +596,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            // أول تجربة: التلميحات الثلاث وإذن التنبيهات.
+                            if (isToday) ...[
+                              const FirstTipsCard(),
+                              const NotifPermissionCard(),
+                            ],
                             // «صباح الخير» أول شي في اليوم (لين الظهر).
                             if (isToday) const WakeCard(),
                             if (!date.isAfter(today)) ...[

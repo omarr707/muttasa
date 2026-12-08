@@ -1104,3 +1104,40 @@ class EnterChevron extends StatelessWidget {
   Widget build(BuildContext context) =>
       Icon(Icons.chevron_right, size: size, color: color ?? context.c.muted);
 }
+
+/// الصفحة أو القسم الفاضي: وش بيظهر هنا ومتى (بدل مساحة بيضا).
+class EmptyHint extends StatelessWidget {
+  const EmptyHint({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.when,
+  });
+  final IconData icon;
+  final String title;
+
+  /// متى يظهر: «بعد 3 أيام تشوف ملخص أسبوعك».
+  final String when;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return MCard(
+      child: Row(
+        children: [
+          IconSquare(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: T.cardTitle),
+                const SizedBox(height: 2),
+                Text(when, style: T.meta.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
