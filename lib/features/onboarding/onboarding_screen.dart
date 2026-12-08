@@ -281,6 +281,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// التزامات الجامعة والمدرسة وغيرها، تدخل الجدول أولًا.
   final List<ClassConfig> _commitments = [];
   HealthConfig? _health;
+
+  /// إعدادات الاهتمامات من شاشة كل بطاقة (مثل صحتي): مفتاح القاعدة ← إعدادها.
+  final Map<String, RuleConfig> _cfg = {};
   MotherConfig? _mother;
   bool _remind = true;
   bool _generating = false;
@@ -1195,8 +1198,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _toggleInterest(_Interest i) async {
+    final on = _picked.contains(i.id);
+    // كل بطاقة لها قاعدة وحدة تفتح إعدادها أول ما تتفعّل، مثل صحتي.
+    final entry = i.rules.length == 1
+        ? libraryEntries.where((e) => e.key == i.rules.first).firstOrNull
+        : null;
+    if (!on && entry != null) {
+      final cfg = await editRuleConfig(
+        context,
+        _cfg[entry.key] ?? entry.build(),
+        weekend: _weekend,
+      );
+      if (cfg == null || !mounted) return;
+      _cfg[entry.key] = cfg;
+    }
     if (i.islam) return _toggleFaith(i.id);
-    if (_picked.contains(i.id)) {
+    if (on) {
       setState(() => _picked.remove(i.id));
       return;
     }
@@ -1374,7 +1391,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return <Rule>[
       for (final e in libraryEntries)
         if (keys.contains(e.key) && (!e.islamOnly || _islam))
-          Rule(id: newId(), key: e.key, validFrom: today, config: e.build()),
+          Rule(
+            id: newId(),
+            key: e.key,
+            validFrom: today,
+            config: _cfg[e.key] ?? e.build(),
+          ),
       if (work != null)
         Rule(id: newId(), key: 'work', validFrom: today, config: work),
       for (final cm in _commitments)
