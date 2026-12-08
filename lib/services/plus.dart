@@ -103,7 +103,15 @@ class PlusController extends Notifier<PlusState> {
         case PurchaseStatus.purchased || PurchaseStatus.restored:
           if (plusIds.contains(p.productID)) {
             await ctrl.setMeta(plusProductKey, p.productID);
-            await ctrl.setMeta(plusSinceKey, DateTime.now().toIso8601String());
+            // بداية الاشتراك (والتجربة) مرة وحدة: الاسترجاع والتجديد ما يغيّرونها.
+            final meta = ref.read(appDataProvider).meta;
+            if (p.status == PurchaseStatus.purchased &&
+                (meta[plusSinceKey] ?? '').isEmpty) {
+              await ctrl.setMeta(
+                plusSinceKey,
+                DateTime.now().toIso8601String(),
+              );
+            }
           }
           state = state.copyWith(busy: false, clearError: true);
         case PurchaseStatus.error:
@@ -161,3 +169,22 @@ final plusUnlockedProvider = Provider<bool>((ref) {
   );
   return product.isNotEmpty;
 });
+
+/// أيام التجربة المجانية.
+const plusTrialDays = 7;
+
+/// عرض بلس في «تقدّمي» انعرض (أو انقفل) مرة وحدة.
+const plusOfferKey = 'plus.offer';
+
+/// متى بدأ الاشتراك، أو null.
+DateTime? plusSince(Map<String, String> meta) =>
+    DateTime.tryParse(meta[plusSinceKey] ?? '');
+
+/// كم يوم باقي على نهاية التجربة (0..7)، أو null لو مو في تجربة.
+int? plusTrialDaysLeft(Map<String, String> meta, DateTime now) {
+  if (testersFree || (meta[plusProductKey] ?? '').isEmpty) return null;
+  final since = plusSince(meta);
+  if (since == null) return null;
+  final left = plusTrialDays - now.difference(since).inDays;
+  return left < 0 || left > plusTrialDays ? null : left;
+}
