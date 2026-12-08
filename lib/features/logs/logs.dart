@@ -281,6 +281,8 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   if (contacts.points.isNotEmpty) out.add(contacts);
   final food = mealsSeries(data);
   if (food.points.isNotEmpty) out.add(food);
+  final mood = moodSeries(data.meta);
+  if (mood.points.isNotEmpty) out.add(mood);
   // 4) السيارة.
   final car = carSeries(data.meta);
   if (car.points.isNotEmpty) out.add(car);
@@ -638,6 +640,43 @@ Day? _tryDay(String s) {
   }
 }
 
+const moodWords = ['صعب', 'مو زين', 'عادي', 'زين', 'ممتاز'];
+const energyWords = ['تعبان', 'عادي', 'نشيط'];
+
+/// المزاج والطاقة من «راجع يومي» (1–5).
+LogSeries moodSeries(Map<String, String> meta) {
+  final pts = <LogPoint>[];
+  for (final e in meta.entries) {
+    if (!e.key.startsWith('mood.') || e.key == 'mood.enabled') continue;
+    final day = _tryDay(e.key.substring(5));
+    final v = int.tryParse(e.value);
+    if (day == null || v == null || v < 1 || v > 5) continue;
+    final en = int.tryParse(meta['energy.${day.key}'] ?? '');
+    pts.add(
+      LogPoint(
+        date: day,
+        col: '',
+        v: v,
+        text: [
+          moodWords[v - 1],
+          if (en != null && en >= 1 && en <= 3) 'طاقة: ${energyWords[en - 1]}',
+        ].join(' · '),
+      ),
+    );
+  }
+  pts.sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'mood',
+    title: 'المزاج',
+    icon: 'mood',
+    kind: LogKind.number,
+    unit: 'من 5',
+    group: 'habits',
+    cols: const [LogCol('', 'اليوم')],
+    points: pts,
+  );
+}
+
 /// الأكل: الوجبات (وش أكلت وكم) والسناك، بدون سعرات.
 LogSeries mealsSeries(AppData data) {
   const cols = [
@@ -800,6 +839,10 @@ num? amountOf(LogSeries s, LogPoint p) {
   if (s.id.startsWith('quit:')) {
     final clean = {for (final p in ok) p.date}.length;
     return (nums('$clean من $days'), 'يوم بدون');
+  }
+  if (s.id == 'mood') {
+    final st = statsOf(s, ok, days);
+    return (fmtLogValue(s, st.avg), 'متوسط المزاج من 5');
   }
   if (s.id == 'prayer') {
     return (nums('${ok.where((p) => p.text == '✓').length}'), 'صلاة في وقتها');
