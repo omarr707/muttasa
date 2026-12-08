@@ -827,7 +827,12 @@ class SettingsGroup extends StatelessWidget {
               children: [
                 for (var i = 0; i < children.length; i++) ...[
                   if (i > 0)
-                    Divider(height: 1, indent: 16, endIndent: 16, color: c.line),
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: c.line,
+                    ),
                   children[i],
                 ],
               ],

@@ -192,10 +192,13 @@ void main() {
   });
 
   test('صيغة الوقت: الفترة تُكتب مرة واحدة، والأرقام حسب الإعداد', () {
-    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '5:19 – 5:39 ص');
-    expect(fmtRange(11 * 60 + 48, 12 * 60 + 33), '11:48 ص – 12:33 م');
+    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '5:19\u00A0–\u00A05:39\u00A0ص');
+    expect(
+      fmtRange(11 * 60 + 48, 12 * 60 + 33),
+      '11:48\u00A0ص –\u00A012:33\u00A0م',
+    );
     useArabicDigits = true;
-    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '٥:١٩ – ٥:٣٩ ص');
+    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '٥:١٩\u00A0–\u00A0٥:٣٩\u00A0ص');
     expect(fmtCount(2, 8), '٢ من ٨');
     useArabicDigits = false;
   });

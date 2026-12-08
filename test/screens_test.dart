@@ -415,6 +415,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// «صار شي» فيه بلاطات الماء والتنفّس والحركة.
+  Future<void> openSudden(WidgetTester tester) async {
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+  }
+
+  /// يومي يفتح على «الحين»، فنرجع لأعلى الصفحة.
+  Future<void> toTop(WidgetTester tester) async {
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 3000),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// «أهدافي» صارت داخل «تقدّمي».
+  Future<void> openGoals(WidgetTester tester) async {
+    await tester.tap(find.text('تقدّمي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أهدافي').last);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('يومي', (tester) async {
     await pumpApp(tester);
     await expectLater(
@@ -555,9 +578,8 @@ void main() {
 
   testWidgets('سجل الماء بعرض الشاشة', (tester) async {
     await pumpApp(tester);
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining(' من 8').first);
+    await openSudden(tester);
+    await tester.longPress(find.text('ماء').last);
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -618,7 +640,8 @@ void main() {
 
   testWidgets('تنفّس: نافذة الزهرة', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('تنفّس'));
+    await openSudden(tester);
+    await tester.tap(find.text('تنفّس').last);
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -632,7 +655,9 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/breathe_inhale.png'),
     );
-    await tester.tap(find.text('أنهِ الآن'));
+    // الحركة مطفأة في الاختبار، فالجلسة تخلص بسرعة.
+    final stop = find.text('أنهِ الآن');
+    if (stop.evaluate().isNotEmpty) await tester.tap(stop);
     await tester.pumpAndSettle();
     expect(find.text('أحسنت'), findsOneWidget);
   });
@@ -705,15 +730,12 @@ void main() {
     }
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('أهدافي'));
-    await tester.pumpAndSettle();
+    await openGoals(tester);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/goals.png'),
     );
-    await tester.tap(find.text('يومي'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('الإحصائيات'));
+    await tester.tap(find.text('إنجازي').last);
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -729,8 +751,7 @@ void main() {
   testWidgets('ترك عادة', (tester) async {
     await pumpApp(tester, data: withQuit(sample()), clock: NightClock.new);
     await shot(tester, 'quit_day_top');
-    await tester.tap(find.text('أهدافي'));
-    await tester.pumpAndSettle();
+    await openGoals(tester);
     await shot(tester, 'quit_goals');
     await tester.tap(find.text('التدخين'));
     await tester.pumpAndSettle();
@@ -752,6 +773,7 @@ void main() {
 
   testWidgets('رتّب بالسحب', (tester) async {
     await pumpApp(tester, clock: SaturdayClock.new);
+    await toTop(tester);
     await tester.tap(find.byTooltip('رتّب أو خفّف يومي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('رتّب بالسحب'));
@@ -761,8 +783,7 @@ void main() {
 
   testWidgets('إعداد ترك عادة والترتيب', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('أهدافي'));
-    await tester.pumpAndSettle();
+    await openGoals(tester);
     await tester.tap(find.text('فيه عادة تبغى تخففها أو تتركها؟'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('التدخين'));
@@ -808,9 +829,13 @@ void main() {
     await tester.tap(find.text('الإعدادات'));
     await tester.pumpAndSettle();
     await shot(tester, 'settings_dark');
-    await tester.scrollUntilVisible(find.text('الطلعات'), 200);
+    await tester.scrollUntilVisible(
+      find.text('الطلعات والتسوق'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الطلعات'));
+    await tester.tap(find.text('الطلعات والتسوق'));
     await tester.pumpAndSettle();
     await shot(tester, 'outings_dark');
     await tester.tap(find.text('طلعة العائلة').first);
@@ -847,15 +872,20 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    await tester.tap(find.text('حركة'));
+    await openSudden(tester);
+    await tester.tap(find.text('حركة').last);
     await tester.pumpAndSettle();
     await shot(tester, 'move_ready');
     await tester.tap(find.text('ابدأ'));
     await tester.pump(const Duration(seconds: 3));
     await shot(tester, 'move_running');
-    await tester.tap(find.text('أنهِ الآن'));
+    final stop = find.text('أنهِ الآن');
+    if (stop.evaluate().isNotEmpty) await tester.tap(stop);
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('تمّ'));
+    await tester.tap(find.text('تمّ').last);
+    await tester.pumpAndSettle();
+    // نقفل «صار شي».
+    await tester.tapAt(const Offset(200, 40));
     await tester.pumpAndSettle();
 
     final review = find.text('افتحها');
@@ -867,6 +897,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await toTop(tester);
     await tester.tap(find.byTooltip('رتّب أو خفّف يومي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('يوم خفيف'));
@@ -930,8 +961,7 @@ void main() {
 
   testWidgets('الأهداف والتقرير والادخار', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('أهدافي'));
-    await tester.pumpAndSettle();
+    await openGoals(tester);
     expect(find.text('ختمة القرآن'), findsOneWidget);
     expect(find.text('الادخار'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -420));
@@ -944,17 +974,15 @@ void main() {
     await shot(tester, 'goal_editor');
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('يومي'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('الإحصائيات'));
+    await tester.tap(find.text('إنجازي').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('شهر'));
     await tester.pumpAndSettle();
     await shot(tester, 'report_month');
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -600));
     await tester.pumpAndSettle();
     await shot(tester, 'report_month2');
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, 900));
     await tester.pumpAndSettle();
     await tester.tap(find.text('سنة'));
     await tester.pumpAndSettle();
@@ -979,12 +1007,13 @@ void main() {
 
   testWidgets('فاتت، الماء، البطاقة', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('راجعها').first);
+    await tester.tap(find.textContaining('راجع').first);
     await tester.pumpAndSettle();
     await shot(tester, 'missed_sheet');
     await tester.tapAt(const Offset(200, 40));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp(r'^. من .')).first);
+    await openSudden(tester);
+    await tester.longPress(find.text('ماء').last);
     await tester.pumpAndSettle();
     await shot(tester, 'water_sheet');
   });
@@ -1002,14 +1031,25 @@ void main() {
     await tester.tap(find.text('الإعدادات'));
     await tester.pumpAndSettle();
     await shot(tester, 'settings');
-    await tester.scrollUntilVisible(find.text('المظهر'), 200);
+    await tester.scrollUntilVisible(
+      find.text('المظهر'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('المظهر'));
     await tester.pumpAndSettle();
     await shot(tester, 'appearance');
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('التواصل مع الناس'), 200);
+    // التواصل صار في «روتيني».
+    await tester.tap(find.text('روتيني'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('التواصل مع الناس'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('التواصل مع الناس'));
     await tester.pumpAndSettle();
@@ -1031,11 +1071,12 @@ void main() {
 
   testWidgets('رمضان: البطاقة ثم الجدول', (tester) async {
     await pumpApp(tester, clock: RamadanEveClock.new);
-    expect(find.text('رمضان بعد يومين. نجهّز جدول رمضان؟'), findsOneWidget);
+    await toTop(tester);
+    expect(find.text('رمضان بعد يومين. جهّز جدول رمضان'), findsOneWidget);
     await shot(tester, 'ramadan_prompt');
-    await tester.tap(find.text('ابدأ جدول رمضان'));
+    await tester.tap(find.text('تمام كذا'));
     await tester.pumpAndSettle();
-    expect(find.text('ابدأ جدول رمضان'), findsNothing);
+    expect(find.text('تمام كذا'), findsNothing);
   });
 
   testWidgets('يوم في رمضان', (tester) async {
@@ -1049,6 +1090,7 @@ void main() {
         ),
       ),
     );
+    await toTop(tester);
     expect(find.text('رمضان · اليوم 2'), findsOneWidget);
     await shot(tester, 'ramadan_day');
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
@@ -1059,6 +1101,7 @@ void main() {
 
   testWidgets('العيد', (tester) async {
     await pumpApp(tester, clock: EidClock.new);
+    await toTop(tester);
     expect(find.text('عيد الفطر مبارك'), findsOneWidget);
     await shot(tester, 'eid_day');
   });
@@ -1095,6 +1138,7 @@ void main() {
         ],
       ),
     );
+    await toTop(tester);
     expect(find.text('إجازة حتى 30 نوفمبر'), findsOneWidget);
     await shot(tester, 'vacation_day');
   });
@@ -1135,6 +1179,9 @@ void main() {
     await tester.tap(find.text('التالي'));
     await tester.pumpAndSettle();
     await shot(tester, 'onboard_interests');
+    await tester.tap(find.text('التالي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'onboard_people');
     await tester.tap(find.text('جهّز جدولي'));
     await tester.pumpAndSettle();
     await shot(tester, 'onboard_summary');
@@ -1194,8 +1241,6 @@ void main() {
         },
       ),
     );
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
-    await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r17_sleepnow.png'),
@@ -1395,7 +1440,7 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_period.png'),
     );
-    await tester.tap(find.text('التالي'));
+    await tester.tap(find.text('التالي').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'جلسة مع عميل');
     await tester.pumpAndSettle();
@@ -1450,5 +1495,155 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_med_editor.png'),
     );
+  });
+
+  // ── مراجعة شاملة: الشاشات اللي ما كان لها اختبار ──
+
+  Future<void> back(WidgetTester tester) async {
+    final b = find.byType(BackButton);
+    final x = find.byType(CloseButton);
+    if (b.evaluate().isNotEmpty) {
+      await tester.tap(b.first);
+    } else if (x.evaluate().isNotEmpty) {
+      await tester.tap(x.first);
+    } else {
+      // ورقة من تحت: نقفلها بالضغط فوقها.
+      await tester.tapAt(const Offset(200, 30));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> scrollTo(WidgetTester tester, String text) async {
+    await tester.scrollUntilVisible(
+      find.text(text),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('مراجعة: ملفي والحساب والباقات', (tester) async {
+    await pumpApp(tester);
+    await toTop(tester);
+    await tester.tap(find.bySemanticsLabel('الملف الشخصي').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_profile');
+    await scrollTo(tester, 'مُتَّسَع بلس');
+    await shot(tester, 'rv_profile2');
+    await tester.tap(find.text('مُتَّسَع بلس').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_plus');
+    await back(tester);
+    await tester.scrollUntilVisible(
+      find.text('حسابك والمزامنة'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('حسابك والمزامنة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_account');
+  });
+
+  testWidgets('مراجعة: كل صفحات الإعدادات', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    var i = 0;
+    for (final t in [
+      'المدينة',
+      'النوم والدوام',
+      'أوقات الصلاة',
+      'التقويمات',
+      'التنبيهات',
+      'حسابك والمزامنة',
+      'النسخ الاحتياطي',
+    ]) {
+      await scrollTo(tester, t);
+      await tester.tap(find.text(t).first);
+      await tester.pumpAndSettle();
+      await shot(tester, 'rv_set_${i++}');
+      await back(tester);
+    }
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_settings2');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_settings3');
+  });
+
+  testWidgets('مراجعة: تقدّمي (سجلّاتي، دفتري، الملخص، المحلّل)', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('تقدّمي'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_progress2');
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_progress3');
+    await tester.tap(find.text('سجلّاتي').last);
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_records');
+    await tester.tap(find.text('دفتري').last);
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_journal');
+  });
+
+  testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('روتيني'));
+    await tester.pumpAndSettle();
+    for (var k = 1; k <= 4; k++) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
+      await tester.pumpAndSettle();
+      await shot(tester, 'rv_routine$k');
+    }
+    await scrollTo(tester, 'أدويتي ومكمّلاتي');
+    await tester.tap(find.text('أدويتي ومكمّلاتي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_meds');
+    await back(tester);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 6000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('المكتبة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_library');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_library2');
+  });
+
+  testWidgets('مراجعة: قوائمي، البطاقات، والإضافة', (tester) async {
+    await pumpApp(tester);
+    await toTop(tester);
+    await shot(tester, 'rv_day_head');
+    await tester.tap(find.text('قوائمي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_lists');
+    await back(tester);
+    // بطاقة الدوام وورقتها.
+    await tester.tap(find.text('إجراء').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_work_action');
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صلاة الظهر').last);
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_prayer_sheet');
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('اقترح').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_free_time');
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, 'rv_add2');
   });
 }

@@ -185,7 +185,7 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
           label('مع مين؟ (اختياري)'),
           if (people.isEmpty)
             Text(
-              'أضف أشخاصًا من الإعدادات › التواصل، وتقدر تختارهم هنا.',
+              'أضف أشخاصًا من روتيني › التواصل مع الناس، وتقدر تختارهم هنا.',
               style: T.meta.copyWith(color: c.muted),
             )
           else ...[

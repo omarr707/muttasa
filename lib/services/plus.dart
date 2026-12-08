@@ -78,11 +78,13 @@ class PlusController extends Notifier<PlusState> {
         _onPurchases,
         onError: (_) => state = state.copyWith(busy: false),
       );
-      if (!await iap.isAvailable()) {
+      // المتجر ما ردّ؟ ما نخلي الشاشة تدور للأبد.
+      const wait = Duration(seconds: 8);
+      if (!await iap.isAvailable().timeout(wait)) {
         state = state.copyWith(loading: false, storeOk: false);
         return;
       }
-      final r = await iap.queryProductDetails(plusIds);
+      final r = await iap.queryProductDetails(plusIds).timeout(wait);
       state = state.copyWith(
         loading: false,
         products: r.productDetails,

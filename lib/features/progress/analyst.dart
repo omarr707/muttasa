@@ -61,8 +61,7 @@ Map<String, Object?> analystSummary(
       per[i.title] = (cur.$1 + (i.isDoneLike ? 1 : 0), cur.$2 + 1);
     }
   }
-  String r(num? v) =>
-      v == null ? '' : (v is int ? '$v' : v.toStringAsFixed(1));
+  String r(num? v) => v == null ? '' : (v is int ? '$v' : v.toStringAsFixed(1));
   final logs = <Map<String, Object?>>[];
   final health2 = <Map<String, Object?>>[];
   for (final s in series) {
@@ -172,7 +171,9 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
             children: [
               Icon(i, size: 18, color: c.ink2),
               const SizedBox(width: 8),
-              Expanded(child: Text(t, style: T.meta.copyWith(color: c.ink2))),
+              Expanded(
+                child: Text(t, style: T.meta.copyWith(color: c.ink2)),
+              ),
             ],
           ),
         );
@@ -368,8 +369,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
             Text(o.$1, style: T.label),
             Text(o.$2, style: T.meta.copyWith(color: c.ink2)),
           ],
-          if (last.suggestion != null &&
-              (meta[_dismissKey] ?? '').isEmpty) ...[
+          if (last.suggestion != null && (meta[_dismissKey] ?? '').isEmpty) ...[
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(10),
@@ -431,17 +431,15 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
           child: _busy
               ? const Padding(
                   padding: EdgeInsets.all(6),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: LogoLoader(),
-                  ),
+                  child: SizedBox(width: 20, height: 20, child: LogoLoader()),
                 )
               : SmallButton(
                   icon: Icons.auto_awesome,
                   label: last == null ? 'حلّل أسبوعي' : 'حلّل من جديد',
                   primary: last == null,
-                  onTap: (left ?? 1) <= 0 && at != null &&
+                  onTap:
+                      (left ?? 1) <= 0 &&
+                          at != null &&
                           DateTime.now().difference(at).inDays < 7
                       ? null
                       : _run,

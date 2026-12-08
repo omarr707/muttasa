@@ -14,7 +14,8 @@ import '../day/light_day_sheet.dart'
 import '../day/sleep_log.dart';
 import 'day_review.dart';
 import '../day/nap.dart' show napMinutesOf;
-import '../day/sleep_now.dart' show activeSleepNow, setNapLying, wakeFromSleepNow;
+import '../day/sleep_now.dart'
+    show activeSleepNow, setNapLying, wakeFromSleepNow;
 
 // ---------------------------------------------------------------------------
 // صفحة الليل: تتفعل مع آخر مهمة في اليوم.

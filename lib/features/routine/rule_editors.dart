@@ -1261,7 +1261,7 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'مواقيت اليوم. طريقة الحساب والمدينة من الإعدادات ← الإسلام.',
+            'مواقيت اليوم. طريقة الحساب والمدينة من الإعدادات › أوقات الصلاة.',
             style: TextStyle(color: c.muted, fontSize: 12),
           ),
         ),

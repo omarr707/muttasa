@@ -219,7 +219,7 @@ Future<void> showMissedSheet(
                                     ]
                                   : [
                                       SmallButton(
-                                        label: 'تمّت',
+                                        label: 'تمّ',
                                         icon: Icons.check,
                                         onTap: () => ctrl.markDone(date, i),
                                       ),

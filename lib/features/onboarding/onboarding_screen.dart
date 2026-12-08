@@ -1220,7 +1220,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'ابدأ بشخص أو اثنين، مثل أمك وأبوك. تقدر تضيف الباقي من الإعدادات.',
+              'ابدأ بشخص أو اثنين، مثل أمك وأبوك. تقدر تضيف الباقي من روتيني › التواصل مع الناس.',
               style: T.meta.copyWith(color: c.muted),
             ),
           )
@@ -1925,8 +1925,7 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
                   ],
                 ),
               ),
-              if (_busy)
-                const LogoLoader(size: 20),
+              if (_busy) const LogoLoader(size: 20),
             ],
           ),
           const SizedBox(height: 12),

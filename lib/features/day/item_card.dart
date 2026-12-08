@@ -195,9 +195,7 @@ class ItemCard extends ConsumerWidget {
       final ids = i.key.startsWith('contact:') && i.key.contains('+')
           ? i.key.substring(8).split('+')
           : [i.personId];
-      final group = [
-        for (final id in ids) ...people.where((p) => p.id == id),
-      ];
+      final group = [for (final id in ids) ...people.where((p) => p.id == id)];
       final call = i.icon == 'call';
       action = SmallButton(
         label: call ? 'اتصل' : 'أرسل',
@@ -217,7 +215,10 @@ class ItemCard extends ConsumerWidget {
               );
           if (!context.mounted) return;
           if (!ok) {
-            toast(context, 'أضف رقم ${person?.name ?? 'الشخص'} من الإعدادات');
+            toast(
+              context,
+              'أضف رقم ${person?.name ?? 'الشخص'} من روتيني › التواصل مع الناس',
+            );
             return;
           }
           toast(

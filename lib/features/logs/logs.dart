@@ -396,7 +396,12 @@ LogSeries? _itemSeries(
             : null,
       ),
   ];
-  final title = hk?.title ?? (latest.title ?? id);
+  // سجل قديم بلا عنوان: نأخذ أي عنوان سابق، وإلا اسم معروف للمفتاح.
+  final title =
+      hk?.title ??
+      latest.title ??
+      logs.map((l) => l.title).whereType<String>().firstOrNull ??
+      keyTitle(id);
   final hkKind = hkk;
   return LogSeries(
     id: id,
@@ -414,6 +419,28 @@ LogSeries? _itemSeries(
     points: points,
     health: hkk,
   );
+}
+
+/// اسم مقروء لمفتاح عنصر ما وصلنا عنوانه (ما نعرض «quran:wird» أبدًا).
+String keyTitle(String id) {
+  const known = {
+    'adhkar:morning': 'أذكار الصباح',
+    'adhkar:evening': 'أذكار المساء',
+    'adhkar:sleep': 'أذكار النوم',
+  };
+  final k = known[id];
+  if (k != null) return k;
+  final head = id.split(':').first;
+  return switch (head) {
+    'adhkar' => 'الأذكار',
+    'quran' => 'تلاوة القرآن',
+    'savings' => 'الادخار',
+    'habit' => 'عادة',
+    'goal' => 'هدف',
+    'reading' => 'القراءة',
+    'sport' || 'gym' || 'walk' => 'الرياضة',
+    _ => id.contains(':') ? 'نشاط' : id,
+  };
 }
 
 String _iconGuess(String id, String? category) {

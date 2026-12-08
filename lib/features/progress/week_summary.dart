@@ -152,7 +152,9 @@ class WeekSummary extends ConsumerWidget {
       final pts = s.between(from, today);
       if (pts.isEmpty) return;
       final h = headlineOf(s, pts, 7);
-      tiles.add((label, h.$1, s.id, s.icon));
+      // الرقم مع وحدته (٠٫٥ لتر، ٣٢ صفحة) بدل رقم بلا معنى.
+      final unit = s.unit != null && h.$2 == s.unit ? ' ${s.unit}' : '';
+      tiles.add((label, '${h.$1}$unit', s.id, s.icon));
     }
 
     for (final s in all) {
