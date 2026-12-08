@@ -79,7 +79,8 @@ void main() {
   testWidgets('«سجلّاتي» تعرض السكر و«أضف سيارتك»', (tester) async {
     await tester.pumpWidget(wrap(const RecordsView(), sample()));
     await tester.pumpAndSettle();
-    expect(find.text('قياس السكر'), findsOneWidget);
+    expect(find.text('قياس السكر'), findsWidgets);
+    expect(find.text('صحتك آخر 30 يوم'), findsOneWidget);
     expect(find.text('أضف سيارتك'), findsOneWidget);
   });
 

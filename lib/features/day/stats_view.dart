@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../progress/week_summary.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
@@ -53,6 +54,7 @@ class _StatsViewState extends State<StatsView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _WeekStats(date: widget.date),
+            WeekSummary(date: widget.date),
             HealthWeekSection(date: widget.date),
             TimeWeekSection(date: widget.date),
             Padding(

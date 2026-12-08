@@ -186,9 +186,10 @@ String levelLabel(HealthCheckKind k, ReadingLevel l) =>
 
 /// شارة الوسم الصغيرة جنب الرقم.
 class LevelChip extends StatelessWidget {
-  const LevelChip(this.kind, this.level, {super.key});
+  const LevelChip(this.kind, this.level, {super.key, this.text});
   final HealthCheckKind kind;
   final ReadingLevel level;
+  final String? text;
   @override
   Widget build(BuildContext context) {
     final col = level.color(context);
@@ -199,7 +200,7 @@ class LevelChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(7),
       ),
       child: Text(
-        levelLabel(kind, level),
+        text ?? levelLabel(kind, level),
         style: T.micro.copyWith(color: col, fontWeight: FontWeight.w600),
       ),
     );
