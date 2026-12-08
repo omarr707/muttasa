@@ -779,9 +779,11 @@ void main() {
     await shot(tester, 'quit_setup_cravings');
   });
 
-  testWidgets('ساعات: شبكة اليوم', (tester) async {
+  testWidgets('رتّب يومي', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('ساعات'));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.grid_view));
     await tester.pumpAndSettle();
     await shot(tester, 'hour_grid');
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -150));
@@ -789,9 +791,11 @@ void main() {
     await shot(tester, 'hour_grid2');
   });
 
-  testWidgets('ساعات داكن', (tester) async {
+  testWidgets('رتّب يومي داكن', (tester) async {
     await pumpApp(tester, brightness: Brightness.dark);
-    await tester.tap(find.text('ساعات'));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.grid_view));
     await tester.pumpAndSettle();
     await shot(tester, 'hour_grid_dark');
   });

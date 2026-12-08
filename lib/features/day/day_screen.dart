@@ -514,7 +514,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                 ),
                               ),
                             IconButton(
-                              tooltip: _grid ? 'قائمة' : 'شبكة الساعات للسحب',
+                              tooltip: _grid ? 'قائمة' : 'رتّب يومي',
                               visualDensity: VisualDensity.compact,
                               color: _grid ? c.accent : c.ink2,
                               onPressed: () => setState(() => _grid = !_grid),
