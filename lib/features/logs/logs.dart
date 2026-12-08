@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../data/repository.dart';
 import '../car/car_model.dart';
+import '../health/ranges.dart';
 
 // ---------------------------------------------------------------------------
 // «السجلّات»: كل نشاط تسجّله (قراءة سكر أو ضغط، دواء، نوم، ماء، مؤقت،
@@ -46,6 +47,8 @@ class LogPoint {
     this.v2,
     this.text,
     this.missed = false,
+    this.level,
+    this.sub,
   });
   final Day date;
   final String col;
@@ -60,6 +63,12 @@ class LogPoint {
 
   /// «فاتت» (دواء تخطّيته).
   final bool missed;
+
+  /// وسم القراءة الصحية (منخفض/طبيعي/حدّي/مرتفع).
+  final ReadingLevel? level;
+
+  /// سياق قصير (صايم، بعد الأكل…).
+  final String? sub;
 }
 
 class LogSeries {
@@ -72,6 +81,7 @@ class LogSeries {
     required this.points,
     this.unit,
     this.group = 'other',
+    this.health,
   });
   final String id;
   final String title;
@@ -83,6 +93,9 @@ class LogSeries {
   final String group;
   final List<LogCol> cols;
   final List<LogPoint> points;
+
+  /// نوع القياس الصحي لو السلسلة قراءة.
+  final HealthCheckKind? health;
 
   List<LogPoint> between(Day from, Day to) => [
     for (final p in points)
@@ -170,7 +183,10 @@ String cellText(LogSeries s, LogPoint p) {
   if (p.text != null) return p.text!;
   return switch (s.kind) {
     LogKind.done || LogKind.count => p.at == null ? '✓' : fmtTime(p.at!),
-    _ => fmtLogValue(s, p.v, p.v2),
+    _ => [
+      fmtLogValue(s, p.v, p.v2),
+      if (p.level != null) levelLabel(s.health!, p.level!),
+    ].join(' · '),
   };
 }
 
@@ -218,6 +234,7 @@ String _groupOf(String id, String? category) {
 /// كل السلاسل اللي فيها شي مسجّل.
 List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   final out = <LogSeries>[];
+  final range = rangeContextOf(data);
   // 1) سجلات عناصر اليوم.
   final groups = <String, List<ItemLog>>{};
   for (final l in data.logs.values) {
@@ -235,6 +252,7 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
       e.value,
       health,
       unit: data.meta['log.unit.${e.key}'],
+      range: range,
     );
     if (s != null) out.add(s);
   }
@@ -268,6 +286,7 @@ LogSeries? _itemSeries(
   List<ItemLog> logs,
   HealthLookup? health, {
   String? unit,
+  RangeContext range = const RangeContext(),
 }) {
   if (logs.isEmpty) return null;
   logs.sort((a, b) {
@@ -282,8 +301,13 @@ LogSeries? _itemSeries(
   final hasSecs = logs.any((l) => (l.actualSeconds ?? 0) > 0);
   // قراءات الصحة، وكميات «كم قريت؟» والصفحات والادخار.
   final reading = logs.any((l) => l.value != null);
+  final hkk = hk?.kind;
+  // السكر: value2 سياق القياس، مو رقم ثاني.
+  final twoNums = hkk == null
+      ? logs.any((l) => l.value2 != null)
+      : hkk == HealthCheckKind.pressure;
   final kind = reading
-      ? (logs.any((l) => l.value2 != null) ? LogKind.pair : LogKind.number)
+      ? (twoNums ? LogKind.pair : LogKind.number)
       : hasSecs
       ? LogKind.minutes
       : LogKind.done;
@@ -315,9 +339,27 @@ LogSeries? _itemSeries(
         at: l.doneAt,
         v: kind == LogKind.minutes
             ? ((l.actualSeconds ?? 0) / 60).round()
-            : (reading ? l.value : null),
-        v2: reading ? l.value2 : null,
+            : (reading
+                  ? (hkk == null || l.value == null
+                        ? l.value
+                        : (hkk.scale == 1 ? l.value : l.value! / hkk.scale))
+                  : null),
+        v2: reading && twoNums ? l.value2 : null,
         missed: l.status == ItemStatus.skipped,
+        level: hkk == null || l.value == null
+            ? null
+            : levelOf(
+                hkk,
+                hkk.scale == 1 ? l.value! : l.value! / hkk.scale,
+                v2: hkk == HealthCheckKind.pressure ? l.value2 : null,
+                glucose: hkk == HealthCheckKind.glucose
+                    ? GlucoseContext.of(l.value2)
+                    : null,
+                ctx: range,
+              ),
+        sub: hkk == HealthCheckKind.glucose
+            ? GlucoseContext.of(l.value2)?.label
+            : null,
       ),
   ];
   final title = hk?.title ?? (latest.title ?? id);
@@ -336,6 +378,7 @@ LogSeries? _itemSeries(
     group: _groupOf(id, category),
     cols: colList,
     points: points,
+    health: hkk,
   );
 }
 

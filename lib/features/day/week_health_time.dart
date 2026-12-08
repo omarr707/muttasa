@@ -9,7 +9,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart' show taskListsProvider;
 import 'fun.dart' show FunWeekCard;
-import 'health_sheet.dart' show healthKindOf, readingText;
+import 'health_sheet.dart' show healthKindOf, readingText, readingValue;
 
 const _prayerKeys = [
   'prayer:fajr',
@@ -217,7 +217,9 @@ class HealthWeekSection extends ConsumerWidget {
         final t = readingText(k, log);
         if (t == null) continue;
         final v = log?.value;
-        if (v != null) (series[i.title] ??= []).add(v.toDouble());
+        if (v != null) {
+          (series[i.title] ??= []).add(readingValue(k, v)!.toDouble());
+        }
         final prev = readings[i.title];
         readings[i.title] = (t, (prev?.$2 ?? 0) + 1);
       }
