@@ -125,6 +125,19 @@ Future<void> showItemSheet(
           },
         ),
       );
+      // خلص وقته وهو لسا هناك: «إي، لسا في الدوام» ← متى بتطلع؟
+      if (left == null && now >= i.end && date == ref.read(todayProvider)) {
+        actions.add(
+          _Action(Icons.work_history_outlined, 'إي، لسا في الدوام', () async {
+            final m = await pickTime(
+              context,
+              initial: (now + 30) ~/ 5 * 5,
+              title: 'متى بتطلع؟',
+            );
+            if (m != null) await set(workLeaveKey, m, 'طوّلت في الدوام');
+          }),
+        );
+      }
       // قبل نهايته («طلعت بدري») أو بعدها لو طوّلت.
       if (left == null && now > i.start) {
         actions.add(

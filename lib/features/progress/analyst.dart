@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/art/logo.dart' show LogoLoader;
 import '../../core/theme.dart';
 import '../../data/repository.dart' show AppData;
 import '../../core/widgets.dart';
@@ -413,7 +414,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
                   child: SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: LogoLoader(),
                   ),
                 )
               : SmallButton(

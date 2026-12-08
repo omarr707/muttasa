@@ -190,16 +190,24 @@ class ItemCard extends ConsumerWidget {
         !done &&
         !isFuture &&
         (!off || i.status == ItemStatus.preJoin)) {
-      final person = ref
-          .watch(appDataProvider.select((d) => d.people))
-          .where((p) => p.id == i.personId)
-          .firstOrNull;
+      final people = ref.watch(appDataProvider.select((d) => d.people));
+      // بطاقة مدمجة (أمي وأبوي): نسأل مين قبل الاتصال.
+      final ids = i.key.startsWith('contact:') && i.key.contains('+')
+          ? i.key.substring(8).split('+')
+          : [i.personId];
+      final group = [
+        for (final id in ids) ...people.where((p) => p.id == id),
+      ];
       final call = i.icon == 'call';
       action = SmallButton(
         label: call ? 'اتصل' : 'أرسل',
         primary: true,
         onTap: () async {
           if (!call) return showMessageSheet(context, ref, i, date);
+          final person = group.length > 1
+              ? await pickPerson(context, group)
+              : group.firstOrNull;
+          if (group.length > 1 && person == null) return;
           final ok =
               person != null &&
               await openContact(
@@ -469,6 +477,7 @@ class ItemCard extends ConsumerWidget {
                           : () => showMessageSheet(context, ref, i, date),
                     ),
                   if (i.key.startsWith('contact:') &&
+                      !i.key.contains('+') &&
                       i.personId != null &&
                       !done &&
                       !isFuture &&
@@ -1283,3 +1292,24 @@ class PrayerEdge extends StatelessWidget {
 extension on String {
   String? get ifEmptyNull => isEmpty ? null : this;
 }
+
+/// «مين تكلّم أول؟» للبطاقة المدمجة.
+Future<Person?> pickPerson(BuildContext context, List<Person> people) =>
+    showModalBottomSheet<Person>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final p in people)
+              ListTile(
+                leading: const Icon(Icons.call_outlined),
+                title: Text(p.name),
+                onTap: () => Navigator.pop(ctx, p),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
+import '../../core/art/logo.dart' show LogoLoader;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/cloud/cloud.dart';
@@ -89,7 +90,6 @@ class AccountPage extends ConsumerWidget {
         ],
       );
     }
-    final c = context.c;
     final last = s.lastSyncAt;
     return SettingsPage(
       title: 'حسابك والمزامنة',
@@ -112,14 +112,7 @@ class AccountPage extends ConsumerWidget {
               },
               subtitle: 'تلقائي بعد كل تعديل، ولما ترجع للتطبيق',
               trailing: s.phase == CloudPhase.syncing
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: c.ink2,
-                      ),
-                    )
+                  ? const LogoLoader(size: 20)
                   : null,
               onTap: s.phase == CloudPhase.syncing ? null : ctrl.syncNow,
             ),
@@ -182,7 +175,15 @@ class AccountPage extends ConsumerWidget {
       await step();
       if (!link || !context.mounted) return;
       await signedInLink(context, ref);
-      if (!restore || !context.mounted) return;
+      if (!context.mounted) return;
+      if (!restore) {
+        // شاشة تأكيد واضحة بعد الدخول، ثم نرجع للمكان اللي جا منه.
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SignedInPage()),
+        );
+        if (pop && context.mounted) Navigator.of(context).maybePop();
+        return;
+      }
       final found = ref.read(appDataProvider).onboarded;
       toast(
         context,
@@ -446,4 +447,88 @@ String agoLabel(DateTime t) {
 String accountBadge(CloudState s) {
   if (!s.signedIn) return 'بدون حساب';
   return s.provider == 'apple' ? 'متصل بـ Apple' : 'متصل بالإيميل';
+}
+
+/// «دخلت بحسابك»: تأكيد بعد الدخول، مع وش ينحفظ.
+class SignedInPage extends ConsumerWidget {
+  const SignedInPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final s = ref.watch(cloudProvider);
+    final who = s.email ?? 'حساب Apple';
+    Widget line(IconData i, String t) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(i, size: 20, color: c.accent),
+          const SizedBox(width: 10),
+          Expanded(child: Text(t, style: T.body)),
+        ],
+      ),
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Spacer(),
+              Center(
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.check_rounded, size: 52, color: c.accent),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'دخلت بحسابك',
+                textAlign: TextAlign.center,
+                style: T.onboardTitle,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                who,
+                textAlign: TextAlign.center,
+                style: T.body.copyWith(color: c.muted),
+              ),
+              const SizedBox(height: 28),
+              MCard(
+                child: Column(
+                  children: [
+                    line(
+                      Icons.cloud_done_outlined,
+                      s.phase == CloudPhase.syncing
+                          ? 'نرفع نسخة من بياناتك الحين…'
+                          : 'بياناتك محفوظة في السحابة',
+                    ),
+                    line(
+                      Icons.phone_iphone,
+                      'لو غيّرت جوالك، ادخل بنفس الحساب وترجع لك',
+                    ),
+                    line(
+                      Icons.lock_outline,
+                      'الحساس يتشفّر من جوالك قبل ما يرتفع',
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              PrimaryButton(
+                label: 'تمام',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
