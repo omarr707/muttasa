@@ -68,6 +68,7 @@ enum MedTone {
   tap('نقرتين', 'med_tap'),
   calm('هادي', 'med_calm'),
   clear('واضح', 'med_clear'),
+  alarm('منبّه قصير', 'med_alarm'),
   system('صوت الجوال', null);
 
   const MedTone(this.label, this.file);

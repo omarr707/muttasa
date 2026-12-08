@@ -140,6 +140,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
           now,
           goals: ref.read(appDataProvider).goals,
           sleepNow: sleepNowOf(ref.read(appDataProvider).meta),
+          alarms: alarmKeysOf(ref.read(appDataProvider).meta),
         )..addAll(carNotifications(ref.read(appDataProvider).meta, today)),
       );
       unawaited(syncHomeWidget(engine.day(today), now));

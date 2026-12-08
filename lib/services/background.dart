@@ -63,6 +63,7 @@ Future<void> refreshNotificationsInBackground() async {
         c.read(nowMinuteProvider),
         goals: data.goals,
         sleepNow: sleepNowOf(data.meta),
+        alarms: alarmKeysOf(data.meta),
       )..addAll(carNotifications(data.meta, c.read(todayProvider))),
     );
     await syncHomeWidget(

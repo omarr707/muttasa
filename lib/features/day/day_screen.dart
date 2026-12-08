@@ -130,8 +130,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   /// سياق «أنت هنا»: خط الليل، أو خط الحين، أو بطاقة العنصر الجاري.
   BuildContext? _nowContext() {
     final k = ref.read(nowTargetProvider)?.key;
+    final inFrame = frameNowContexts.where((c) => c.mounted).firstOrNull;
     return _nightHereKey.currentContext ??
         _hereKey.currentContext ??
+        inFrame ??
         (k == null
             ? null
             : _childKeys[k]?.currentContext ??
@@ -151,6 +153,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     if (n is! ScrollEndNotification && n is! ScrollUpdateNotification) {
       return false;
     }
+    _checkAway();
+    return false;
+  }
+
+  /// «ارجع للحين» تظهر بس لما «أنت هنا» برّا الشاشة فعلًا (بعد كل رسم
+  /// وكل تمرير، مو بس مع التمرير).
+  void _checkAway() {
+    if (!mounted) return;
     final isToday = ref.read(selectedDayProvider) == ref.read(todayProvider);
     var away = false;
     if (isToday && !_grid) {
@@ -163,7 +173,6 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       }
     }
     if (away != _awayFromNow) setState(() => _awayFromNow = away);
-    return false;
   }
 
   /// فتح التطبيق وهو نايم: شاشة النوم مباشرة («صحيت»).
@@ -283,6 +292,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    // بعد كل رسم (تأكيد بند، تغيّر الوقت): نتأكد إن «ارجع للحين» في محلها.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkAway());
     ref.listen(scrollToNowProvider, (_, _) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(null));
     });
@@ -1063,10 +1074,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (e is PlanItem &&
           (framed.containsKey(e.key) ||
               (e.asFrame && _filter == _Filter.all))) {
-        final inside = isToday && now >= e.start && now < e.end;
         final complete = frameComplete(e, framed[e.key] ?? const []);
-        // المكتمل ينطوي تلقائيًا (ويبان باهت)، والجاري يفتح.
-        final openByDefault = inside && !complete;
+        // مفتوح دايمًا (المكتمل يبان باهت)، وينطوي بس لو ضغطته، ونتذكر.
+        final closedKey = 'frame.closed.${date.key}.${e.key}';
+        final openByDefault =
+            ref.watch(appDataProvider.select((d) => d.meta[closedKey])) != '1';
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
@@ -1090,10 +1102,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   keyFor: (k) => _childKeys.putIfAbsent(k, GlobalKey.new),
                   children: framed[e.key] ?? const [],
                   open: _frameOpen[e.key] ?? openByDefault,
-                  onToggle: () => setState(
-                    () => _frameOpen[e.key] =
-                        !(_frameOpen[e.key] ?? openByDefault),
-                  ),
+                  onToggle: () {
+                    final open = !(_frameOpen[e.key] ?? openByDefault);
+                    setState(() => _frameOpen[e.key] = open);
+                    ref
+                        .read(appDataProvider.notifier)
+                        .setMeta(closedKey, open ? '' : '1');
+                  },
                   hideDone: _hideDone.contains(e.key),
                   onToggleDone: () => setState(() {
                     if (!_hideDone.remove(e.key)) _hideDone.add(e.key);

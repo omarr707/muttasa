@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
+import '../../services/notifications.dart' show alarmMetaKey;
 import 'message_sheet.dart' show showMessageSheet;
 
 class _Action {
@@ -243,6 +244,29 @@ Future<void> showItemSheet(
         Icons.undo,
         'تراجع عن «${statusLabel(i, isToday: false, now: 0)}»',
         () => ctrl.undo(date, i.key),
+      ),
+    );
+  }
+
+  // «ذكّرني» أو «نبّهني»: منبّه قصير بدل الإشعار العادي لهذا النشاط.
+  {
+    final metaKey = alarmMetaKey(i.key);
+    final alarm = ref.read(appDataProvider).meta[metaKey] == 'alarm';
+    actions.add(
+      _Action(
+        alarm ? Icons.notifications_outlined : Icons.alarm,
+        alarm ? 'رجّعه تذكير عادي' : 'نبّهني بمنبّه قصير في وقته',
+        () async {
+          await ctrl.setMeta(metaKey, alarm ? '' : 'alarm');
+          if (context.mounted) {
+            toast(
+              context,
+              alarm
+                  ? 'صار تذكير عادي'
+                  : 'بنبّهك بصوت قصير وقت «${i.title}»',
+            );
+          }
+        },
       ),
     );
   }

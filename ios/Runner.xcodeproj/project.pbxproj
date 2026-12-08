@@ -18,6 +18,7 @@
 		D0ED5B012E00000000000B01 /* med_tap.wav in Resources */ = {isa = PBXBuildFile; fileRef = D0ED5A012E00000000000A01 /* med_tap.wav */; };
 		D0ED5B022E00000000000B02 /* med_calm.wav in Resources */ = {isa = PBXBuildFile; fileRef = D0ED5A022E00000000000A02 /* med_calm.wav */; };
 		D0ED5B032E00000000000B03 /* med_clear.wav in Resources */ = {isa = PBXBuildFile; fileRef = D0ED5A032E00000000000A03 /* med_clear.wav */; };
+		D0ED5B042E00000000000B04 /* med_alarm.wav in Resources */ = {isa = PBXBuildFile; fileRef = D0ED5A042E00000000000A04 /* med_alarm.wav */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
@@ -64,6 +65,7 @@
 		D0ED5A012E00000000000A01 /* med_tap.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = med_tap.wav; sourceTree = "<group>"; };
 		D0ED5A022E00000000000A02 /* med_calm.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = med_calm.wav; sourceTree = "<group>"; };
 		D0ED5A032E00000000000A03 /* med_clear.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = med_clear.wav; sourceTree = "<group>"; };
+		D0ED5A042E00000000000A04 /* med_alarm.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = med_alarm.wav; sourceTree = "<group>"; };
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -129,6 +131,7 @@
 				D0ED5A012E00000000000A01 /* med_tap.wav */,
 				D0ED5A022E00000000000A02 /* med_calm.wav */,
 				D0ED5A032E00000000000A03 /* med_clear.wav */,
+				D0ED5A042E00000000000A04 /* med_alarm.wav */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -244,6 +247,7 @@
 				D0ED5B012E00000000000B01 /* med_tap.wav in Resources */,
 				D0ED5B022E00000000000B02 /* med_calm.wav in Resources */,
 				D0ED5B032E00000000000B03 /* med_clear.wav in Resources */,
+				D0ED5B042E00000000000B04 /* med_alarm.wav in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
