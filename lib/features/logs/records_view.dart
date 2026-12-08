@@ -7,7 +7,6 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../car/car_page.dart' show openCarPage;
-import '../car/car_model.dart' show carOf;
 import '../health/ranges.dart';
 import 'log_page.dart';
 import 'logs.dart';
@@ -43,7 +42,6 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
     final data = ref.watch(appDataProvider);
     final today = ref.watch(todayProvider);
     final all = allSeries(data, health: healthLookupOf(data));
-    final hasCar = carOf(data.meta) != null;
     final groups = <String, List<LogSeries>>{};
     for (final s in all) {
       (groups[s.group] ??= []).add(s);
@@ -177,32 +175,6 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
             ),
             for (final s in groups[g]!) row(s),
           ],
-        if (!hasCar) ...[
-          const SizedBox(height: 4),
-          MCard(
-            dashed: true,
-            onTap: () => openCarPage(context),
-            child: Row(
-              children: [
-                Icon(Icons.directions_car_outlined, color: c.ink2),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('أضف سيارتك', style: T.cardTitle),
-                      Text(
-                        'الزيت والكفرات والاستمارة بمواعيدها',
-                        style: T.meta.copyWith(color: c.muted),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.add, color: c.muted),
-              ],
-            ),
-          ),
-        ],
         if (all.isNotEmpty) ...[
           const SizedBox(height: 18),
           Text('تقرير شامل', style: T.section.copyWith(color: c.ink)),

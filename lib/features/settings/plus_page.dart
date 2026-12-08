@@ -14,17 +14,12 @@ const _features = [
   (
     Icons.auto_awesome_outlined,
     '«المحلّل»',
-    'يقرأ أسبوعك ويطلع لك ملاحظات واقتراح، ٣ مرات بالأسبوع',
+    'يقرأ أسبوعك ويطلع لك ملاحظات واقتراح، 3 مرات بالأسبوع',
   ),
   (
     Icons.picture_as_pdf_outlined,
     'تقرير PDF',
     'سجلّاتك في ملف واحد، تشاركه مع طبيبك أو مدربك',
-  ),
-  (
-    Icons.extension_outlined,
-    'الإضافات المتقدمة',
-    'صحتي الكاملة، سيارتي، ترك عادة، والادخار',
   ),
   (Icons.devices_outlined, 'أكثر من جهاز', 'بياناتك تتزامن بين أجهزتك'),
 ];
@@ -239,7 +234,7 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                 !s.storeOk && !s.loading
                     ? 'الاشتراك يفتح قريبًا في المتجر.'
                     : nums(
-                        'بعد ٧ أيام يتجدد تلقائيًا ${_yearly ? 'كل سنة' : 'كل شهر'}. تلغيه من إعدادات حسابك في Apple قبل نهاية التجربة وما ينخصم شي.',
+                        'بعد ${nums(7)} أيام يتجدد تلقائيًا ${_yearly ? 'كل سنة' : 'كل شهر'}. تلغيه من إعدادات حسابك في Apple قبل نهاية التجربة وما ينخصم شي.',
                       ),
                 textAlign: TextAlign.center,
                 style: T.micro.copyWith(color: c.muted),

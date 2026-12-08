@@ -125,7 +125,7 @@ class ProfileScreen extends ConsumerWidget {
         ? ('مشترك', 'شكرًا لدعمك')
         : testersFree
         ? ('مفتوح لك', 'أنت من المختبرين: كل المزايا مجانًا')
-        : ('٧ أيام مجانًا', '«المحلّل»، تقرير PDF، والإضافات المتقدمة');
+        : (nums('7 أيام مجانًا'), '«المحلّل»، تقرير PDF، وأكثر من جهاز');
     final prof = ref.watch(appDataProvider.select((d) => d.profile));
     if (prof == null) return const SizedBox.shrink();
     final ctrl = ref.read(appDataProvider.notifier);

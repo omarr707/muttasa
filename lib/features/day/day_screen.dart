@@ -370,6 +370,25 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 onTap: () => showSuddenSheet(context, ref),
               ),
             const Spacer(),
+            // «ارجع للحين» بين الزرين تحت، عشان ما تغطي البطاقات.
+            if (isToday && !_grid && _awayFromNow) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.now,
+                    foregroundColor: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () => _scrollTo(null),
+                  icon: const Icon(Icons.my_location, size: 16),
+                  label: const Text('الحين'),
+                ),
+              ),
+              const Spacer(),
+            ],
             _Fabs(
               onAdd: () => showAddSheet(context, ref, date),
               onRearrange: null,
@@ -723,25 +742,6 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 ],
               ),
             ),
-            if (isToday && !_grid && _awayFromNow)
-              PositionedDirectional(
-                start: 0,
-                end: 0,
-                bottom: 96,
-                child: Center(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c.now,
-                      foregroundColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: () => _scrollTo(null),
-                    icon: const Icon(Icons.my_location, size: 16),
-                    label: const Text('ارجع للحين'),
-                  ),
-                ),
-              ),
           ],
         ),
       ),

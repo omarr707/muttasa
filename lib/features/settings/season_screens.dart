@@ -97,7 +97,7 @@ class RamadanPage extends ConsumerWidget {
                 ),
               SettingsRow(
                 title: 'التراويح بعد العشاء',
-                subtitle: 'ساعة، بعد العشاء بـ ٢٠ دقيقة',
+                subtitle: nums('ساعة، بعد العشاء بـ 20 دقيقة'),
                 toggle: s.taraweeh,
                 onToggle: (v) => set(s.copyWith(taraweeh: v)),
               ),

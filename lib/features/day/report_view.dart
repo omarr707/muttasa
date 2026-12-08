@@ -332,7 +332,7 @@ class _Facts extends StatelessWidget {
         Row(
           children: [
             kv(
-              'أطول سلسلة فوق ٨٠٪',
+              nums('أطول سلسلة فوق 80٪'),
               streak == 0
                   ? 'ولا يوم للحين'
                   : '$streak ${streak >= 3 && streak <= 10 ? 'أيام' : 'يوم'}',

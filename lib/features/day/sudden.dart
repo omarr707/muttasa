@@ -29,7 +29,7 @@ const suddenIcon = 'bolt';
 bool isSudden(PlanItem i) => i.icon == suddenIcon && i.oneOffId != null;
 
 const _types = [
-  ('nap', 'غفوة', Icons.bedtime_outlined),
+  ('nap', 'قيلولة', Icons.bedtime_outlined),
   ('guests', 'ضيوف', Icons.groups_outlined),
   ('errand', 'مشوار', Icons.route_outlined),
   ('car', 'السيارة', Icons.directions_car_outlined),

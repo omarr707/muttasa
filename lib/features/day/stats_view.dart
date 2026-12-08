@@ -9,7 +9,6 @@ import '../../core/widgets.dart';
 import '../../services/fx.dart' show FxSound;
 import '../../state/providers.dart';
 import 'sleep_log.dart' show SleepWeekCard;
-import 'night.dart' show JournalPage;
 import 'report_view.dart';
 import 'week_health_time.dart';
 
@@ -35,6 +34,7 @@ class StatsView extends StatefulWidget {
 
 class _StatsViewState extends State<StatsView> {
   var _range = _Range.week;
+  var _more = false;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -57,28 +57,35 @@ class _StatsViewState extends State<StatsView> {
             _WeekStats(date: widget.date),
             const AnalystCard(),
             WeekSummary(date: widget.date),
-            HealthWeekSection(date: widget.date),
-            TimeWeekSection(date: widget.date),
+            // التفاصيل (الصحة، الوقت، النوم) مطويّة عشان الصفحة ما تطول.
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: SleepWeekCard(date: widget.date),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: MCard(
-                onTap: () => Navigator.of(context, rootNavigator: true).push(
-                  MaterialPageRoute<void>(builder: (_) => const JournalPage()),
-                ),
-                child: const Row(
+                onTap: () => setState(() => _more = !_more),
+                child: Row(
                   children: [
-                    Icon(Icons.edit_note),
-                    SizedBox(width: 10),
-                    Expanded(child: Text('دفتري', style: T.cardTitle)),
-                    EnterChevron(),
+                    const Icon(Icons.insights_outlined),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'تفاصيل الأسبوع: الصحة، الوقت، النوم',
+                        style: T.cardTitle,
+                      ),
+                    ),
+                    Icon(_more ? Icons.expand_less : Icons.expand_more),
                   ],
                 ),
               ),
             ),
+            if (_more) ...[
+              HealthWeekSection(date: widget.date),
+              TimeWeekSection(date: widget.date),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: SleepWeekCard(date: widget.date),
+              ),
+            ],
+            const SizedBox(height: 120),
           ],
         ),
         _Range.month => CommitmentReport(

@@ -101,6 +101,13 @@ String _minuteWord(int n) => (n >= 3 && n <= 10) ? 'دقائق' : 'دقيقة';
 String fmtDurShort(int minutes) =>
     minutes < 60 ? nums('$minutes د') : fmtDuration(minutes);
 
+/// مدة مختصرة للأماكن الضيقة: «45 د»، «2 س»، «6 س 20 د».
+String fmtDurCompact(int minutes) {
+  if (minutes < 60) return nums('$minutes د');
+  final h = minutes ~/ 60, m = minutes % 60;
+  return nums(m == 0 ? '$h س' : '$h س $m د');
+}
+
 /// «5 من 18».
 String fmtCount(int done, int total) => nums('$done من $total');
 

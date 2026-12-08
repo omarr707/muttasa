@@ -124,12 +124,9 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         expand: true,
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
-      const SectionTitle('أدويتي'),
-      _MedsTile(),
-      const SectionTitle('سيارتي'),
-      _CarTile(),
-      const SectionTitle('ناسي'),
-      _PeopleTile(),
+      // ثلاث صفحات بسطر لكل وحدة تحت عنوان واحد (بدل عنوان يكرر البطاقة).
+      const SectionTitle('أدويتي وسيارتي وناسي'),
+      SettingsGroup(children: [_MedsTile(), _CarTile(), _PeopleTile()]),
       const SectionTitle('وش نتابع؟'),
       _TrackingGroup(rules: habitRules),
     ];
@@ -679,17 +676,13 @@ class _MedsTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(engineProvider);
     final meds = medsOf(ref).where((m) => !m.paused).toList();
-    return SettingsGroup(
-      children: [
-        SettingsRow(
-          icon: Icons.medication_outlined,
-          title: 'أدويتي ومكمّلاتي',
-          subtitle: meds.isEmpty
-              ? 'ذكّرني بدوائي في وقته، بصوت خاص له'
-              : meds.map((m) => m.name).take(3).join('، '),
-          onTap: () => openMeds(context),
-        ),
-      ],
+    return SettingsRow(
+      icon: Icons.medication_outlined,
+      title: 'أدويتي ومكمّلاتي',
+      subtitle: meds.isEmpty
+          ? 'ذكّرني بدوائي في وقته، بصوت خاص له'
+          : meds.map((m) => m.name).take(3).join('، '),
+      onTap: () => openMeds(context),
     );
   }
 }
@@ -702,19 +695,15 @@ class _CarTile extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final car = carOf(meta);
     final due = carDues(meta, today).firstOrNull;
-    return SettingsGroup(
-      children: [
-        SettingsRow(
-          icon: Icons.directions_car_outlined,
-          title: car?.name ?? 'سيارتي',
-          subtitle: car == null
-              ? 'الزيت والكفرات والاستمارة بمواعيدها'
-              : due == null
-              ? 'سجّل آخر صيانة عشان نذكّرك'
-              : '${due.task.title} · ${due.text}',
-          onTap: () => openCarPage(context),
-        ),
-      ],
+    return SettingsRow(
+      icon: Icons.directions_car_outlined,
+      title: car?.name ?? 'سيارتي',
+      subtitle: car == null
+          ? 'الزيت والكفرات والاستمارة بمواعيدها'
+          : due == null
+          ? 'سجّل آخر صيانة عشان نذكّرك'
+          : '${due.task.title} · ${due.text}',
+      onTap: () => openCarPage(context),
     );
   }
 }
@@ -724,19 +713,15 @@ class _PeopleTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final people = ref.watch(appDataProvider.select((d) => d.people));
     final on = ref.watch(appDataProvider.select((d) => d.contacts.enabled));
-    return SettingsGroup(
-      children: [
-        SettingsRow(
-          icon: Icons.forum_outlined,
-          title: 'التواصل مع الناس',
-          subtitle: !on
-              ? 'متوقف'
-              : people.isEmpty
-              ? 'ما أضفت أحد بعد'
-              : people.map((p) => p.name).take(3).join('، '),
-          onTap: () => pushPage(context, const ContactsSettingsPage()),
-        ),
-      ],
+    return SettingsRow(
+      icon: Icons.forum_outlined,
+      title: 'التواصل مع الناس',
+      subtitle: !on
+          ? 'متوقف'
+          : people.isEmpty
+          ? 'ما أضفت أحد بعد'
+          : people.map((p) => p.name).take(3).join('، '),
+      onTap: () => pushPage(context, const ContactsSettingsPage()),
     );
   }
 }

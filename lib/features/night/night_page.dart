@@ -1040,7 +1040,7 @@ class _NapSleeping extends ConsumerWidget {
           const Icon(Icons.hotel_outlined, size: 64, color: NightInk.moon),
           const SizedBox(height: 16),
           Text(
-            s.item != null ? 'قيلولة' : 'نوم مؤقت',
+            'قيلولة',
             textAlign: TextAlign.center,
             style: _h,
           ),

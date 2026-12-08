@@ -658,7 +658,7 @@ class SleepBanner extends ConsumerWidget {
         icon: Icons.hotel_outlined,
         title: nap.lying
             ? 'في السرير · ما جاك النوم للحين'
-            : 'نايم الحين · ${nap.item != null ? 'قيلولة' : 'نوم مؤقت'} ${fmtDurShort(mins < 1 ? 1 : mins)}',
+            : 'نايم الحين · قيلولة ${fmtDurShort(mins < 1 ? 1 : mins)}',
         sub: wake == null ? null : 'تصحى ${fmtTime(m(wake))}',
         action: nap.lying ? 'افتح' : 'صحيت',
         // «صحيت» تنهي النوم على طول (ضغطة وحدة)، و«افتح» لشاشة النوم.
@@ -764,7 +764,7 @@ class NapTile extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SheetHeader('غفوة'),
+              const SheetHeader('قيلولة'),
               Text(
                 '${fmtRange(entry.minute, entry.minute + entry.minutes)}'
                 ' · ${fmtDurShort(entry.minutes)}',
@@ -808,7 +808,7 @@ class NapTile extends ConsumerWidget {
                   if (context.mounted) {
                     toast(
                       context,
-                      'انحذفت الغفوة',
+                      'انحذفت القيلولة',
                       actionLabel: 'تراجع',
                       onAction: () => _saveNaps(ref, date, before),
                     );
@@ -838,7 +838,7 @@ class NapTile extends ConsumerWidget {
               children: [
                 Icon(Icons.hotel_outlined, size: 18, color: c.accent),
                 const SizedBox(width: 8),
-                Text('غفوة', style: T.label.copyWith(fontSize: 13)),
+                Text('قيلولة', style: T.label.copyWith(fontSize: 13)),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(

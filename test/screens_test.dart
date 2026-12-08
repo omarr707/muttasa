@@ -1362,7 +1362,7 @@ void main() {
     // «بنام الحين» صارت «غفوة» داخل «صار شي» بس.
     await tester.tap(find.text('صار شي').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('غفوة').last);
+    await tester.tap(find.text('قيلولة').last);
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),

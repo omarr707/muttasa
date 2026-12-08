@@ -28,8 +28,8 @@ PRODUCTS = [
         "price": "99.99",
         "level": 1,
         "loc": {
-            "ar-SA": ("بلس سنوي", "المحلّل، تقرير PDF، والإضافات المتقدمة"),
-            "en-US": ("Plus Yearly", "Analyst, PDF report and advanced add-ons"),
+            "ar-SA": ("بلس سنوي", "المحلّل، تقرير PDF، وأكثر من جهاز"),
+            "en-US": ("Plus Yearly", "Analyst, PDF report and multi-device sync"),
         },
     },
     {
@@ -39,8 +39,8 @@ PRODUCTS = [
         "price": "14.99",
         "level": 2,
         "loc": {
-            "ar-SA": ("بلس شهري", "المحلّل، تقرير PDF، والإضافات المتقدمة"),
-            "en-US": ("Plus Monthly", "Analyst, PDF report and advanced add-ons"),
+            "ar-SA": ("بلس شهري", "المحلّل، تقرير PDF، وأكثر من جهاز"),
+            "en-US": ("Plus Monthly", "Analyst, PDF report and multi-device sync"),
         },
     },
 ]
@@ -165,7 +165,7 @@ for p in PRODUCTS:
                         "subscriptionPeriod": p["period"],
                         "familySharable": False,
                         "groupLevel": p["level"],
-                        "reviewNote": "Unlocks the weekly Analyst, PDF report and advanced add-ons.",
+                        "reviewNote": "Unlocks the weekly Analyst, PDF report and multi-device sync.",
                     },
                     "relationships": {"group": rel("subscriptionGroups", group["id"])},
                 }

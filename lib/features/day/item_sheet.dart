@@ -147,7 +147,7 @@ Future<void> showItemSheet(
         actions.add(
           _Action(
             Icons.bedtime_outlined,
-            'بغفى شوي قبل الدوام',
+            'بنام قيلولة قبل الدوام',
             () => showSleepNowSheet(context, ref),
           ),
         );
