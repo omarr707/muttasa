@@ -542,7 +542,7 @@ class ParentFrame extends ConsumerWidget {
                               style: T.meta.copyWith(color: c.amber),
                             ),
                           ),
-                          Icon(Icons.chevron_left, size: 18, color: c.amber),
+                          EnterChevron(size: 18, color: c.amber),
                         ],
                       ),
                     ),

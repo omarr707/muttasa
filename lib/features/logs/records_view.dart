@@ -105,7 +105,7 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_left, color: c.muted),
+              EnterChevron(color: c.muted),
             ],
           ),
         ),

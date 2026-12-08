@@ -437,7 +437,7 @@ Future<int?> pickTime(
               ),
               const SizedBox(height: 12),
               PrimaryButton(
-                label: 'تم',
+                label: 'تمّ',
                 onPressed: () {
                   final h24 = (h12 % 12) + (pm ? 12 : 0);
                   Navigator.pop(ctx, h24 * 60 + minute);
@@ -925,7 +925,7 @@ class SettingsRow extends StatelessWidget {
                 else if (onTap != null)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(start: 4),
-                    child: Icon(Icons.chevron_right, size: 20, color: c.muted),
+                    child: EnterChevron(size: 20, color: c.muted),
                   ),
               ],
             ),
@@ -1092,4 +1092,15 @@ class WakeFajrRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// سهم «ادخل» الموحّد: يشير لليسار في العربي (القاعدة 7 في المنهجية).
+/// لا تستخدم chevron_left للدخول: ينقلب في RTL ويصير يشير لليمين.
+class EnterChevron extends StatelessWidget {
+  const EnterChevron({super.key, this.size = 20, this.color});
+  final double size;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) =>
+      Icon(Icons.chevron_right, size: size, color: color ?? context.c.muted);
 }

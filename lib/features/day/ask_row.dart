@@ -76,7 +76,7 @@ class AskRow extends ConsumerWidget {
           SmallButton(
             label: isNap(item) && late
                 ? 'إيه، ${fmtDurShort(item.duration)}'
-                : (late ? 'سوّيتها' : 'تمّ'),
+                : 'تمّ',
             primary: true,
             onTap: done,
           ),

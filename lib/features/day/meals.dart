@@ -265,7 +265,7 @@ Future<Set<String>?> pickFoods(BuildContext context, Set<String> initial) {
               ),
               const SizedBox(height: 12),
               PrimaryButton(
-                label: 'تم',
+                label: 'تمّ',
                 onPressed: () => Navigator.pop(ctx, sel),
               ),
             ],
@@ -363,9 +363,17 @@ Future<void> showSnackSheet(
   final now = ref.read(nowMinuteProvider);
   final today = ref.read(todayProvider);
   final m = date == today ? now : 16 * 60;
-  final list = [...snacksOf(ref.read(appDataProvider).meta, date), (m, v)]
-    ..sort((a, b) => a.$1.compareTo(b.$1));
+  final before = snacksOf(ref.read(appDataProvider).meta, date);
+  final list = [...before, (m, v)]..sort((a, b) => a.$1.compareTo(b.$1));
   await _saveSnacks(ref, date, list);
+  if (context.mounted) {
+    toast(
+      context,
+      'سجّلنا «$v» ✓',
+      actionLabel: 'تراجع',
+      onAction: () => _saveSnacks(ref, date, before),
+    );
+  }
 }
 
 /// سطر سناك في الجدول.
@@ -412,9 +420,15 @@ class SnackTile extends ConsumerWidget {
               visualDensity: VisualDensity.compact,
               icon: Icon(Icons.close, size: 16, color: c.muted),
               onPressed: () {
-                final list = [...snacksOf(ref.read(appDataProvider).meta, date)]
-                  ..removeAt(entry.index);
+                final before = snacksOf(ref.read(appDataProvider).meta, date);
+                final list = [...before]..removeAt(entry.index);
                 _saveSnacks(ref, date, list);
+                toast(
+                  context,
+                  'انحذف',
+                  actionLabel: 'تراجع',
+                  onAction: () => _saveSnacks(ref, date, before),
+                );
               },
             ),
           ],

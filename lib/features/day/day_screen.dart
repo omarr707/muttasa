@@ -33,7 +33,7 @@ import 'item_card.dart';
 import 'hour_grid.dart';
 import 'hours.dart';
 import '../meds/meds.dart' show showMedSheet;
-import 'sleep_now.dart' show SleepBanner;
+import 'sleep_now.dart' show NapEntry, NapTile, SleepBanner, napsOf;
 import 'item_sheet.dart';
 import 'light_day_sheet.dart';
 import 'missed_sheet.dart';
@@ -865,6 +865,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               SnackEntry(m, t, k),
           ]
         : const <SnackEntry>[];
+    // الغفوات المسجّلة (القاعدة 1: كل شي صار يظهر في يومي بوقته).
+    final napsRaw = ref.watch(
+      appDataProvider.select((d) => d.meta['naps.${date.key}']),
+    );
+    final naps = napsRaw != null
+        ? napsOf({'naps.${date.key}': napsRaw}, date)
+        : const <NapEntry>[];
     // الصيام: علامة البداية والنهاية على الخط نفسه (والخط يتلوّن بينهم).
     final railMarks = _filter == _Filter.all
         ? [
@@ -882,7 +889,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         lines.isEmpty &&
         fridayGroup == null &&
         alts.isEmpty &&
-        snacks.isEmpty) {
+        snacks.isEmpty &&
+        naps.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.all(24),
@@ -915,6 +923,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               sn.minute,
           sn,
         ),
+      for (final n in naps)
+        (
+          items
+                  .where(isContainer)
+                  .where((f) => n.minute >= f.start && n.minute < f.end)
+                  .firstOrNull
+                  ?.end ??
+              n.minute,
+          n,
+        ),
       for (final rm in railMarks) (rm.minute, rm),
       if (fridayGroup != null) (fridayGroup.start, fridayGroup),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -928,6 +946,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         PlanItem? frameAt(int m, Object o) =>
             o is _FridayGroup ||
                 o is SnackEntry ||
+                o is NapEntry ||
                 o is FastMark ||
                 (o is PlanItem && isContainer(o))
             ? null
@@ -1049,6 +1068,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             timeCol(null),
             Expanded(
               child: SnackTile(entry: e, date: date),
+            ),
+          ],
+        );
+      }
+      if (e is NapEntry) {
+        return Row(
+          children: [
+            timeCol(e.minute, top: 8),
+            Expanded(
+              child: NapTile(entry: e, date: date),
             ),
           ],
         );

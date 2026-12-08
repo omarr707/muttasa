@@ -1013,7 +1013,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               ),
                               const SizedBox(height: 16),
                               PrimaryButton(
-                                label: 'تم',
+                                label: 'تمّ',
                                 onPressed: () => Navigator.pop(ctx, true),
                               ),
                             ],

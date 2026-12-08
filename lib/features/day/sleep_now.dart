@@ -11,8 +11,8 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'nap.dart' show recordNap;
 import '../night/night_page.dart' show NightMode, nightStateOf;
-import 'wake_reflow.dart' show napWorkWarning;
-import 'sleep_log.dart' show startSleep;
+import 'wake_reflow.dart' show napWorkWarning, reflowAfterWake;
+import 'sleep_log.dart' show startSleep, endSleep;
 
 // ---------------------------------------------------------------------------
 // «بنام الحين»: نوم مؤقت من زر +. الصفحة تحط شريط «نوم مؤقت» فوق مع
@@ -573,6 +573,30 @@ Future<int> endSleepNow(WidgetRef ref) async {
   return minutes;
 }
 
+/// «صحيت» بضغطة وحدة (من الشريط أو صفحة النوم): ننهي النوم، ونأخّر الدوام
+/// لو تأخرت، ونعرض النتيجة في رسالة. يرجّع true لو انتهى النوم.
+Future<bool> wakeFromSleepNow(BuildContext context, WidgetRef ref) async {
+  final s = sleepNowOf(ref.read(appDataProvider).meta);
+  if (s == null) return false;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final got = await endSleepNow(ref);
+  // تأخرت على الدوام؟ نأخّره لصحيانك + الطريق.
+  final moved = await reflowAfterWake(ref, s.start);
+  final parts = [
+    if (got >= 3) 'نمت ${fmtDurShort(got)} · انحسبت في «نومك»',
+    ?moved,
+  ];
+  if (parts.isNotEmpty) {
+    messenger?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text(parts.join('\n')),
+      ),
+    );
+  }
+  return true;
+}
+
 /// الشريط الثابت فوق يومي يتبع وضع النوم: «نايم الحين» (قيلولة أو ليل)
 /// مع «صحيت»، وقرب موعد النوم «ادخل وضع النوم». غير كذا [fallback].
 class SleepBanner extends ConsumerWidget {
@@ -636,8 +660,9 @@ class SleepBanner extends ConsumerWidget {
             ? 'في السرير · ما جاك النوم للحين'
             : 'نايم الحين · ${nap.item != null ? 'قيلولة' : 'نوم مؤقت'} ${fmtDurShort(mins < 1 ? 1 : mins)}',
         sub: wake == null ? null : 'تصحى ${fmtTime(m(wake))}',
-        action: 'صحيت',
-        onTap: openNight,
+        action: nap.lying ? 'افتح' : 'صحيت',
+        // «صحيت» تنهي النوم على طول (ضغطة وحدة)، و«افتح» لشاشة النوم.
+        onTap: nap.lying ? openNight : () => wakeFromSleepNow(context, ref),
       );
     }
     if (night.mode == NightMode.sleeping) {
@@ -647,7 +672,14 @@ class SleepBanner extends ConsumerWidget {
         title: night.auto ? 'في وضع النوم' : 'نايم الحين',
         sub: 'تصحى ${fmtTime(wake)}',
         action: 'صحيت',
-        onTap: openNight,
+        // ضغطة وحدة تسجّل الصحيان (مثل زر صفحة النوم).
+        onTap: () => endSleep(
+          context,
+          ref,
+          night.night,
+          plannedBed: ref.read(dayPlanProvider(night.night)).bedtime,
+          assumeStart: night.auto,
+        ),
       );
     }
     // قرب موعد النوم (40 دقيقة قبله): «ادخل وضع النوم».
@@ -668,5 +700,160 @@ class SleepBanner extends ConsumerWidget {
       );
     }
     return fallback;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// الغفوة في يومي (القاعدة 1): كل غفوة سجّلتها بـ«صحيت» تظهر بوقتها ومدتها،
+// والضغط عليها يصحح وقت الصحيان أو يحذفها.
+// ---------------------------------------------------------------------------
+
+/// غفوة مسجّلة في يوم: بدايتها (دقيقة من بداية اليوم) ومدتها.
+class NapEntry {
+  const NapEntry(this.minute, this.minutes, this.index);
+  final int minute;
+  final int minutes;
+  final int index;
+}
+
+List<Map<String, dynamic>> _napList(Map<String, String> meta, Day d) {
+  final raw = meta[_napsKey(d)];
+  if (raw == null || raw.isEmpty) return [];
+  try {
+    return [
+      for (final e in jsonDecode(raw) as List<dynamic>)
+        Map<String, dynamic>.from(e as Map),
+    ];
+  } catch (_) {
+    return [];
+  }
+}
+
+/// الغفوات اللي في يوم، مرتبة بالوقت.
+List<NapEntry> napsOf(Map<String, String> meta, Day d) {
+  final out = <NapEntry>[];
+  for (final (k, e) in _napList(meta, d).indexed) {
+    final s = DateTime.tryParse('${e['s']}');
+    if (s == null) continue;
+    out.add(NapEntry(s.hour * 60 + s.minute, (e['m'] as num).toInt(), k));
+  }
+  return out..sort((a, b) => a.minute.compareTo(b.minute));
+}
+
+Future<void> _saveNaps(WidgetRef ref, Day d, List<Map<String, dynamic>> l) =>
+    ref
+        .read(appDataProvider.notifier)
+        .setMeta(_napsKey(d), l.isEmpty ? '' : jsonEncode(l));
+
+class NapTile extends ConsumerWidget {
+  const NapTile({super.key, required this.entry, required this.date});
+  final NapEntry entry;
+  final Day date;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final end = (entry.minute + entry.minutes) % minutesPerDay;
+    Future<void> sheet() => showModalBottomSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SheetHeader('غفوة'),
+              Text(
+                '${fmtRange(entry.minute, entry.minute + entry.minutes)}'
+                ' · ${fmtDurShort(entry.minutes)}',
+                style: T.meta.copyWith(color: c.muted),
+              ),
+              const SizedBox(height: 6),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: const Icon(Icons.wb_sunny_outlined),
+                title: const Text('صحيت في وقت ثاني'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final at = await pickTime(
+                    context,
+                    initial: end,
+                    title: 'متى صحيت؟',
+                  );
+                  if (at == null) return;
+                  var m = at - entry.minute;
+                  if (m < 0) m += minutesPerDay;
+                  if (m < 1 || m > 12 * 60) return;
+                  final list = _napList(ref.read(appDataProvider).meta, date);
+                  if (entry.index >= list.length) return;
+                  list[entry.index]['m'] = m;
+                  await _saveNaps(ref, date, list);
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                leading: Icon(Icons.delete_outline, color: Colors.red.shade400),
+                title: Text(
+                  'احذفها',
+                  style: TextStyle(color: Colors.red.shade400),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final before = _napList(ref.read(appDataProvider).meta, date);
+                  if (entry.index >= before.length) return;
+                  final list = [...before]..removeAt(entry.index);
+                  await _saveNaps(ref, date, list);
+                  if (context.mounted) {
+                    toast(
+                      context,
+                      'انحذفت الغفوة',
+                      actionLabel: 'تراجع',
+                      onAction: () => _saveNaps(ref, date, before),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: c.card,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: sheet,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: c.line),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.hotel_outlined, size: 18, color: c.accent),
+                const SizedBox(width: 8),
+                Text('غفوة', style: T.label.copyWith(fontSize: 13)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${fmtRange(entry.minute, entry.minute + entry.minutes)}'
+                    ' · ${fmtDurShort(entry.minutes)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

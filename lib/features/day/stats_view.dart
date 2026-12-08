@@ -72,7 +72,7 @@ class _StatsViewState extends State<StatsView> {
                     Icon(Icons.edit_note),
                     SizedBox(width: 10),
                     Expanded(child: Text('دفتري', style: T.cardTitle)),
-                    Icon(Icons.chevron_right),
+                    EnterChevron(),
                   ],
                 ),
               ),

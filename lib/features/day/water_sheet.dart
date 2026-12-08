@@ -64,7 +64,7 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, int.tryParse(ctl.text)),
-            child: const Text('تم'),
+            child: const Text('تمّ'),
           ),
         ],
       ),

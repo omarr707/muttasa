@@ -139,7 +139,7 @@ class FriendLine extends StatelessWidget {
     final label = T.micro.copyWith(color: c.ink2, fontWeight: FontWeight.w600);
     final buttons = <Widget>[
       if (canDone)
-        SmallButton(label: 'تم', primary: true, onTap: () => onDone!(cur)),
+        SmallButton(label: 'تمّ', primary: true, onTap: () => onDone!(cur)),
       if (canLater)
         SmallButton(label: 'بعد ${nums(15)} د', onTap: () => onLater!(cur)),
       if (s.free != null && onFree != null)

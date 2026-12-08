@@ -348,6 +348,9 @@ class AppController extends Notifier<AppData> {
     ),
   );
 
+  /// تصحيح تسجيل من صفحة السجل (وقت أو رقم)، أو إرجاعه بعد «تراجع».
+  Future<void> restoreLog(ItemLog l) => _putLog(l);
+
   /// تراجع: يرجع العنصر لحالته قبل التسجيل.
   Future<void> undo(Day d, String key) async {
     await _repo.deleteLog(d, key);

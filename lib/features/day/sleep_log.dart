@@ -577,7 +577,7 @@ class SleepWeekCard extends ConsumerWidget {
               const Expanded(child: Text('نومك هالأسبوع', style: T.cardTitle)),
               _ScorePill(score: avgScore),
               const SizedBox(width: 4),
-              Icon(Icons.chevron_left, size: 18, color: c.muted),
+              EnterChevron(size: 18, color: c.muted),
             ],
           ),
           const SizedBox(height: 10),

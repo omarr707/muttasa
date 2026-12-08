@@ -7,7 +7,6 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../services/fx.dart';
 import '../../state/providers.dart';
-import '../day/wake_reflow.dart' show reflowAfterWake;
 import '../day/day_screen.dart' show endedFilter;
 import '../day/night.dart' show journalOf, journalQuestionFor, saveJournal;
 import '../day/light_day_sheet.dart'
@@ -15,7 +14,7 @@ import '../day/light_day_sheet.dart'
 import '../day/sleep_log.dart';
 import 'day_review.dart';
 import '../day/nap.dart' show napMinutesOf;
-import '../day/sleep_now.dart' show activeSleepNow, endSleepNow, setNapLying;
+import '../day/sleep_now.dart' show activeSleepNow, setNapLying, wakeFromSleepNow;
 
 // ---------------------------------------------------------------------------
 // صفحة الليل: تتفعل مع آخر مهمة في اليوم.
@@ -597,7 +596,7 @@ class _EveningState extends ConsumerState<_Evening> {
                           ),
                         ),
                         _Pill(
-                          label: 'سوّيتها',
+                          label: 'تمّ',
                           icon: Icons.check,
                           onTap: () => ctrl.markDone(date, i),
                         ),
@@ -1026,24 +1025,8 @@ class _NapSleeping extends ConsumerWidget {
     );
 
     Future<void> woke() async {
-      final slept = s.start;
-      final got = await endSleepNow(ref);
-      // تأخرت على الدوام؟ نأخّره لصحيانك + الطريق.
-      final moved = await reflowAfterWake(ref, slept);
-      if (!context.mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      _leave(context);
-      final parts = [
-        if (got >= 3) 'نمت ${fmtDurShort(got)} · انحسبت في «نومك»',
-        ?moved,
-      ];
-      if (parts.isNotEmpty) {
-        messenger?.showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 6),
-            content: Text(parts.join('\n')),
-          ),
-        );
+      if (await wakeFromSleepNow(context, ref) && context.mounted) {
+        _leave(context);
       }
     }
 

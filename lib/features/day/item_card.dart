@@ -923,7 +923,7 @@ class _TimerRowState extends ConsumerState<_TimerRow> {
                 const SizedBox(width: 6),
               ],
               SmallButton(
-                label: isNap(widget.item) ? 'صحيت' : 'انتهيت',
+                label: isNap(widget.item) ? 'صحيت' : 'تمّ',
                 primary: true,
                 onTap: () => ctrl.finishTimer(widget.date, widget.item),
               ),
