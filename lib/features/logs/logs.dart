@@ -222,6 +222,7 @@ bool _skipKey(String k) =>
     k.startsWith('loveTouch') ||
     k.startsWith('prayer:') ||
     k.startsWith('meal:') ||
+    k.startsWith('quit') ||
     k == 'journal' ||
     k.startsWith('water');
 
@@ -251,7 +252,11 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
       e.key,
       e.value,
       health,
-      unit: data.meta['log.unit.${e.key}'],
+      unit:
+          data.meta['log.unit.${e.key}'] ??
+          (e.value.first.category == 'money'
+              ? (data.profile?.currency ?? 'ريال')
+              : null),
       range: range,
     );
     if (s != null) out.add(s);
@@ -267,6 +272,12 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   if (work.points.isNotEmpty) out.add(work);
   // 3ب) أدوية «صار شي»: كل اسم سلسلة.
   out.addAll(suddenMedSeries(data));
+  // 3ج) ترك العادة، والصلاة لمن يتابعها، والتواصل.
+  out.addAll(quitSeries(data));
+  final prayer = prayerSeries(data);
+  if (prayer.points.isNotEmpty) out.add(prayer);
+  final contacts = contactsSeries(data);
+  if (contacts.points.isNotEmpty) out.add(contacts);
   // 4) السيارة.
   final car = carSeries(data.meta);
   if (car.points.isNotEmpty) out.add(car);
@@ -315,10 +326,12 @@ LogSeries? _itemSeries(
   final twoNums = hkk == null
       ? logs.any((l) => l.value2 != null)
       : hkk == HealthCheckKind.pressure;
-  final kind = reading
-      ? (twoNums ? LogKind.pair : LogKind.number)
-      : hasSecs
+  // الدقائق: من المؤقت أو من «كم دقيقة؟».
+  final minutesKind = hkk == null && (hasSecs || unit == 'دقيقة');
+  final kind = minutesKind
       ? LogKind.minutes
+      : reading
+      ? (twoNums ? LogKind.pair : LogKind.number)
       : LogKind.done;
   // الأعمدة: لاحقة المفتاح (#1، #2…) بوقتها المعتمد.
   final colTimes = <String, int?>{};
@@ -347,7 +360,9 @@ LogSeries? _itemSeries(
             : '',
         at: l.doneAt,
         v: kind == LogKind.minutes
-            ? ((l.actualSeconds ?? 0) / 60).round()
+            ? ((l.actualSeconds ?? 0) > 0
+                  ? ((l.actualSeconds ?? 0) / 60).round()
+                  : (l.value ?? 0))
             : (reading
                   ? (hkk == null || l.value == null
                         ? l.value
@@ -556,6 +571,80 @@ LogSeries carSeries(Map<String, String> meta) {
   );
 }
 
+/// ترك عادة: يوم بدون = ✓، والزلّة تنعرض «زلّة». الخاصة ما تطلع هنا.
+List<LogSeries> quitSeries(AppData data) => [
+  for (final q in data.quits)
+    if (!q.isPrivate)
+      LogSeries(
+        id: 'quit:${q.id}',
+        title: 'ترك ${q.title}',
+        icon: 'quit',
+        kind: LogKind.done,
+        group: 'habits',
+        cols: const [LogCol('', 'اليوم')],
+        points: [
+          for (final l in data.logs.values)
+            if (l.itemKey == q.checkKey && l.status != ItemStatus.pending)
+              LogPoint(
+                date: l.date,
+                col: '',
+                text: l.status == ItemStatus.done ? 'بدون ✓' : 'زلّة',
+                missed: l.status != ItemStatus.done,
+              ),
+        ]..sort((a, b) => b.date.compareTo(a.date)),
+      ),
+];
+
+/// الصلاة: لمن يتابعها فقط (تنسجل بس لو فعّل التتبع). في وقتها ✓ أو قضاء.
+LogSeries prayerSeries(AppData data) {
+  const order = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+  final pts = <LogPoint>[];
+  for (final l in data.logs.values) {
+    if (!l.itemKey.startsWith('prayer:') || l.status != ItemStatus.done) {
+      continue;
+    }
+    var name = l.itemKey.substring(7);
+    if (name == 'jumuah') name = 'dhuhr';
+    if (!order.contains(name)) continue;
+    pts.add(
+      LogPoint(
+        date: l.date,
+        col: name,
+        at: l.doneAt,
+        text: l.value == 1 ? 'ق' : '✓',
+      ),
+    );
+  }
+  pts.sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'prayer',
+    title: 'الصلاة',
+    icon: 'prayer',
+    kind: LogKind.done,
+    group: 'habits',
+    cols: [for (final n in order) LogCol(n, prayerTitles[n]!)],
+    points: pts,
+  );
+}
+
+/// التواصل: كل اتصال أو رسالة أو زيارة أكّدتها.
+LogSeries contactsSeries(AppData data) {
+  final pts = <LogPoint>[
+    for (final l in data.logs.values)
+      if (l.category == 'contacts' && l.status == ItemStatus.done)
+        LogPoint(date: l.date, col: '', at: l.doneAt, text: l.title ?? '✓'),
+  ]..sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'contacts',
+    title: 'التواصل',
+    icon: 'call',
+    kind: LogKind.done,
+    group: 'habits',
+    cols: const [LogCol('', 'مع مين')],
+    points: pts,
+  );
+}
+
 /// الأدوية اللي سجّلتها من «صار شي» بالاسم (عند الحاجة).
 List<LogSeries> suddenMedSeries(AppData data) {
   final by = <String, List<LogPoint>>{};
@@ -657,6 +746,13 @@ num? amountOf(LogSeries s, LogPoint p) {
   String n(num v) => nums(
     v is int || v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1),
   );
+  if (s.id.startsWith('quit:')) {
+    final clean = {for (final p in ok) p.date}.length;
+    return (nums('$clean من $days'), 'يوم بدون');
+  }
+  if (s.id == 'prayer') {
+    return (nums('${ok.where((p) => p.text == '✓').length}'), 'صلاة في وقتها');
+  }
   if (s.group == 'health' &&
       (s.kind == LogKind.number || s.kind == LogKind.pair)) {
     final st = statsOf(s, ok, days);

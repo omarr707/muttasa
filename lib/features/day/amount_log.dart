@@ -31,7 +31,8 @@ AmountKind? amountKindOf(PlanItem i) {
     return AmountKind.quran;
   }
   if (i.icon == 'book') return AmountKind.pages;
-  if (i.icon == 'language' || i.icon == 'course') return AmountKind.minutes;
+  const minuteIcons = {'language', 'course', 'sport', 'walk', 'laptop'};
+  if (minuteIcons.contains(i.icon)) return AmountKind.minutes;
   return null;
 }
 
