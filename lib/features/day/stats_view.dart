@@ -43,7 +43,7 @@ class _StatsViewState extends State<StatsView> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Segmented<_Range>(
           values: _Range.values,
-          labels: const ['الأسبوع', 'شهري', 'سنوي'],
+          labels: const ['أسبوع', 'شهر', 'سنة'],
           selected: _range,
           onChanged: (r) => setState(() => _range = r),
           small: true,
