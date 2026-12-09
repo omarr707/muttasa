@@ -10,6 +10,7 @@ import '../../core/icons.dart';
 import '../../core/art/logo.dart';
 import '../../core/art/scene.dart';
 import '../../core/theme.dart';
+import 'welcome.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
 import '../../data/library.dart';
@@ -1516,7 +1517,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final rules = _rules(today);
     final people = _wantsPeople || _people.isNotEmpty;
     final family = _picked.contains('family');
-    await Future<void>.delayed(const Duration(milliseconds: 1400));
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
     if (!mounted) return;
     // إذن التنبيهات نطلبه في يومي بعد ما يشوف جدوله، مع جملة توضح ليش.
     // «لا» هنا = ما نعرض بطاقة الطلب.
@@ -1557,6 +1558,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     // «فيه عادة تبغى تتركها؟» تطلع كبطاقة في «يومي» بعد أول يوم.
     await ctrl.setMeta('quit.invite', 'from:${today.add(1).key}');
     await ctrl.setMeta('snack.enabled', _meals.contains('snack') ? '1' : '0');
+    // ترحيب مرة وحدة أول ما يفتح يومي.
+    await ctrl.setMeta(welcomePendingKey, '1');
     if (mounted) context.go('/day');
   }
 }
@@ -1602,41 +1605,62 @@ class _GeneratingState extends State<_Generating> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Center(child: LogoLoader(size: 72)),
-          const SizedBox(height: 24),
-          const Text('نحوّل روتينك إلى جدول', style: T.onboardTitle),
-          const SizedBox(height: 6),
-          Text(
-            'نجهز الأيام الجاية بالتفصيل، والأبعد يتولد تلقائيًا من روتينك.',
-            style: T.body.copyWith(color: c.muted),
-          ),
-          const SizedBox(height: 24),
-          for (var i = 0; i < _lines.length; i++)
-            AnimatedOpacity(
-              opacity: i < _shown ? 1 : .25,
-              duration: const Duration(milliseconds: 250),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      i < _shown ? Icons.check_circle : Icons.circle_outlined,
-                      size: 20,
-                      color: i < _shown ? c.good : c.line,
+    return Stack(
+      children: [
+        const Positioned.fill(child: AmbientBackground()),
+        Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(child: LogoLoader(size: 72)),
+              const SizedBox(height: 24),
+              const Text('نحوّل روتينك إلى جدول', style: T.onboardTitle),
+              const SizedBox(height: 6),
+              Text(
+                'نجهز الأيام الجاية بالتفصيل، والأبعد يتولد تلقائيًا من روتينك.',
+                style: T.body.copyWith(color: c.muted),
+              ),
+              const SizedBox(height: 24),
+              for (var i = 0; i < _lines.length; i++)
+                AnimatedOpacity(
+                  opacity: i < _shown ? 1 : .25,
+                  duration: const Duration(milliseconds: 250),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          i < _shown
+                              ? Icons.check_circle
+                              : Icons.circle_outlined,
+                          size: 20,
+                          color: i < _shown ? c.good : c.line,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(_lines[i], style: T.body),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Text(_lines[i], style: T.body),
-                  ],
+                  ),
+                ),
+              const SizedBox(height: 20),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 2100),
+                  builder: (_, v, _) => LinearProgressIndicator(
+                    value: v,
+                    minHeight: 6,
+                    color: c.accent,
+                    backgroundColor: c.sunk,
+                  ),
                 ),
               ),
-            ),
-        ],
-      ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

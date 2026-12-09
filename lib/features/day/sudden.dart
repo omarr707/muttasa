@@ -1041,9 +1041,6 @@ class _QuickLog extends ConsumerWidget {
         (d) => d.logs[recordKey(today, 'stand')]?.value ?? 0,
       ),
     );
-    final cup = ref.watch(
-      appDataProvider.select((d) => d.settings.lastWaterMl),
-    );
 
     Widget tile({
       required IconData icon,
@@ -1088,24 +1085,12 @@ class _QuickLog extends ConsumerWidget {
               tile(
                 icon: Icons.water_drop,
                 fg: c.water,
-                label: 'ماء',
+                label: 'مشروب',
                 count: water.isEmpty
-                    ? nums('+$cup مل')
+                    ? 'ماء، قهوة…'
                     : waterLabel(ref, today, water),
-                onTap: () async {
-                  final ctrl = ref.read(appDataProvider.notifier);
-                  await ctrl.addWater(today, cup);
-                  if (!context.mounted) return;
-                  toast(
-                    context,
-                    nums('شربت $cup مل'),
-                    actionLabel: 'تراجع',
-                    onAction: () => ctrl.undoWater(today),
-                  );
-                },
-                onLong: () {
-                  showWaterSheet(context, ref, today);
-                },
+                // ضغطة تفتح النوع والكمية، والتسجيل يطلع في يومي بوقته.
+                onTap: () => showWaterSheet(context, ref, today),
               ),
               tile(
                 icon: Icons.air,

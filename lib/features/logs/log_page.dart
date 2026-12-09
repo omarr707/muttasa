@@ -95,7 +95,11 @@ class _LogPageState extends ConsumerState<LogPage> {
             values: LogRange.values,
             labels: [for (final r in LogRange.values) r.label],
             selected: _range,
-            onChanged: (r) => setState(() => _range = r),
+            // الشهر والكل من بلس.
+            onChanged: (r) {
+              if (r != LogRange.week && !requirePlus(context, ref)) return;
+              setState(() => _range = r);
+            },
           ),
           const SizedBox(height: 14),
           Center(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import 'drinks.dart' show DrinkEntry, DrinkTile;
 
 import '../../core/icons.dart';
 import '../../core/line_art.dart';
@@ -267,6 +268,15 @@ class ParentFrame extends ConsumerWidget {
         ));
       } else if (e is ReminderLine) {
         rows.add((e.minute, _LineRow(line: e, date: date)));
+      } else if (e is DrinkEntry) {
+        rows.add((
+          e.minute,
+          _Grid(
+            time: e.minute,
+            node: Icon(Icons.check_circle, size: 14, color: c.good),
+            child: DrinkTile(entry: e, date: date),
+          ),
+        ));
       } else if (e is QuitAltEntry && altBuilder != null) {
         rows.add((
           e.line.minute,

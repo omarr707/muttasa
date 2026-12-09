@@ -25,6 +25,8 @@ import 'free_time_sheet.dart';
 import 'friend_line.dart';
 import 'friday_sheet.dart';
 import 'meals.dart';
+import '../onboarding/welcome.dart' show showWelcomeOnce, welcomePendingKey;
+import 'drinks.dart' show DrinkEntry, DrinkTile, drinkEntriesOf;
 import 'rails.dart';
 import '../lists/task_lists.dart'
     show DueListsCard, LinkedListsBlock, rollLinkedLists;
@@ -108,6 +110,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       unawaited(rollLinkedLists(ref, ref.read(todayProvider)));
       unawaited(ref.read(appDataProvider.notifier).enableLoveTouchOnce());
       if (_openNightIfAsleep()) return;
+      // ترحيب مرة وحدة بعد التهيئة.
+      if (ref.read(appDataProvider).meta[welcomePendingKey] == '1') {
+        await showWelcomeOnce(context, ref);
+        return;
+      }
       if (await maybeWelcomeBack(context, ref)) return;
       if (!mounted) return;
       if (await maybeAccountNudge(context, ref)) return;
@@ -896,6 +903,19 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               SnackEntry(m, t, k),
           ]
         : const <SnackEntry>[];
+    // المشروبات (الماء وغيره): كل شربة تطلع بوقتها مكتملة، وتنضغط للتعديل.
+    final drinkMeta = ref.watch(
+      appDataProvider.select(
+        (d) => (d.meta['water.${date.key}'], d.meta['drink.${date.key}']),
+      ),
+    );
+    final drinks = _filter == _Filter.all
+        ? drinkEntriesOf(
+            {'drink.${date.key}': drinkMeta.$2 ?? ''},
+            ref.read(appDataProvider.notifier).waterSips(date),
+            date,
+          )
+        : const <DrinkEntry>[];
     // الغفوات المسجّلة (القاعدة 1: كل شي صار يظهر في يومي بوقته).
     final napsRaw = ref.watch(
       appDataProvider.select((d) => d.meta['naps.${date.key}']),
@@ -943,6 +963,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       for (final i in items) (i.start, i),
       for (final l in lines) (l.minute, l),
       for (final a in alts) (a.line.minute, a),
+      for (final dr in drinks) (dr.minute, dr),
       // السناك داخل وقت الإطار ينعرض بعده (الإطار ما يضم إلا عناصر الجدول).
       for (final sn in snacks)
         (
@@ -986,6 +1007,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           for (final i in frameItems) (i.start, i),
           for (final l in allLines) (l.minute, l),
           for (final a in alts) (a.line.minute, a),
+          for (final dr in drinks) (dr.minute, dr),
         ]..sort((a, b) => a.$1.compareTo(b.$1));
         for (final e in all) {
           final f = frameAt(e.$1, e.$2);
@@ -1099,6 +1121,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             timeCol(null),
             Expanded(
               child: SnackTile(entry: e, date: date),
+            ),
+          ],
+        );
+      }
+      if (e is DrinkEntry) {
+        return Row(
+          children: [
+            timeCol(null),
+            Expanded(
+              child: DrinkTile(entry: e, date: date),
             ),
           ],
         );

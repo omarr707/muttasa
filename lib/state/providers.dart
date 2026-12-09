@@ -404,6 +404,20 @@ class AppController extends Notifier<AppData> {
     }
   }
 
+  /// تعديل شربات الماء (وقت/كمية/حذف) من سطرها في يومي: المجموع يتبعها.
+  Future<void> setWaterSips(Day d, List<(int, int)> sips) async {
+    final cur = state.logs[recordKey(d, 'water')];
+    final total = sips.fold<int>(0, (a, s) => a + s.$2).clamp(0, 10000);
+    await _putLog(
+      (cur ?? ItemLog(date: d, itemKey: 'water', status: ItemStatus.pending))
+          .copyWith(value: total, category: 'water'),
+    );
+    await setMeta(
+      'water.${d.key}',
+      sips.map((s) => '${s.$1}:${s.$2}').join(','),
+    );
+  }
+
   /// تراجع عن آخر شربة.
   Future<void> undoWater(Day d) async {
     final sips = waterSips(d);

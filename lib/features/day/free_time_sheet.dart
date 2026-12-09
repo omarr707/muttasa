@@ -107,6 +107,28 @@ class _FreeSheet extends ConsumerWidget {
       close();
     }
 
+    // أفكار للوقت الفاضي: ضغطة وتنضاف لهالفراغ في يومي.
+    Future<void> placeIdea(FreeIdea idea) async {
+      final dur = idea.minutes.clamp(5, minutes);
+      await ref
+          .read(appDataProvider.notifier)
+          .addOneOff(
+            OneOff(
+              id: newId(),
+              kind: OneOffKind.task,
+              title: idea.title,
+              date: date,
+              start: from,
+              duration: dur,
+              icon: idea.icon,
+            ),
+          );
+      close();
+      if (context.mounted) {
+        toast(context, 'انضافت «${idea.title}» ${fmtTime(from)}');
+      }
+    }
+
     Widget row(String icon, String title, String? sub, VoidCallback onTap) =>
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -179,12 +201,33 @@ class _FreeSheet extends ConsumerWidget {
                 for (final (l, e) in tasks)
                   row('check', e.title, l.title, () => placeTask(l, e)),
               ],
+              if (!quick)
+                for (final g in freeIdeaGroups) ...[
+                  head(g.title),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final idea in g.ideas)
+                        if (idea.minutes <= minutes + 10)
+                          ActionChip(
+                            avatar: Icon(
+                              iconFor(idea.icon),
+                              size: 18,
+                              color: c.accent,
+                            ),
+                            label: Text(idea.title),
+                            onPressed: () => placeIdea(idea),
+                          ),
+                    ],
+                  ),
+                ],
               if (empty && !quick)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.only(top: 12),
                   child: Text(
-                    'ما عندك شي باقي يناسب هالوقت. استمتع فيه، أو أضف مهمة من «مهامي».',
-                    style: T.body.copyWith(color: c.ink2),
+                    'اختر فكرة وتنضاف لهالوقت في يومك، وتقدر تعدّلها أو تحذفها بعدين.',
+                    style: T.micro.copyWith(color: c.muted),
                   ),
                 ),
             ],
@@ -194,3 +237,48 @@ class _FreeSheet extends ConsumerWidget {
     );
   }
 }
+
+/// فكرة للوقت الفاضي.
+class FreeIdea {
+  const FreeIdea(this.title, this.icon, this.minutes);
+  final String title;
+  final String icon;
+  final int minutes;
+}
+
+class FreeIdeaGroup {
+  const FreeIdeaGroup(this.title, this.ideas);
+  final String title;
+  final List<FreeIdea> ideas;
+}
+
+/// أفكار عامة مرتبة بمجموعات، تنعرض في «وش أسوي؟».
+const freeIdeaGroups = [
+  FreeIdeaGroup('عقلك', [
+    FreeIdea('قراءة', 'book', 30),
+    FreeIdea('تعلّم لغة', 'language', 20),
+    FreeIdea('بودكاست', 'headphones', 30),
+    FreeIdea('دورة أونلاين', 'course', 45),
+  ]),
+  FreeIdeaGroup('إبداع', [
+    FreeIdea('كتابة', 'journal', 20),
+    FreeIdea('رسم', 'draw', 30),
+    FreeIdea('تدوين يومك', 'journal', 10),
+  ]),
+  FreeIdeaGroup('جسمك', [
+    FreeIdea('مشي', 'walk', 30),
+    FreeIdea('تمرين خفيف', 'sport', 20),
+    FreeIdea('تمدد', 'stand', 10),
+  ]),
+  FreeIdeaGroup('ناسك وبيتك', [
+    FreeIdea('اتصل بأحد تحبه', 'call', 15),
+    FreeIdea('زيارة', 'visit', 60),
+    FreeIdea('رتّب غرفة', 'tidy', 30),
+    FreeIdea('اطبخ شي', 'cook', 45),
+  ]),
+  FreeIdeaGroup('راحة', [
+    FreeIdea('قيلولة', 'nap', 20),
+    FreeIdea('فيلم أو حلقة', 'movie', 45),
+    FreeIdea('لعبة', 'games', 30),
+  ]),
+];

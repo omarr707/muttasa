@@ -19,11 +19,15 @@ import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
 import 'outings_screen.dart';
 import 'plus_page.dart';
-import '../../services/plus.dart' show testersFree;
+import 'profile_screen.dart' show confirmSignOut;
+import '../../services/plus.dart' show plusUnlockedProvider, testersFree;
 import 'season_screens.dart';
 
-void pushPage(BuildContext context, Widget page) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+void pushPage(BuildContext context, Widget page) {
+  // شريط «تراجع» يخص الصفحة اللي قبل؛ ما يلحقك للصفحة الجديدة.
+  ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+}
 
 /// صفحة فرعية بعنوان وقائمة.
 class SettingsPage extends StatelessWidget {
@@ -209,6 +213,17 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            if (ref.watch(cloudProvider).signedIn)
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: Icons.logout,
+                    title: 'اطلع من الحساب',
+                    subtitle: 'بياناتك تبقى على هذا الجهاز',
+                    onTap: () => confirmSignOut(context, ref),
+                  ),
+                ],
+              ),
             const SizedBox(height: 16),
             Center(
               child: Text(
@@ -1275,6 +1290,18 @@ class _PackRow extends ConsumerWidget {
       await saveWithPreview(context, ref, rule, cfg, key: packKey);
     }
 
+    // بلس: الإضافات المتخصصة. اللي مفعّلها من قبل تبقى له.
+    if (rule == null && !ref.watch(plusUnlockedProvider)) {
+      return SettingsRow(
+        icon: health ? Icons.monitor_heart_outlined : Icons.child_care_outlined,
+        title: health ? 'صحتي' : 'الحمل والطفل',
+        subtitle: health
+            ? 'تذكير وتسجيل قياس السكر والضغط'
+            : 'مشي خفيف للحامل، وتذكير الرضعات',
+        trailing: const PlusBadge(),
+        onTap: () => requirePlus(context, ref),
+      );
+    }
     return SettingsRow(
       icon: health ? Icons.monitor_heart_outlined : Icons.child_care_outlined,
       title: health ? 'صحتي' : 'الحمل والطفل',

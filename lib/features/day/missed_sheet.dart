@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import 'amount_log.dart';
 
 import '../../core/icons.dart';
 import '../../core/art/scene.dart';
@@ -223,6 +224,21 @@ Future<void> showMissedSheet(
                                         icon: Icons.check,
                                         onTap: () => ctrl.markDone(date, i),
                                       ),
+                                      // القرآن والقراءة: «تمّ» تكفي، أو تسجّل كم.
+                                      if (amountKindOf(i) != null)
+                                        SmallButton(
+                                          label:
+                                              amountKindOf(i) ==
+                                                  AmountKind.minutes
+                                              ? 'تمّ وسجّل الدقايق'
+                                              : 'تمّ وسجّل الصفحات',
+                                          onTap: () => showAmountLogSheet(
+                                            ctx,
+                                            ref,
+                                            i,
+                                            date,
+                                          ),
+                                        ),
                                       SmallButton(
                                         label: 'أجّل',
                                         onTap: () => showPostponeSheet(

@@ -115,31 +115,6 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تطلع من حسابك؟'),
-        content: const Text(
-          'بياناتك تبقى على هذا الجهاز، وتقدر تدخل مرة ثانية متى ما بغيت.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('لا'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('اطلع'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await ref.read(cloudProvider.notifier).signOut();
-    if (context.mounted) toast(context, 'طلعت من حسابك');
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
@@ -236,7 +211,7 @@ class ProfileScreen extends ConsumerWidget {
                 icon: Icons.logout,
                 title: 'اطلع من الحساب',
                 subtitle: 'بياناتك تبقى على هذا الجهاز',
-                onTap: () => _signOut(context, ref),
+                onTap: () => confirmSignOut(context, ref),
               ),
           ],
         ),
@@ -327,4 +302,30 @@ class _AccountBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// تأكيد الخروج من الحساب (ملفي + آخر الإعدادات).
+Future<void> confirmSignOut(BuildContext context, WidgetRef ref) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('تطلع من حسابك؟'),
+      content: const Text(
+        'بياناتك تبقى على هذا الجهاز، وتقدر تدخل مرة ثانية متى ما بغيت.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('لا'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('اطلع'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  await ref.read(cloudProvider.notifier).signOut();
+  if (context.mounted) toast(context, 'طلعت من حسابك');
 }
