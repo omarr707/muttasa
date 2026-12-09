@@ -1,7 +1,7 @@
 name: muttasa
 description: "مُتَّسَع — روتينك اليومي. رتّب يومك، وخلّ فيه وقت للناس اللي يهمّونك."
 publish_to: 'none'
-version: 0.30.1+42
+version: 0.31.0+43
 
 environment:
   sdk: ^3.10.0

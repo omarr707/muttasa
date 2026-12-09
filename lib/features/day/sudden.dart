@@ -16,6 +16,8 @@ import 'reorder_sheet.dart' show showReorderSheet;
 import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'water_sheet.dart' show showWaterSheet;
+import '../shop/shop_model.dart' show shopListsOf;
+import '../shop/shop_page.dart' show showShopCheckout, showShopQuickAdd;
 
 // ---------------------------------------------------------------------------
 // «صار شي»: شي ما كان في جدولك ويبدأ الحين (ضيوف، مشوار مستعجل، طارئ…).
@@ -36,6 +38,7 @@ const _types = [
   ('call', 'اتصال مهم', Icons.call_outlined),
   ('med', 'دواء', Icons.medication_outlined),
   ('food', 'أكلت شي', Icons.cookie_outlined),
+  ('shop', 'تسوّقت', Icons.shopping_cart_outlined),
   ('tired', 'تعبان', Icons.sick_outlined),
   ('emergency', 'طارئ', Icons.emergency_outlined),
   ('other', 'غيره', Icons.more_horiz),
@@ -52,7 +55,7 @@ const _endVerbs = {
 };
 
 /// الأنواع اللحظية: ما لها نهاية، نصحح وقتها بس.
-const _instant = {'med', 'food'};
+const _instant = {'med', 'food', 'shop'};
 
 /// فعل النهاية لنوع المفاجئ.
 String suddenEndVerb(String type) => _endVerbs[type] ?? 'خلص';
@@ -93,6 +96,8 @@ Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
   if (next == 'food' && context.mounted) {
     await showSnackSheet(context, ref, ref.read(todayProvider));
   }
+  // «تسوّقت»: تشطب من القوائم و«كم صرفت؟»، وتطلع في يومي بوقتها.
+  if (next == 'shop' && context.mounted) await showShopCheckout(context, ref);
 }
 
 class _SuddenSheet extends ConsumerStatefulWidget {
@@ -148,7 +153,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       final on = t == x;
       return InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => x.$1 == 'nap' || x.$1 == 'food'
+        onTap: () => x.$1 == 'nap' || x.$1 == 'food' || x.$1 == 'shop'
             ? Navigator.pop(context, x.$1)
             : setState(() {
                 _type = x;
@@ -1036,6 +1041,11 @@ class _QuickLog extends ConsumerWidget {
         .where((l) => l.kind == LineKind.breathe)
         .toList();
     final stands = plan.lines.where((l) => l.kind == LineKind.stand).toList();
+    final shopOpen = ref.watch(
+      appDataProvider.select(
+        (d) => shopListsOf(d.meta).fold<int>(0, (a, l) => a + l.openCount),
+      ),
+    );
     final standDone = ref.watch(
       appDataProvider.select(
         (d) => d.logs[recordKey(today, 'stand')]?.value ?? 0,
@@ -1125,6 +1135,12 @@ class _QuickLog extends ConsumerWidget {
                     seed: standDone,
                   );
                 },
+              ),
+              tile(
+                icon: Icons.add_shopping_cart,
+                label: 'ناقص شي',
+                count: shopOpen == 0 ? 'للمقاضي' : nums('$shopOpen بالقائمة'),
+                onTap: () => showShopQuickAdd(context, ref),
               ),
             ],
           ),

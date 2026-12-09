@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../car/car_page.dart' show CarDayCard;
+import '../shop/shop_day.dart'
+    show ShopDayCard, ShopEntry, ShopTile, shopEntriesOf;
 import '../../core/hijri.dart';
 import '../settings/profile_screen.dart';
 import 'ask_duration.dart';
@@ -923,6 +925,18 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final naps = napsRaw != null
         ? napsOf({'naps.${date.key}': napsRaw}, date)
         : const <NapEntry>[];
+    // «تسوّقت» بوقتها (القاعدة 1).
+    final shopRaw = ref.watch(
+      appDataProvider.select(
+        (d) => (d.meta['shop.spend'], d.meta['shop.lists']),
+      ),
+    );
+    final shops = _filter == _Filter.all && shopRaw.$1 != null
+        ? shopEntriesOf({
+            'shop.spend': shopRaw.$1!,
+            'shop.lists': shopRaw.$2 ?? '',
+          }, date)
+        : const <ShopEntry>[];
     // الصيام: علامة البداية والنهاية على الخط نفسه (والخط يتلوّن بينهم).
     final railMarks = _filter == _Filter.all
         ? [
@@ -941,7 +955,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         fridayGroup == null &&
         alts.isEmpty &&
         snacks.isEmpty &&
-        naps.isEmpty) {
+        naps.isEmpty &&
+        shops.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.all(24),
@@ -985,6 +1000,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               n.minute,
           n,
         ),
+      for (final sh in shops)
+        (
+          items
+                  .where(isContainer)
+                  .where((f) => sh.minute >= f.start && sh.minute < f.end)
+                  .firstOrNull
+                  ?.end ??
+              sh.minute,
+          sh,
+        ),
       for (final rm in railMarks) (rm.minute, rm),
       if (fridayGroup != null) (fridayGroup.start, fridayGroup),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -999,6 +1024,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             o is _FridayGroup ||
                 o is SnackEntry ||
                 o is NapEntry ||
+                o is ShopEntry ||
                 o is FastMark ||
                 (o is PlanItem && isContainer(o))
             ? null
@@ -1122,6 +1148,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             Expanded(
               child: SnackTile(entry: e, date: date),
             ),
+          ],
+        );
+      }
+      if (e is ShopEntry) {
+        return Row(
+          children: [
+            timeCol(null),
+            Expanded(child: ShopTile(entry: e)),
           ],
         );
       }
@@ -1347,6 +1381,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       Padding(
         padding: const EdgeInsetsDirectional.only(start: 18),
         child: CarDayCard(date: date),
+      ),
+      Padding(
+        padding: const EdgeInsetsDirectional.only(start: 18),
+        child: ShopDayCard(date: date),
       ),
     ];
     // داخل فترة النوم (بعد منتصف الليل أو بعد موعد النوم) «أنت هنا» في
