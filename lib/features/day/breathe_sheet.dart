@@ -164,7 +164,7 @@ class _BreatheDialogState extends ConsumerState<_BreatheDialog>
                       const Icon(Icons.air, color: petal, size: 20),
                       const SizedBox(width: 8),
                       Text(
-                        'تنفّس',
+                        'تمرين تنفّس',
                         style: T.cardTitle.copyWith(color: Colors.white),
                       ),
                       const Spacer(),

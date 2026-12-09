@@ -1,4 +1,5 @@
 import 'contacts.dart';
+import 'moves.dart';
 import 'partner.dart';
 import 'season.dart';
 import 'day.dart';
@@ -2769,8 +2770,8 @@ class ScheduleEngine {
       }
     }
     final breatheTitle = c.breatheMinutes == 1
-        ? 'تنفّس بعمق دقيقة'
-        : 'تنفّس بعمق ${c.breatheMinutes} دقائق';
+        ? 'تمرين تنفّس · دقيقة'
+        : 'تمرين تنفّس · ${c.breatheMinutes} دقائق';
     if (c.breathe && c.breatheDays.contains(d.weekday)) {
       for (final slot in BreatheSlot.values) {
         if (!c.breatheSlots.contains(slot)) continue;
@@ -2860,6 +2861,30 @@ class ScheduleEngine {
       }
     }
     out.sort((a, b) => a.minute.compareTo(b.minute));
+    // كل جلسة حركة موضوع مختلف، وداخل الدوام حركات مكتبية هادئة.
+    final works = items.where((i) => i.kind == ItemKind.work).toList();
+    bool inWork(int m) => works.any(
+      (w) => w.end > w.start ? m >= w.start && m < w.end : m >= w.start,
+    );
+    final standIdx = [
+      for (var i = 0; i < out.length; i++)
+        if (out[i].kind == LineKind.stand) i,
+    ];
+    final themes = moveThemesFor(d, [
+      for (final i in standIdx) inWork(out[i].minute),
+    ]);
+    for (var k = 0; k < standIdx.length; k++) {
+      final l = out[standIdx[k]];
+      final work = inWork(l.minute);
+      out[standIdx[k]] = ReminderLine(
+        key: l.key,
+        kind: l.kind,
+        minute: l.minute,
+        title: work ? 'حركة مكتبية قصيرة' : 'تمرين حركة قصير',
+        subtitle: moveSubtitle(themes[k], atWork: work),
+        done: l.done,
+      );
+    }
     return out;
   }
 }

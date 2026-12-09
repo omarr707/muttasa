@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
-import '../../services/plus.dart' show plusUnlockedProvider;
-import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 
-import '../shop/shop_day.dart' show ShopRoutineRow;
-import '../car/car_model.dart' show carDues, carOf;
-import '../car/car_page.dart' show openCarPage;
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -15,6 +10,7 @@ import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show ContactsSettingsPage;
 import '../settings/season_screens.dart';
 import '../settings/settings_screen.dart' show pushPage;
+import '../settings/settings_gear.dart';
 import '../meds/meds.dart';
 import 'labels.dart';
 import 'preview.dart';
@@ -34,24 +30,15 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: [
-            const Text(
+            const TabTitle(
               'روتيني',
-              style: TextStyle(
-                fontFamily: fontDisplay,
-                fontWeight: FontWeight.w600,
-                fontSize: 19,
-              ),
-            ),
-            Text(
-              'تبني روتينك مرة، والتطبيق يحوّله لجدول كل يوم.',
-              style: TextStyle(color: c.ink2),
+              subtitle: 'تبني روتينك مرة، والتطبيق يحوّله لجدول كل يوم.',
             ),
             const SizedBox(height: 14),
             Segmented<_Tab>(
@@ -127,16 +114,9 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         expand: true,
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
-      // ثلاث صفحات بسطر لكل وحدة تحت عنوان واحد (بدل عنوان يكرر البطاقة).
-      const SectionTitle('أدويتي وسيارتي وبيتي وناسي'),
-      SettingsGroup(
-        children: [
-          _MedsTile(),
-          _CarTile(),
-          const ShopRoutineRow(),
-          _PeopleTile(),
-        ],
-      ),
+      // صفحتين بسطر لكل وحدة (السيارة والتسوق صارت في «حقيبتي»).
+      const SectionTitle('أدويتي وناسي'),
+      SettingsGroup(children: [_MedsTile(), _PeopleTile()]),
       const SectionTitle('وش نتابع؟'),
       _TrackingGroup(rules: habitRules),
     ];
@@ -698,35 +678,6 @@ class _MedsTile extends ConsumerWidget {
 }
 
 /// «سيارتي»: الصيانة بالكيلو أو بالشهور، والأوراق بتاريخها.
-class _CarTile extends ConsumerWidget {
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final meta = ref.watch(appDataProvider.select((d) => d.meta));
-    final today = ref.watch(todayProvider);
-    final car = carOf(meta);
-    final due = carDues(meta, today).firstOrNull;
-    if (car == null && !ref.watch(plusUnlockedProvider)) {
-      return SettingsRow(
-        icon: Icons.directions_car_outlined,
-        title: 'سيارتي',
-        subtitle: 'الزيت والكفرات والاستمارة بمواعيدها',
-        trailing: const PlusBadge(),
-        onTap: () => requirePlus(context, ref),
-      );
-    }
-    return SettingsRow(
-      icon: Icons.directions_car_outlined,
-      title: car?.name ?? 'سيارتي',
-      subtitle: car == null
-          ? 'الزيت والكفرات والاستمارة بمواعيدها'
-          : due == null
-          ? 'سجّل آخر صيانة عشان نذكّرك'
-          : '${due.task.title} · ${due.text}',
-      onTap: () => openCarPage(context),
-    );
-  }
-}
-
 class _PeopleTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {

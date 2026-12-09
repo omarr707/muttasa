@@ -46,7 +46,7 @@ class SettingsPage extends StatelessWidget {
   );
 }
 
-/// تبويب «الإعدادات»: أربع مجموعات بدل قائمة طويلة.
+/// «الإعدادات» (من أيقونة ⚙︎ فوق): أربع مجموعات بدل قائمة طويلة.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -66,11 +66,11 @@ class SettingsScreen extends ConsumerWidget {
     final contacts = data.contacts;
 
     return Scaffold(
+      appBar: AppBar(title: const Text('الإعدادات')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           children: [
-            const Text('الإعدادات', style: T.brand),
             SettingsGroup(
               title: 'يومك',
               children: [

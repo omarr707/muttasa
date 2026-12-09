@@ -1169,7 +1169,12 @@ class ReminderLineTile extends ConsumerWidget {
                     Text(
                       [
                         if (showTime) fmtTime(line.minute),
-                        line.title,
+                        // الحركة: موضوع الجلسة («رقبة وكتف»).
+                        if (line.kind == LineKind.stand &&
+                            MoveTheme.fromLine(line.subtitle) != null)
+                          '${line.subtitle!.startsWith('مكتبية') ? 'حركة مكتبية' : 'حركة'}: ${MoveTheme.fromLine(line.subtitle)!.label}'
+                        else
+                          line.title,
                         if (line.kind == LineKind.commute &&
                             (int.tryParse(line.subtitle ?? '') ?? 0) > 0)
                           fmtDuration(int.parse(line.subtitle!)),

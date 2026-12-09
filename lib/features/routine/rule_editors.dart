@@ -1503,8 +1503,8 @@ class _RemindersEditorState extends State<_RemindersEditor> {
         ],
         const Divider(height: 28),
         _section(
-          'التنفّس',
-          'جلسة هادئة تتبع فيها الزهرة',
+          'تمرين التنفّس',
+          'دقيقة شهيق وزفير، تتبع فيها الزهرة',
           _c.breathe,
           (v) => _set(_c.copyWith(breathe: v)),
         ),

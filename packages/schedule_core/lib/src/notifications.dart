@@ -3,6 +3,7 @@ import 'engine.dart';
 import 'format.dart';
 import 'goals.dart';
 import 'motivation.dart';
+import 'moves.dart';
 import 'plan.dart';
 import 'profile.dart';
 import 'records.dart';
@@ -226,8 +227,11 @@ NotificationPlan planNotifications(
               'من الحين لين أول وجبة بكرة. الماء عادي',
             _ when l.key == 'fast:close' => 'آخر وجبة قبل ما يبدأ الصيام',
             _ when l.key == 'work:leave' => 'باقي ربع ساعة على نهاية دوامك',
-            LineKind.stand => 'دقيقتين حركة خفيفة؟ افتح التمرين',
-            LineKind.breathe => 'جلسة هادئة مع الزهرة',
+            LineKind.stand when l.subtitle?.startsWith('مكتبية') ?? false =>
+              'دقيقتين وأنت على مكتبك: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'حركة خفيفة'}',
+            LineKind.stand =>
+              'دقيقتين حركة: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'خفيفة'}',
+            LineKind.breathe => 'دقيقة شهيق وزفير تريّحك',
             _ => 'سجّلها بلمسة',
           },
         ),

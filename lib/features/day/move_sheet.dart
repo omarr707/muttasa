@@ -18,17 +18,96 @@ class _Move {
 }
 
 /// وضعية الشخصية المرسومة لكل حركة.
-enum _Pose { reach, shoulders, neck, march, sit, bend, cheer }
+enum _Pose {
+  reach,
+  shoulders,
+  neck,
+  nod,
+  march,
+  sit,
+  bend,
+  wrists,
+  fingers,
+  palms,
+  twist,
+  side,
+  heels,
+  seatedLeg,
+  eyes,
+  cheer,
+}
 
-/// حركات خفيفة معروفة لكسر الجلوس، بلا أدوات ولا مجهود عالٍ.
-const _moves = [
-  _Move('قف ومدّ ذراعيك لفوق', 'شد جسمك للأعلى ونفَس عميق', _Pose.reach),
-  _Move('لفّ كتفيك للخلف', 'ببطء، عشر لفّات', _Pose.shoulders),
-  _Move('ميّل رقبتك يمين ويسار', 'بهدوء، بدون ضغط', _Pose.neck),
-  _Move('امشِ في مكانك', 'ارفع ركبتيك بخفة', _Pose.march),
-  _Move('قم واجلس من الكرسي', 'عشر مرات بهدوء', _Pose.sit),
-  _Move('مدّ ظهرك للأمام', 'يداك على الطاولة، وظهرك مستقيم', _Pose.bend),
-];
+/// مكتبة الحركات بمواضيعها. كلها بلا أدوات ولا أرض ولا قفز، والمكتبية
+/// تنسوّى وأنت جالس أو جنب مكتبك.
+const _library = <MoveTheme, List<_Move>>{
+  MoveTheme.neck: [
+    _Move('ميّل رقبتك يمين ويسار', 'بهدوء، بدون ضغط', _Pose.neck),
+    _Move('لفّ كتفيك للخلف', 'ببطء، عشر لفّات', _Pose.shoulders),
+    _Move('دخّل ذقنك للخلف', 'وظهرك مستقيم، ثم ارجع', _Pose.nod),
+    _Move('ارفع كتفيك لأذنك ونزّلها', 'ثلاث ثواني فوق، ثم استرخِ', _Pose.shoulders),
+  ],
+  MoveTheme.wrists: [
+    _Move('لفّ رسغيك', 'دوائر صغيرة للجهتين', _Pose.wrists),
+    _Move('افتح أصابعك وسكّرها', 'افردها على الآخر، ثم قبضة', _Pose.fingers),
+    _Move('ضمّ كفّيك قدام صدرك', 'ونزّلها شوي لين تحس بالشد', _Pose.palms),
+    _Move('مدّ ذراعك واسحب أصابعك', 'بيدك الثانية، بلطف، ثم بدّل', _Pose.fingers),
+  ],
+  MoveTheme.back: [
+    _Move('لفّ جذعك وأنت جالس', 'يدك على ظهر الكرسي، يمين ثم يسار', _Pose.twist),
+    _Move('ميّل جنبك', 'يد لفوق، ومِل للجهة الثانية', _Pose.side),
+    _Move('مدّ ظهرك للأمام', 'يداك على الطاولة، وظهرك مستقيم', _Pose.bend),
+    _Move('مدّ ذراعيك لفوق', 'شد جسمك للأعلى ونفَس عميق', _Pose.reach),
+  ],
+  MoveTheme.legs: [
+    _Move('ارفع كعبيك', 'على أطراف أصابعك، ثم نزّل', _Pose.heels),
+    _Move('مدّ رجلك وأنت جالس', 'ركبة مستقيمة ثواني، ثم بدّل', _Pose.seatedLeg),
+    _Move('لفّ كاحلك', 'دوائر صغيرة، ثم الرجل الثانية', _Pose.seatedLeg),
+    _Move('قم واجلس من الكرسي', 'عشر مرات بهدوء', _Pose.sit),
+  ],
+  MoveTheme.eyes: [
+    _Move('طالع شي بعيد', 'عشرين ثانية على شي بعيد عن الشاشة', _Pose.eyes),
+    _Move('رمّش بسرعة', 'عشر رمشات تريّح عيونك', _Pose.eyes),
+    _Move('حرّك عيونك يمين ويسار', 'بدون ما تحرك راسك', _Pose.eyes),
+    _Move('غمّض عيونك', 'ونفَس بهدوء', _Pose.eyes),
+  ],
+  MoveTheme.stand: [
+    _Move('امشِ في مكانك', 'ارفع ركبتيك بخفة', _Pose.march),
+    _Move('قف ومدّ ذراعيك لفوق', 'شد جسمك للأعلى ونفَس عميق', _Pose.reach),
+    _Move('ارفع كعبيك', 'على أطراف أصابعك، ثم نزّل', _Pose.heels),
+    _Move('قم واجلس من الكرسي', 'عشر مرات بهدوء', _Pose.sit),
+  ],
+};
+
+/// موضوع الجلسة: من سطرها في الجدول، وإلا حسب وقتك (داخل الدوام = مكتبية).
+(MoveTheme, bool) _themeFor(WidgetRef ref, Day date, String? lineKey, int seed) {
+  final plan = ref.read(dayPlanProvider(date));
+  final line = lineKey == null
+      ? null
+      : plan.lines.where((l) => l.key == lineKey).firstOrNull;
+  final fromLine = MoveTheme.fromLine(line?.subtitle);
+  if (fromLine != null) {
+    return (fromLine, line!.subtitle!.startsWith('مكتبية'));
+  }
+  final now = ref.read(nowMinuteProvider);
+  final atWork = plan.items.any(
+    (i) => i.kind == ItemKind.work && now >= i.start && now < i.end,
+  );
+  // مواضيع ما انعملت اليوم أول.
+  final used = {
+    for (final l in plan.lines)
+      if (l.kind == LineKind.stand && l.done) MoveTheme.fromLine(l.subtitle),
+  };
+  final pool = [
+    for (final t in MoveTheme.values)
+      if (!atWork || t.desk) t,
+  ];
+  final fresh = [
+    for (final t in pool)
+      if (!used.contains(t)) t,
+  ];
+  final from = fresh.isEmpty ? pool : fresh;
+  return (from[(seed + date.day) % from.length], atWork);
+}
 
 /// «تمرين حركة قصير»: نافذة تفاعلية مثل التنفّس، أربع حركات بعدّاد.
 /// عند الانتهاء يُسجّل السطر وتنحسب وقفة.
@@ -74,9 +153,13 @@ class _MoveDialogState extends ConsumerState<_MoveDialog>
     with SingleTickerProviderStateMixin {
   static const _seconds = 30;
 
-  late final List<_Move> _set = [
-    for (var k = 0; k < 4; k++) _moves[(widget.seed + k) % _moves.length],
-  ];
+  late final (MoveTheme, bool) _theme = _themeFor(
+    ref,
+    widget.date,
+    widget.lineKey,
+    widget.seed,
+  );
+  late final List<_Move> _set = _library[_theme.$1]!;
   late final AnimationController _bob = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
@@ -146,7 +229,9 @@ class _MoveDialogState extends ConsumerState<_MoveDialog>
     final still = MediaQuery.of(context).disableAnimations;
     final m = _set[_index];
     final title = switch (_phase) {
-      _Phase.ready => 'حرّك جسمك دقيقتين',
+      _Phase.ready => _theme.$2
+          ? 'دقيقتين على مكتبك: ${_theme.$1.label}'
+          : 'دقيقتين حركة: ${_theme.$1.label}',
       _Phase.running => m.title,
       _Phase.done => 'أحسنت، جسمك يشكرك',
     };
@@ -196,7 +281,7 @@ class _MoveDialogState extends ConsumerState<_MoveDialog>
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        'تمرين حركة',
+                        _theme.$2 ? 'حركة مكتبية' : 'تمرين حركة',
                         style: T.cardTitle.copyWith(color: c.ink),
                       ),
                       const Spacer(),
@@ -464,6 +549,22 @@ class _MoverPainter extends CustomPainter {
     // الرجلين: (فخذ، ساق) بالزوايا نفسها.
     var legL = (188.0, 180.0), legR = (172.0, 180.0);
     var shoulderLift = 0.0;
+    var span = 7.0; // نص عرض الكتفين (يصغر مع لف الجذع).
+    var headLen = 12.0; // المسافة بين الرقبة والرأس (تقصر مع دخلة الذقن).
+    Offset? lookAt; // نقطة بعيدة يطالعها (راحة العيون).
+    var handDots = false; // دوائر صغيرة عند اليدين (الرسغ).
+    var openHands = 0.0; // أصابع مفرودة (0..1).
+
+    void chair() => canvas.drawPath(
+      Path()
+        ..moveTo(26, 95)
+        ..lineTo(26, 70)
+        ..lineTo(42, 70)
+        ..lineTo(42, 95)
+        ..moveTo(26, 70)
+        ..lineTo(24, 48),
+      thin,
+    );
 
     switch (pose) {
       case _Pose.reach:
@@ -497,16 +598,7 @@ class _MoverPainter extends CustomPainter {
         armR = (160 + 30 * a, 170 + 40 * a);
       case _Pose.sit:
         // كرسي خلفه، ينزل ويطلع.
-        canvas.drawPath(
-          Path()
-            ..moveTo(26, 95)
-            ..lineTo(26, 70)
-            ..lineTo(42, 70)
-            ..lineTo(42, 95)
-            ..moveTo(26, 70)
-            ..lineTo(24, 48),
-          thin,
-        );
+        chair();
         final d = t;
         hip = Offset(50 - 8 * d, 60 + 8 * d);
         lean = 25 * d;
@@ -530,6 +622,67 @@ class _MoverPainter extends CustomPainter {
         legR = (175.0, 180.0);
         armL = (95 + 10 * (1 - t), 100 + 15 * (1 - t));
         armR = armL;
+      case _Pose.nod:
+        headLen = 12 - 3 * t;
+        armL = (195.0, 185.0);
+        armR = (165.0, 175.0);
+      case _Pose.wrists:
+        armL = (250.0, 250 + 40 * math.sin(t * math.pi * 2));
+        armR = (110.0, 110 - 40 * math.sin(t * math.pi * 2));
+        handDots = true;
+      case _Pose.fingers:
+        armL = (255.0, 265.0);
+        armR = (105.0, 95.0);
+        openHands = t;
+      case _Pose.palms:
+        // كفّين مضمومة قدام الصدر، تنزل شوي وتطلع.
+        armL = (215.0 + 10 * t, 70 + 25 * t);
+        armR = (145.0 - 10 * t, 290 - 25 * t);
+      case _Pose.twist:
+        chair();
+        hip = const Offset(46, 68);
+        legL = (110.0, 180.0);
+        legR = (105.0, 180.0);
+        span = 7 * (1 - .6 * math.sin(t * math.pi));
+        headTilt = -10 + 20 * t;
+        armL = (215.0, 120.0);
+        armR = (145.0, 240.0);
+      case _Pose.side:
+        lean = -24 + 48 * t;
+        armL = t < .5 ? (20.0, 10.0) : (195.0, 185.0);
+        armR = t < .5 ? (165.0, 175.0) : (-20.0, -10.0);
+      case _Pose.heels:
+        hip = Offset(50, 60 - 5 * t);
+        legL = (184.0, 180.0);
+        legR = (176.0, 180.0);
+        armL = (195.0, 185.0);
+        armR = (165.0, 175.0);
+        // الكعبين فوق الأرض.
+        canvas.drawLine(
+          Offset(44, 95 - 5 * t),
+          const Offset(44, 95),
+          thin,
+        );
+        canvas.drawLine(
+          Offset(56, 95 - 5 * t),
+          const Offset(56, 95),
+          thin,
+        );
+      case _Pose.seatedLeg:
+        chair();
+        hip = const Offset(46, 68);
+        legL = (110.0, 180.0);
+        legR = (100.0, 180 - 80 * t);
+        armL = (200.0, 190.0);
+        armR = (160.0, 170.0);
+      case _Pose.eyes:
+        chair();
+        hip = const Offset(46, 68);
+        legL = (110.0, 180.0);
+        legR = (105.0, 180.0);
+        armL = (200.0, 120.0);
+        armR = (160.0, 120.0);
+        lookAt = Offset(88, 18 + 6 * math.sin(t * math.pi));
       case _Pose.cheer:
         final w = 8 * math.sin(t * math.pi);
         armL = (-35 - w, -25 - w);
@@ -553,15 +706,34 @@ class _MoverPainter extends CustomPainter {
       limb(h0, knee, at(knee, l.$2, 17));
     }
     // الكتفين والذراعين.
-    canvas.drawLine(shoulder - side * 7, shoulder + side * 7, line);
+    canvas.drawLine(shoulder - side * span, shoulder + side * span, line);
     for (final (a, k) in [(armL, -1.0), (armR, 1.0)]) {
-      final sh = shoulder + side * (7 * k);
+      final sh = shoulder + side * (span * k);
       final elbow = at(sh, a.$1 + lean, 13);
-      limb(sh, elbow, at(elbow, a.$2 + lean, 12));
+      final hand = at(elbow, a.$2 + lean, 12);
+      limb(sh, elbow, hand);
+      if (handDots) canvas.drawCircle(hand, 4, thin);
+      if (openHands > 0) {
+        for (final f in [-30.0, 0.0, 30.0]) {
+          canvas.drawLine(
+            hand,
+            at(hand, a.$2 + lean + f, 3 + 4 * openHands),
+            thin,
+          );
+        }
+      }
     }
     // الرأس.
-    final h = at(neck, lean + headTilt, 12);
+    final h = at(neck, lean + headTilt, headLen);
     canvas.drawCircle(h, 9, fill);
+    if (lookAt case final p?) {
+      // خط نظر منقّط لشي بعيد.
+      final dir = p - h;
+      for (var k = 1; k < 7; k++) {
+        canvas.drawCircle(h + dir * (k / 7), 1.4, thin);
+      }
+      canvas.drawCircle(p, 4, thin);
+    }
   }
 
   @override

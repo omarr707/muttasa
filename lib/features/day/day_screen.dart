@@ -52,6 +52,8 @@ import 'account_nudge.dart';
 import 'welcome_back.dart';
 import 'parent_frame.dart';
 import 'reorder_sheet.dart';
+import '../../core/reveal.dart';
+import '../settings/settings_gear.dart';
 import 'water_sheet.dart';
 
 enum _Filter { all, done }
@@ -98,6 +100,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   /// العنصر الابن ← مفتاح الإطار الأب اللي يحتويه.
   final Map<String, String> _frameOf = {};
 
+  /// آخر عنصر انضاف: نبرزه ثواني.
+  String? _flash;
+  Timer? _flashTimer;
+
   @override
   void initState() {
     super.initState();
@@ -139,6 +145,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     _life.dispose();
     _scroll.dispose();
     _seasonHidden.dispose();
@@ -315,6 +322,21 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     ref.listen(scrollToNowProvider, (_, _) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(null));
     });
+    // بعد أي إضافة: ننقلك لمكانها ونبرزها (بعد قفزة «الحين» لو تغيّر اليوم).
+    ref.listen(revealProvider, (_, r) {
+      if (r == null) return;
+      void go(int n) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (n > 0) return go(n - 1);
+        setState(() => _flash = r.$1);
+        _scrollTo(r.$1, tries: 1);
+        _flashTimer?.cancel();
+        _flashTimer = Timer(const Duration(milliseconds: 2400), () {
+          if (mounted) setState(() => _flash = null);
+        });
+      });
+      go(2);
+    });
     // تغيير اليوم: اليوم يفتح على الحين، وباقي الأيام على أولها.
     ref.listen(selectedDayProvider, (_, d) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -484,6 +506,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                   _dayTools(context, date, plan, isToday),
                               icon: Icon(Icons.auto_fix_high, color: c.accent),
                             ),
+                          const SettingsGear(),
                           _MiniRing(
                             progress: dayProgress(plan),
                             label: isToday
@@ -1248,11 +1271,15 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         );
       }
       final child = e is PlanItem
-          ? ItemCard(
-              item: e,
-              date: date,
-              highlight: widget.focusKey == e.key,
-              nested: children[e.key] ?? const [],
+          ? Reveal(
+              active: _flash == e.key,
+              scroll: false,
+              child: ItemCard(
+                item: e,
+                date: date,
+                highlight: widget.focusKey == e.key || _flash == e.key,
+                nested: children[e.key] ?? const [],
+              ),
             )
           : ReminderLineTile(line: e as ReminderLine, date: date);
       return Padding(
