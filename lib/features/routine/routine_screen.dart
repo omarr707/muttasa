@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../services/plus.dart' show plusUnlockedProvider;
 import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 
+import '../shop/shop_day.dart' show ShopRoutineRow;
 import '../car/car_model.dart' show carDues, carOf;
 import '../car/car_page.dart' show openCarPage;
 import '../../core/icons.dart';
@@ -127,8 +128,15 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
       // ثلاث صفحات بسطر لكل وحدة تحت عنوان واحد (بدل عنوان يكرر البطاقة).
-      const SectionTitle('أدويتي وسيارتي وناسي'),
-      SettingsGroup(children: [_MedsTile(), _CarTile(), _PeopleTile()]),
+      const SectionTitle('أدويتي وسيارتي وبيتي وناسي'),
+      SettingsGroup(
+        children: [
+          _MedsTile(),
+          _CarTile(),
+          const ShopRoutineRow(),
+          _PeopleTile(),
+        ],
+      ),
       const SectionTitle('وش نتابع؟'),
       _TrackingGroup(rules: habitRules),
     ];

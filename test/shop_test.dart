@@ -1,0 +1,153 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muttasa/features/logs/logs.dart' show shopSeries;
+import 'package:muttasa/features/shop/shop_model.dart';
+import 'package:muttasa/features/shop/shop_page.dart';
+import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/state/providers.dart';
+import 'package:schedule_core/schedule_core.dart';
+
+import 'logs_screens_test.dart' show wrapFor;
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  const today = Day(2026, 12, 9);
+
+  group('تسوّق البيت: النموذج', () {
+    const house = ShopList(
+      id: 'h',
+      title: 'مقاضي البيت',
+      budget: 500,
+      items: [
+        ShopItem(id: '1', title: 'حليب', done: true, keep: true),
+        ShopItem(id: '2', title: 'خبز', done: true),
+        ShopItem(id: '3', title: 'رز'),
+      ],
+    );
+
+    test('بعد المشوار: المشطوب ينحذف، المتكرر يرجع، والباقي ينتقل', () {
+      final after = afterTrip(house);
+      expect(after.items.map((i) => i.title), ['حليب', 'رز']);
+      expect(after.items.first.done, isFalse);
+      expect(after.items.last.carries, 1);
+    });
+
+    test('الميزانية تنحسب من بداية الفترة', () {
+      final spends = [
+        const ShopSpend(
+          id: 'a',
+          list: 'h',
+          date: today,
+          minute: 600,
+          amount: 300,
+        ),
+        ShopSpend(
+          id: 'b',
+          list: 'h',
+          date: today.add(-30),
+          minute: 600,
+          amount: 900,
+        ),
+      ];
+      expect(spentIn(house, spends, today), 300);
+      expect(budgetText(300, 500), contains('300'));
+      expect(budgetText(650, 500), contains('زاد'));
+    });
+
+    test('المستحقة: فيها أغراض، أو لها ميزانية وما تسوّقت منها', () {
+      const empty = ShopList(id: 'e', title: 'فاضية');
+      const budgeted = ShopList(id: 'b', title: 'ميزانية', budget: 100);
+      final due = dueLists([house, empty, budgeted], const [], today);
+      expect(due.map((l) => l.id), ['h', 'b']);
+      final after = dueLists(
+        [budgeted],
+        [
+          const ShopSpend(
+            id: 'x',
+            list: 'b',
+            date: today,
+            minute: 0,
+            amount: 50,
+          ),
+        ],
+        today,
+      );
+      expect(after, isEmpty);
+    });
+
+    test('موعد عيد الفطر الجاي بعد اليوم', () {
+      final eid = nextSeasonDay(ShopSeason.eidFitr, today);
+      expect(eid.isAfter(today), isTrue);
+      expect(eid.difference(today), lessThan(400));
+    });
+
+    test('سجلّاتي: المشوار بقائمته ومبلغه', () {
+      final meta = {
+        shopListsKey: encodeShopLists([house]),
+        shopSpendsKeyForTest: encodeShopSpends([
+          const ShopSpend(
+            id: 'a',
+            list: 'h',
+            date: today,
+            minute: 600,
+            amount: 470,
+          ),
+        ]),
+      };
+      final s = shopSeries(meta);
+      expect(s.points.where((p) => p.col == 'what').single.text, 'مقاضي البيت');
+      expect(s.points.where((p) => p.col == 'cost').single.v, 470);
+    });
+  });
+
+  testWidgets('تسوّق البيت: قائمة، غرض، ثم «تسوّقت» بمبلغ', (tester) async {
+    final container = <AppData Function()>[];
+    await tester.pumpWidget(
+      wrapFor(
+        Consumer(
+          builder: (context, ref, _) {
+            container
+              ..clear()
+              ..add(() => ref.read(appDataProvider));
+            return const ShopPage();
+          },
+        ),
+        const AppData(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اختر أول قائمة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مقاضي البيت'));
+    await tester.pumpAndSettle();
+    // صفحة القائمة: نضيف غرض.
+    await tester.enterText(find.byType(TextField).first, 'حليب');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('حليب'), findsOneWidget);
+    // نحط ميزانية من الإعدادات.
+    await tester.tap(find.byTooltip('إعدادات القائمة'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '500');
+    await tester.tap(find.text('احفظ'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('من'), findsWidgets);
+    // «تسوّقت»: نشطب ونكتب المبلغ.
+    await tester.tap(find.text('تسوّقت').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'حليب'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '120');
+    await tester.tap(find.text('سجّل'));
+    await tester.pumpAndSettle();
+    final data = container.first();
+    final spends = shopSpendsOf(data.meta);
+    expect(spends.single.amount, 120);
+    expect(spends.single.bought, 1);
+    expect(shopListsOf(data.meta).single.items, isEmpty);
+  });
+}
+
+const shopSpendsKeyForTest = shopSpendKey;

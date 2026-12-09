@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../core/art/logo.dart' show LogoLoader;
@@ -69,6 +70,12 @@ class AccountPage extends ConsumerWidget {
                   ),
                 ),
               SettingsRow(
+                icon: Icons.g_mobiledata,
+                title: 'Google',
+                onTap: () =>
+                    _run(context, ref, ctrl.signInWithGoogle, restore: restore),
+              ),
+              SettingsRow(
                 icon: Icons.mail_outline,
                 title: 'رمز على الإيميل',
                 subtitle: 'نرسل لك رمز على إيميلك، بدون كلمة مرور',
@@ -98,7 +105,7 @@ class AccountPage extends ConsumerWidget {
           children: [
             SettingsRow(
               icon: Icons.person_outline,
-              title: s.email ?? 'حساب Apple',
+              title: s.email ?? 'حسابك',
               subtitle: 'داخل',
             ),
             SettingsRow(
@@ -154,6 +161,20 @@ class AccountPage extends ConsumerWidget {
     pop: pop,
   );
 
+  /// الدخول بـ Google من أي شاشة.
+  static Future<void> signInGoogle(
+    BuildContext context,
+    WidgetRef ref, {
+    bool restore = false,
+    bool pop = false,
+  }) => _run(
+    context,
+    ref,
+    ref.read(cloudProvider.notifier).signInWithGoogle,
+    restore: restore,
+    pop: pop,
+  );
+
   /// الدخول برمز الإيميل من أي شاشة.
   static Future<void> signInEmail(
     BuildContext context,
@@ -194,6 +215,11 @@ class AccountPage extends ConsumerWidget {
       if (pop) Navigator.of(context).pop();
     } on AuthException catch (e) {
       if (context.mounted) toast(context, _authMsg(e));
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return;
+      if (context.mounted) {
+        toast(context, 'ما ضبط الدخول بـ Google. جرّب مرة ثانية.');
+      }
     } on PlatformException catch (_) {
       // المستخدم سكّر نافذة Apple.
     } catch (e) {

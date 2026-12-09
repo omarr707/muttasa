@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../car/car_page.dart' show openCarPage;
 import '../health/ranges.dart';
+import '../shop/shop_page.dart' show openShopPage;
 import 'log_page.dart';
 import 'logs.dart';
 import '../settings/plus_page.dart' show requirePlus;
@@ -20,6 +21,7 @@ const _groupTitles = {
   'habits': 'عاداتي',
   'work': 'الدوام',
   'car': 'السيارة',
+  'shop': 'المصاريف',
 };
 
 /// «سجلّاتي»: كل شي سجّلته في مكان واحد، وتقرير شامل PDF.
@@ -85,6 +87,8 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           onTap: () => s.id == 'car'
               ? openCarPage(context)
+              : s.id == 'shop'
+              ? openShopPage(context)
               : openLogPage(context, id: s.id, title: s.title, icon: s.icon),
           child: Row(
             children: [

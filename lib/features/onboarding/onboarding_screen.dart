@@ -484,7 +484,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           const SizedBox(height: 20),
           LogoMark(size: 56, center: c.coral),
           const SizedBox(height: 8),
-          const Wordmark(height: 44),
+          const Wordmark(height: 56),
           const SizedBox(height: 10),
           Text(
             'تختار كيف تبغى تعيش يومك، والتطبيق يحوّل اختياراتك إلى جدول قابل للتنفيذ، ويبيّن لك مدى التزامك مع الوقت.',
@@ -1963,6 +1963,14 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
             ),
             const SizedBox(height: 8),
           ],
+          PillButton(
+            label: 'تابع مع Google',
+            icon: Icons.g_mobiledata,
+            soft: true,
+            expand: true,
+            onPressed: _busy ? null : () => _go(AccountPage.signInGoogle),
+          ),
+          const SizedBox(height: 8),
           PillButton(
             label: 'تابع بالإيميل',
             icon: Icons.mail_outline,

@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../data/repository.dart';
 import '../car/car_model.dart';
+import '../shop/shop_model.dart';
 import '../day/meals.dart' show mealLogOf, snacksOf;
 import '../health/ranges.dart';
 
@@ -290,7 +291,10 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   // 4) السيارة.
   final car = carSeries(data.meta);
   if (car.points.isNotEmpty) out.add(car);
-  const order = ['health', 'meds', 'sleep', 'habits', 'work', 'car'];
+  // 5) التسوق والمصروف.
+  final shop = shopSeries(data.meta);
+  if (shop.points.isNotEmpty) out.add(shop);
+  const order = ['health', 'meds', 'sleep', 'habits', 'work', 'car', 'shop'];
   out.sort((a, b) {
     final c = order.indexOf(a.group).compareTo(order.indexOf(b.group));
     return c != 0 ? c : a.title.compareTo(b.title);
@@ -603,6 +607,58 @@ LogSeries carSeries(Map<String, String> meta) {
       LogCol('km', 'العداد'),
       LogCol('cost', 'التكلفة'),
       LogCol('place', 'المكان'),
+    ],
+    points: pts,
+  );
+}
+
+/// التسوق: كل مشوار بقائمته ومبلغه، وحالة الميزانية وقتها.
+LogSeries shopSeries(Map<String, String> meta) {
+  final lists = {for (final l in shopListsOf(meta)) l.id: l};
+  final spends = shopSpendsOf(meta);
+  final pts = <LogPoint>[];
+  for (final s in spends) {
+    final l = lists[s.list];
+    pts.add(
+      LogPoint(
+        date: s.date,
+        col: 'what',
+        at: s.minute,
+        text: l?.title ?? 'تسوّق',
+      ),
+    );
+    if (s.amount != null) {
+      pts.add(
+        LogPoint(
+          date: s.date,
+          col: 'cost',
+          v: s.amount,
+          text: money(s.amount!),
+        ),
+      );
+    }
+    if (l?.budget != null) {
+      final spent = spentIn(l!, spends, s.date);
+      pts.add(
+        LogPoint(
+          date: s.date,
+          col: 'budget',
+          v: spent,
+          text: budgetText(spent, l.budget!),
+        ),
+      );
+    }
+  }
+  return LogSeries(
+    id: 'shop',
+    title: 'تسوّق البيت',
+    icon: 'cart',
+    kind: LogKind.entries,
+    group: 'shop',
+    cols: const [
+      LogCol('what', 'القائمة'),
+      LogCol('cost', 'المبلغ'),
+      LogCol('budget', 'الميزانية'),
     ],
     points: pts,
   );

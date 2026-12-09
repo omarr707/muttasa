@@ -218,7 +218,7 @@ class Wordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: height,
-    width: height * 344 / 124,
+    width: height * 2570 / 1501,
     child: SceneArt(
       'wm',
       vars: {'mk': color ?? context.c.accent},

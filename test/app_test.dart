@@ -205,6 +205,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // ترحيب مرة وحدة بعد التهيئة.
+    if (find.text('يلا نبدأ').evaluate().isNotEmpty) {
+      await tester.tap(find.text('يلا نبدأ'));
+      await tester.pumpAndSettle();
+    }
     // بعد وقت النوم يفتح التطبيق على صفحة النوم: نرجع لـ«يومي».
     if (find.text('لسّا صاحي').evaluate().isNotEmpty) {
       await tester.tap(find.text('لسّا صاحي'));
