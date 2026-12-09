@@ -77,6 +77,37 @@ void main() {
       expect(after, isEmpty);
     });
 
+    test('الأسعار: المتوقع، النتيجة، والمعتاد', () {
+      const l = ShopList(
+        id: 'h',
+        title: 'البيت',
+        items: [
+          ShopItem(id: '1', title: 'حليب', price: 12),
+          ShopItem(id: '2', title: 'رز', price: 40),
+          ShopItem(id: '3', title: 'ملح'),
+        ],
+      );
+      expect(l.planned, 52);
+      expect(plannedOf(const [ShopItem(id: 'x', title: 'y')]), isNull);
+      expect(tripResult(amount: 45, planned: 52), contains('وفّرت'));
+      expect(tripResult(amount: 60, planned: 52), contains('زاد'));
+      expect(tripResult(amount: 60, budgetLeft: 100), contains('ضمن الميزانية'));
+      expect(tripResult(amount: 60), isNull);
+      final spends = [
+        for (var k = 0; k < 3; k++)
+          ShopSpend(
+            id: '$k',
+            list: 'h',
+            date: today.add(-k * 7),
+            minute: 0,
+            items: const ['خبز', 'بيض'],
+          ),
+      ];
+      expect(usualItems(l, spends), containsAll(['خبز', 'بيض']));
+      expect(parseItemPrice('حليب 12 ريال'), ('حليب', 12));
+      expect(parseItemPrice('بيض 30'), ('بيض 30', null));
+    });
+
     test('موعد عيد الفطر الجاي بعد اليوم', () {
       final eid = nextSeasonDay(ShopSeason.eidFitr, today);
       expect(eid.isAfter(today), isTrue);
@@ -124,9 +155,11 @@ void main() {
     await tester.pumpAndSettle();
     // صفحة القائمة: نضيف غرض.
     await tester.enterText(find.byType(TextField).first, 'حليب');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.enterText(find.byType(TextField).at(1), '12');
+    await tester.tap(find.byTooltip('أضف'));
     await tester.pumpAndSettle();
     expect(find.text('حليب'), findsOneWidget);
+    expect(find.text('المتوقع'), findsOneWidget);
     // نحط ميزانية من الإعدادات.
     await tester.tap(find.byTooltip('إعدادات القائمة'));
     await tester.pumpAndSettle();
@@ -137,7 +170,7 @@ void main() {
     // «تسوّقت»: نشطب ونكتب المبلغ.
     await tester.tap(find.text('تسوّقت').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'حليب'));
+    await tester.tap(find.widgetWithText(FilterChip, 'حليب · 12 ر.س'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '120');
     await tester.tap(find.text('سجّل'));
@@ -146,6 +179,8 @@ void main() {
     final spends = shopSpendsOf(data.meta);
     expect(spends.single.amount, 120);
     expect(spends.single.bought, 1);
+    expect(spends.single.planned, 12);
+    expect(spends.single.items, ['حليب']);
     expect(shopListsOf(data.meta).single.items, isEmpty);
   });
 }

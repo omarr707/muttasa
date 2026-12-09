@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../shop/shop_model.dart';
+import '../shop/shop_page.dart' show openShopPage;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -191,10 +193,18 @@ class WeekSummary extends ConsumerWidget {
         : (ranked.last.key, ranked.last.value.$1, ranked.last.value.$2);
     final notes = insightsOf(data, today, health: health);
 
+    // المصاريف: سطر واحد «صرفت 480 من 500» (الميزانيات الأسبوعية).
+    final spent = shopSpendsOf(data.meta)
+        .where((x) => x.amount != null && !x.date.isBefore(from))
+        .fold<int>(0, (a, x) => a + x.amount!);
+    final weekBudget = shopListsOf(data.meta)
+        .where((l) => l.repeat == ShopRepeat.weekly && l.budget != null)
+        .fold<int>(0, (a, l) => a + l.budget!);
+
     final joined = data.profile == null
         ? 0
         : today.difference(data.profile!.joinDay);
-    if (tiles.isEmpty && notes.isEmpty && best == null) {
+    if (tiles.isEmpty && notes.isEmpty && best == null && spent == 0) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: EmptyHint(
@@ -260,6 +270,27 @@ class WeekSummary extends ConsumerWidget {
                   ),
                 ),
               ),
+          ],
+          if (spent > 0) ...[
+            const SizedBox(height: 4),
+            MCard(
+              onTap: () => openShopPage(context),
+              child: Row(
+                children: [
+                  Icon(Icons.shopping_cart_outlined, size: 20, color: c.ink2),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      weekBudget > 0
+                          ? 'صرفت ${budgetText(spent, weekBudget)} هالأسبوع'
+                          : 'صرفت ${money(spent)} هالأسبوع',
+                      style: T.body.copyWith(color: c.ink),
+                    ),
+                  ),
+                  EnterChevron(color: c.muted),
+                ],
+              ),
+            ),
           ],
           if (notes.isEmpty && joined < 14) ...[
             const SizedBox(height: 12),

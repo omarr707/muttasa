@@ -77,10 +77,14 @@ class ShopItem {
     this.done = false,
     this.keep = false,
     this.carries = 0,
+    this.price,
   });
   final String id;
   final String title;
   final bool done;
+
+  /// السعر المتوقع (اختياري). مجموعها = خطة المشوار.
+  final int? price;
 
   /// «يتكرر كل مرة» (حليب، خبز): بعد «تسوّقت» يرجع غير مشطوب بدل ما ينحذف.
   final bool keep;
@@ -88,14 +92,21 @@ class ShopItem {
   /// كم مرة انتقل للمشوار الجاي.
   final int carries;
 
-  ShopItem copyWith({String? title, bool? done, bool? keep, int? carries}) =>
-      ShopItem(
-        id: id,
-        title: title ?? this.title,
-        done: done ?? this.done,
-        keep: keep ?? this.keep,
-        carries: carries ?? this.carries,
-      );
+  ShopItem copyWith({
+    String? title,
+    bool? done,
+    bool? keep,
+    int? carries,
+    int? price,
+    bool clearPrice = false,
+  }) => ShopItem(
+    id: id,
+    title: title ?? this.title,
+    done: done ?? this.done,
+    keep: keep ?? this.keep,
+    carries: carries ?? this.carries,
+    price: clearPrice ? null : (price ?? this.price),
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -103,6 +114,7 @@ class ShopItem {
     if (done) 'd': true,
     if (keep) 'k': true,
     if (carries > 0) 'n': carries,
+    if (price != null) 'p': price,
   };
 
   static ShopItem fromJson(Map<String, dynamic> j) => ShopItem(
@@ -111,6 +123,7 @@ class ShopItem {
     done: j['d'] as bool? ?? false,
     keep: j['k'] as bool? ?? false,
     carries: (j['n'] as num?)?.toInt() ?? 0,
+    price: (j['p'] as num?)?.toInt(),
   );
 }
 
@@ -143,6 +156,9 @@ class ShopList {
       if (!i.done) i,
   ];
   int get openCount => items.where((i) => !i.done).length;
+
+  /// «المتوقع»: مجموع أسعار الأغراض (اللي لها سعر). null = ما فيه أسعار.
+  int? get planned => plannedOf(items);
 
   /// بداية الفترة اللي تنحسب فيها الميزانية.
   Day periodStart(Day today) => switch (repeat) {
@@ -209,6 +225,8 @@ class ShopSpend {
     required this.minute,
     this.amount,
     this.bought = 0,
+    this.planned,
+    this.items = const [],
   });
   final String id;
   final String list;
@@ -218,6 +236,12 @@ class ShopSpend {
 
   /// كم غرض انشطب في هالمشوار.
   final int bought;
+
+  /// المتوقع وقت المشوار (مجموع أسعار اللي اشتريته).
+  final int? planned;
+
+  /// أسماء اللي اشتريته (عشان نقترح الثابت كل مرة).
+  final List<String> items;
 
   ShopSpend copyWith({
     int? amount,
@@ -231,6 +255,8 @@ class ShopSpend {
     minute: minute ?? this.minute,
     amount: clearAmount ? null : (amount ?? this.amount),
     bought: bought,
+    planned: planned,
+    items: items,
   );
 
   Map<String, Object?> toJson() => {
@@ -240,6 +266,8 @@ class ShopSpend {
     'm': minute,
     if (amount != null) 'a': amount,
     if (bought > 0) 'k': bought,
+    if (planned != null) 'pl': planned,
+    if (items.isNotEmpty) 'it': items,
   };
 
   static ShopSpend fromJson(Map<String, dynamic> j) => ShopSpend(
@@ -249,6 +277,8 @@ class ShopSpend {
     minute: (j['m'] as num?)?.toInt() ?? 0,
     amount: (j['a'] as num?)?.toInt(),
     bought: (j['k'] as num?)?.toInt() ?? 0,
+    planned: (j['pl'] as num?)?.toInt(),
+    items: [for (final x in (j['it'] as List? ?? const [])) x as String],
   );
 }
 
@@ -385,3 +415,62 @@ String budgetText(int spent, int budget) => spent <= budget
     : nums(
         '${fmtThousands(spent)} من ${fmtThousands(budget)} · زاد ${fmtThousands(spent - budget)}',
       );
+
+
+/// مجموع الأسعار، أو null لو ولا غرض له سعر.
+int? plannedOf(Iterable<ShopItem> items) {
+  int? sum;
+  for (final i in items) {
+    if (i.price != null) sum = (sum ?? 0) + i.price!;
+  }
+  return sum;
+}
+
+/// نتيجة المشوار مقابل الخطة: «ضمن الخطة · وفّرت 20» أو «زاد 30 عن الخطة».
+/// بدون خطة نقارن بالباقي من الميزانية. null = ما فيه شي نقارن فيه.
+String? tripResult({required int amount, int? planned, int? budgetLeft}) {
+  if (planned != null && planned > 0) {
+    if (amount == planned) return 'على الخطة بالضبط';
+    return amount < planned
+        ? nums('ضمن الخطة · وفّرت ${fmtThousands(planned - amount)} ر.س')
+        : nums('زاد ${fmtThousands(amount - planned)} ر.س عن الخطة');
+  }
+  if (budgetLeft != null) {
+    return amount <= budgetLeft
+        ? nums('ضمن الميزانية · باقي ${fmtThousands(budgetLeft - amount)} ر.س')
+        : nums('زاد ${fmtThousands(amount - budgetLeft)} ر.س عن الميزانية');
+  }
+  return null;
+}
+
+/// «تشتريها عادة»: اللي تكرر شراه من القائمة (مرتين أو أكثر في آخر
+/// عشر مشاوير) وما هو فيها الحين.
+List<String> usualItems(ShopList l, List<ShopSpend> spends, {int max = 8}) {
+  final count = <String, int>{};
+  var trips = 0;
+  for (final s in spends) {
+    if (s.list != l.id) continue;
+    if (++trips > 10) break;
+    for (final t in s.items.toSet()) {
+      count[t] = (count[t] ?? 0) + 1;
+    }
+  }
+  final have = {for (final i in l.items) i.title};
+  final out = [
+    for (final e in count.entries)
+      if (e.value >= 2 && !have.contains(e.key)) e,
+  ]..sort((a, b) => b.value.compareTo(a.value));
+  return [for (final e in out.take(max)) e.key];
+}
+
+/// «حليب 12 ريال» → (حليب، 12). لازم «ريال/ر.س» عشان «بيض 30» تبقى كمية.
+(String, int?) parseItemPrice(String raw) {
+  const ar = '٠١٢٣٤٥٦٧٨٩';
+  var t = raw.trim();
+  for (var i = 0; i < 10; i++) {
+    t = t.replaceAll(ar[i], '$i');
+  }
+  final m = RegExp(r'^(.*?)[\s:،,-]+(\d{1,6})\s*(ر\.?س|ريال|رس)$').firstMatch(t);
+  if (m == null || m.group(1)!.trim().isEmpty) return (raw.trim(), null);
+  return (m.group(1)!.trim(), int.parse(m.group(2)!));
+}

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
-import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -244,31 +243,6 @@ class ShopDayCard extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// سطر «تسوّق البيت» في روتيني.
-class ShopRoutineRow extends ConsumerWidget {
-  const ShopRoutineRow({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final meta = ref.watch(appDataProvider.select((d) => d.meta));
-    final today = ref.watch(todayProvider);
-    final lists = shopListsOf(meta);
-    final spends = shopSpendsOf(meta);
-    final open = lists.fold<int>(0, (a, l) => a + l.openCount);
-    final budgeted = lists.where((l) => l.budget != null).firstOrNull;
-    return SettingsRow(
-      icon: iconFor('cart'),
-      title: 'تسوّق البيت',
-      subtitle: lists.isEmpty
-          ? 'قوائم البيت والأولاد وميزانيتها'
-          : budgeted != null
-          ? '${budgeted.title}: ${budgetText(spentIn(budgeted, spends, today), budgeted.budget!)}'
-          : (open == 0 ? 'القوائم فاضية' : nums('$open غرض في القوائم')),
-      onTap: () => openShopPage(context),
     );
   }
 }

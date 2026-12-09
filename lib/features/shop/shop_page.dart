@@ -11,6 +11,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/settings_screen.dart' show SettingsPage;
 import 'shop_model.dart';
+import '../../core/reveal.dart';
 
 // ---------------------------------------------------------------------------
 // صفحات «تسوّق البيت»: القوائم، القائمة الواحدة، «تسوّقت»، و«ناقص شي».
@@ -73,8 +74,23 @@ Future<ShopList> addShopTemplate(
 // صفحة القوائم
 // ---------------------------------------------------------------------------
 
-class ShopPage extends ConsumerWidget {
+class ShopPage extends StatelessWidget {
   const ShopPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SettingsPage(
+    title: 'التسوّق',
+    children: [ShopSection()],
+  );
+}
+
+/// قسم التسوق (في «حقيبتي» وفي صفحة التسوق): القوائم، إضافة قائمة،
+/// يوم التسوق، و«تسوّقت».
+class ShopSection extends ConsumerWidget {
+  const ShopSection({super.key, this.fresh});
+
+  /// قائمة انضافت للتو: نبرزها.
+  final String? fresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,7 +100,6 @@ class ShopPage extends ConsumerWidget {
     final lists = shopListsOf(meta);
     final spends = shopSpendsOf(meta);
     final shopDay = int.tryParse(meta[shopDayKey] ?? '') ?? 0;
-    final ctrl = ref.read(appDataProvider.notifier);
     const days = [
       'الاثنين',
       'الثلاثاء',
@@ -95,61 +110,107 @@ class ShopPage extends ConsumerWidget {
       'الأحد',
     ];
 
-    return SettingsPage(
-      title: 'تسوّق البيت',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 8),
-          child: Text(
-            'قوائم البيت والأولاد في مكان واحد. اشطب وأنت تتسوّق، والباقي ينتقل للمرة الجاية. والميزانية اختيارية.',
-            style: T.meta.copyWith(color: c.muted),
+        if (lists.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(
+              'قوائم البيت والأولاد في مكان واحد. اكتب الغرض وسعره لو تبغى، والمجموع يصير خطتك. اشطب وأنت تتسوّق، والباقي ينتقل للمرة الجاية.',
+              style: T.meta.copyWith(color: c.muted),
+            ),
           ),
-        ),
-        for (final l in lists) _ListCard(list: l, spends: spends, today: today),
+        for (final l in lists)
+          Reveal(
+            active: fresh == l.id,
+            child: _ListCard(list: l, spends: spends, today: today),
+          ),
         const SizedBox(height: 4),
-        PillButton(
-          label: lists.isEmpty ? 'اختر أول قائمة' : 'أضف قائمة',
-          icon: Icons.add,
-          soft: true,
-          expand: true,
-          onPressed: () => _pickTemplate(context, ref),
-        ),
-        if (lists.isNotEmpty) ...[
-          const SectionTitle('يوم التسوق'),
-          Text(
-            'يطلع لك مشوار التسوق في يومي هاليوم. ولو عندك «المقاضي» في روتيني نمشي على موعدها.',
-            style: T.meta.copyWith(color: c.muted),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('بدون'),
-                selected: shopDay == 0,
-                showCheckmark: false,
-                onSelected: (_) => ctrl.setMeta(shopDayKey, '0'),
+        Row(
+          children: [
+            Expanded(
+              child: PillButton(
+                label: lists.isEmpty ? 'اختر أول قائمة' : 'قائمة جديدة',
+                icon: Icons.add,
+                soft: true,
+                expand: true,
+                onPressed: () => pickShopTemplate(context, ref),
               ),
-              for (final (i, d) in days.indexed)
-                ChoiceChip(
-                  label: Text(d),
-                  selected: shopDay == i + 1,
-                  showCheckmark: false,
-                  onSelected: (_) => ctrl.setMeta(shopDayKey, '${i + 1}'),
+            ),
+            if (lists.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: PillButton(
+                  label: 'تسوّقت',
+                  icon: Icons.shopping_cart_checkout,
+                  expand: true,
+                  onPressed: () => showShopTripPicker(context, ref),
                 ),
+              ),
             ],
+          ],
+        ),
+        if (lists.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: c.ink2),
+              onPressed: () => _pickShopDay(context, ref, shopDay, days),
+              icon: const Icon(Icons.event_outlined, size: 18),
+              label: Text(
+                shopDay == 0
+                    ? 'حدّد يوم التسوق'
+                    : 'يوم التسوق: ${days[shopDay - 1]}',
+              ),
+            ),
           ),
-          const SizedBox(height: 16),
-          PillButton(
-            label: 'تسوّقت',
-            icon: Icons.shopping_cart_checkout,
-            expand: true,
-            onPressed: () => showShopCheckout(context, ref),
-          ),
-        ],
       ],
     );
+  }
+}
+
+/// يوم التسوق المعتاد: يطلع مشوار التسوق في يومي هاليوم.
+Future<void> _pickShopDay(
+  BuildContext context,
+  WidgetRef ref,
+  int current,
+  List<String> days,
+) async {
+  final v = await showModalBottomSheet<int>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetHeader(
+              'يوم التسوق',
+              subtitle: 'يطلع لك مشوار التسوق في يومي هاليوم',
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (i, d) in ['بدون', ...days].indexed)
+                  ChoiceChip(
+                    label: Text(d),
+                    selected: current == i,
+                    showCheckmark: false,
+                    onSelected: (_) => Navigator.pop(ctx, i),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (v != null) {
+    await ref.read(appDataProvider.notifier).setMeta(shopDayKey, '$v');
   }
 }
 
@@ -169,8 +230,10 @@ class _ListCard extends ConsumerWidget {
     final l = list;
     final spent = spentIn(l, spends, today);
     final b = l.budget;
+    final planned = plannedOf(l.open);
     final sub = [
       l.openCount == 0 ? 'فاضية' : nums('${l.openCount} غرض'),
+      if (planned != null) 'المتوقع ${money(planned)}',
       l.repeat.label,
     ].join(' · ');
     return Padding(
@@ -245,7 +308,7 @@ class BudgetBar extends StatelessWidget {
   }
 }
 
-Future<void> _pickTemplate(BuildContext context, WidgetRef ref) async {
+Future<void> pickShopTemplate(BuildContext context, WidgetRef ref) async {
   final data = ref.read(appDataProvider);
   final kids = data.profile?.roles.contains('kids') ?? false;
   final have = {for (final l in shopListsOf(data.meta)) l.title};
@@ -315,29 +378,78 @@ class ShopListPage extends ConsumerStatefulWidget {
 
 class _ShopListPageState extends ConsumerState<ShopListPage> {
   final _ctrl = TextEditingController();
+  final _price = TextEditingController();
   final _focus = FocusNode();
+
+  /// آخر غرض انضاف: نمرّر له ونبرزه.
+  String? _fresh;
 
   @override
   void dispose() {
     _ctrl.dispose();
+    _price.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  Future<void> _add(ShopList l) async {
-    final t = _ctrl.text.trim();
+  Future<void> _add(ShopList l, [String? title]) async {
+    var (t, p) = parseItemPrice(title ?? _ctrl.text);
     if (t.isEmpty) return;
-    _ctrl.clear();
+    if (title == null) {
+      p ??= int.tryParse(_toLatin(_price.text.trim()));
+      _ctrl.clear();
+      _price.clear();
+    }
+    final item = ShopItem(
+      id: _newId(),
+      title: t,
+      price: p != null && p > 0 ? p : null,
+    );
+    await _putList(ref, l.copyWith(items: [...l.items, item]));
+    if (mounted) setState(() => _fresh = item.id);
+    if (title == null) _focus.requestFocus();
+  }
+
+  Future<void> _editPrice(ShopList l, ShopItem i) async {
+    final ctl = TextEditingController(text: i.price?.toString() ?? '');
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      builder: (ctx) => FormSheet(
+        title: 'سعر «${i.title}»',
+        subtitle: 'تقريبي، عشان نحسب لك المتوقع',
+        saveLabel: 'احفظ',
+        onSave: () => Navigator.pop(ctx, ctl.text),
+        children: [
+          TextField(
+            controller: ctl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: const InputDecoration(
+              labelText: 'السعر',
+              suffixText: 'ر.س',
+              helperText: 'اتركه فاضي لو ما تبغى سعر',
+            ),
+          ),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (v == null) return;
+    final p = int.tryParse(_toLatin(v.trim()));
     await _putList(
       ref,
       l.copyWith(
         items: [
-          ...l.items,
-          ShopItem(id: _newId(), title: t),
+          for (final x in l.items)
+            x.id == i.id
+                ? x.copyWith(price: p, clearPrice: p == null || p <= 0)
+                : x,
         ],
       ),
     );
-    _focus.requestFocus();
   }
 
   @override
@@ -385,10 +497,29 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
               style: T.meta.copyWith(color: c.muted),
             )
           : null,
-      trailing: PopupMenuButton<String>(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _editPrice(l, i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Text(
+                i.price == null ? '+ سعر' : money(i.price!),
+                style: T.meta.copyWith(
+                  color: i.price == null ? c.muted : c.ink2,
+                  decoration: i.done ? TextDecoration.lineThrough : null,
+                ),
+              ),
+            ),
+          ),
+          PopupMenuButton<String>(
         icon: Icon(Icons.more_horiz, color: c.muted),
         onSelected: (v) {
-          if (v == 'keep') {
+          if (v == 'price') {
+            _editPrice(l, i);
+          } else if (v == 'keep') {
             _putList(
               ref,
               l.copyWith(
@@ -411,6 +542,7 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
           }
         },
         itemBuilder: (_) => [
+          const PopupMenuItem(value: 'price', child: Text('السعر')),
           PopupMenuItem(
             value: 'keep',
             child: Text(i.keep ? 'مو كل مرة' : 'يتكرر كل مرة'),
@@ -418,7 +550,14 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
           const PopupMenuItem(value: 'delete', child: Text('احذف')),
         ],
       ),
+        ],
+      ),
     );
+    Widget row(ShopItem i) =>
+        Reveal(active: _fresh == i.id, child: itemRow(i));
+    final usual = usualItems(l, spends);
+    final plannedAll = plannedOf(l.items);
+    final plannedOpen = plannedOf(l.open);
 
     return Scaffold(
       appBar: AppBar(
@@ -450,12 +589,34 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                   Row(
                     children: [
                       Expanded(
+                        flex: 3,
                         child: TextField(
                           controller: _ctrl,
                           focusNode: _focus,
                           textInputAction: TextInputAction.done,
                           decoration: const InputDecoration(
                             hintText: 'أضف غرض: حليب، خبز…',
+                          ),
+                          onSubmitted: (_) => _add(l),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 92,
+                        child: TextField(
+                          controller: _price,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            hintText: 'سعر',
+                            suffixText: 'ر.س',
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 14,
+                            ),
                           ),
                           onSubmitted: (_) => _add(l),
                         ),
@@ -467,6 +628,26 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                       ),
                     ],
                   ),
+                  if (usual.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'تشتريها عادة',
+                      style: T.meta.copyWith(color: c.muted),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final t in usual)
+                          ActionChip(
+                            avatar: const Icon(Icons.add, size: 16),
+                            label: Text(t),
+                            onPressed: () => _add(l, t),
+                          ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   if (l.items.isEmpty)
                     Padding(
@@ -477,10 +658,10 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                         style: T.meta.copyWith(color: c.muted),
                       ),
                     ),
-                  for (final i in l.open) itemRow(i),
+                  for (final i in l.open) row(i),
                   if (l.items.any((i) => i.done)) ...[
                     const SectionTitle('اشتريته'),
-                    for (final i in l.items.where((i) => i.done)) itemRow(i),
+                    for (final i in l.items.where((i) => i.done)) row(i),
                   ],
                   if (mine.isNotEmpty) ...[
                     const SectionTitle('آخر المشاوير'),
@@ -496,9 +677,26 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                         subtitle: s.bought > 0
                             ? Text(nums('${s.bought} غرض'))
                             : null,
-                        trailing: Text(
-                          s.amount == null ? 'بدون مبلغ' : money(s.amount!),
-                          style: T.label,
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              s.amount == null
+                                  ? 'بدون مبلغ'
+                                  : money(s.amount!),
+                              style: T.label,
+                            ),
+                            if (s.amount != null && s.planned != null)
+                              Text(
+                                s.amount! <= s.planned!
+                                    ? 'ضمن الخطة'
+                                    : nums(
+                                        'زاد ${fmtThousands(s.amount! - s.planned!)}',
+                                      ),
+                                style: T.micro.copyWith(color: c.muted),
+                              ),
+                          ],
                         ),
                         onTap: () => showShopSpendEdit(context, ref, s),
                       ),
@@ -506,6 +704,25 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                 ],
               ),
             ),
+            if (plannedAll != null)
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.line)),
+                ),
+                child: Row(
+                  children: [
+                    Text('المتوقع', style: T.label.copyWith(color: c.ink2)),
+                    const Spacer(),
+                    Text(
+                      plannedOpen != null && plannedOpen != plannedAll
+                          ? '${money(plannedOpen)} باقي من ${money(plannedAll)}'
+                          : money(plannedAll),
+                      style: T.cardTitle,
+                    ),
+                  ],
+                ),
+              ),
             SaveBar(
               label: 'تسوّقت',
               icon: Icons.shopping_cart_checkout,
@@ -645,10 +862,12 @@ Future<void> showShopCheckout(
   // نحفظ القوائم بعد المشوار، ونسجّل الصرف.
   final byId = {for (final l in edited) l.id: l};
   final newSpends = <ShopSpend>[];
+  final results = <String>[];
   for (final l in edited) {
-    final bought = l.items.where((i) => i.done).length;
+    final got = l.items.where((i) => i.done).toList();
     final amount = amounts[l.id];
-    if (bought == 0 && amount == null) continue;
+    if (got.isEmpty && amount == null) continue;
+    final planned = tripPlanned(l);
     newSpends.add(
       ShopSpend(
         id: _newId(),
@@ -656,9 +875,21 @@ Future<void> showShopCheckout(
         date: today,
         minute: now,
         amount: amount,
-        bought: bought,
+        bought: got.length,
+        planned: planned,
+        items: [for (final i in got) i.title],
       ),
     );
+    if (amount != null) {
+      final r = tripResult(
+        amount: amount,
+        planned: planned,
+        budgetLeft: l.budget == null
+            ? null
+            : l.budget! - spentIn(l, spends, today),
+      );
+      if (r != null) results.add(edited.length > 1 ? '${l.title}: $r' : r);
+    }
   }
   final latest = shopListsOf(ref.read(appDataProvider).meta);
   await saveShopLists(ref, [
@@ -685,16 +916,28 @@ Future<void> showShopCheckout(
       .where((i) => logs[recordKey(today, i.key)]?.status != ItemStatus.done)
       .firstOrNull;
   if (trip != null) await ctrl.markDone(today, trip, at: now);
-  if (context.mounted) _done(context, newSpends);
+  if (context.mounted) _done(context, newSpends, results);
 }
 
-void _done(BuildContext context, List<ShopSpend> spends) {
+void _done(
+  BuildContext context,
+  List<ShopSpend> spends, [
+  List<String> results = const [],
+]) {
   if (!context.mounted) return;
   final total = spends.fold<int>(0, (a, s) => a + (s.amount ?? 0));
   toast(
     context,
-    total > 0 ? 'تسوّقت · ${money(total)}' : 'تسوّقت، والباقي للمرة الجاية',
+    total > 0
+        ? ['تسوّقت · ${money(total)}', ...results].join('\n')
+        : 'تسوّقت، والباقي للمرة الجاية',
   );
+}
+
+/// المتوقع للمشوار: أسعار اللي اشتريته، ولو ما شطبت شي فكل القائمة.
+int? tripPlanned(ShopList l) {
+  final got = l.items.where((i) => i.done);
+  return got.isEmpty ? plannedOf(l.items) : plannedOf(got);
 }
 
 /// مشوار تسوق في الجدول (روتين المقاضي أو طلعة تسوق).
@@ -719,9 +962,9 @@ class _CheckoutSheet extends StatefulWidget {
 
 class _CheckoutSheetState extends State<_CheckoutSheet> {
   late var _lists = [...widget.lists];
+  // «كم صرفت؟» لكل قائمة، اختياري (مع ميزانية أو بدونها).
   late final _amounts = {
-    for (final l in widget.lists)
-      if (l.budget != null) l.id: TextEditingController(),
+    for (final l in widget.lists) l.id: TextEditingController(),
   };
 
   @override
@@ -782,7 +1025,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             children: [
               for (final i in l.items)
                 FilterChip(
-                  label: Text(i.title),
+                  label: Text(
+                    i.price == null
+                        ? i.title
+                        : '${i.title} · ${money(i.price!)}',
+                  ),
                   selected: i.done,
                   onSelected: (_) => _toggle(l, i),
                 ),
@@ -798,11 +1045,20 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 labelText: 'كم صرفت؟ (اختياري)',
                 suffixText: 'ر.س',
                 helperText: () {
-                  final left =
-                      l.budget! - spentIn(l, widget.spends, widget.today);
-                  return left >= 0
-                      ? 'باقي لك ${money(left)} ${l.repeat.periodLabel}'
-                      : 'الميزانية ${l.repeat.periodLabel} ${money(l.budget!)}';
+                  final planned = tripPlanned(l);
+                  final parts = [
+                    if (planned != null) 'المتوقع ${money(planned)}',
+                    if (l.budget != null)
+                      () {
+                        final left =
+                            l.budget! -
+                            spentIn(l, widget.spends, widget.today);
+                        return left >= 0
+                            ? 'باقي من الميزانية ${money(left)}'
+                            : 'الميزانية ${l.repeat.periodLabel} ${money(l.budget!)}';
+                      }(),
+                  ];
+                  return parts.isEmpty ? null : parts.join(' · ');
                 }(),
               ),
             ),
@@ -1004,5 +1260,132 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
         ],
       ],
     );
+  }
+}
+
+String _toLatin(String t) {
+  const ar = '٠١٢٣٤٥٦٧٨٩';
+  for (var i = 0; i < 10; i++) {
+    t = t.replaceAll(ar[i], '$i');
+  }
+  return t;
+}
+
+// ---------------------------------------------------------------------------
+// «صار شي › تسوّقت»: من أي قائمة؟ أو قائمة جديدة.
+// ---------------------------------------------------------------------------
+
+Future<void> showShopTripPicker(BuildContext context, WidgetRef ref) async {
+  final meta = ref.read(appDataProvider).meta;
+  final lists = shopListsOf(meta);
+  if (lists.isEmpty) return pickShopTemplate(context, ref);
+  final today = ref.read(todayProvider);
+  final due = {for (final l in dueLists(lists, shopSpendsOf(meta), today)) l.id};
+  final ordered = [
+    ...lists.where((l) => due.contains(l.id)),
+    ...lists.where((l) => !due.contains(l.id)),
+  ];
+  final res = await showModalBottomSheet<String>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final c = ctx.c;
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SheetHeader(
+                'تسوّقت',
+                subtitle: 'من أي قائمة؟ تشطب اللي اشتريته وتكتب كم صرفت',
+              ),
+              for (final l in ordered)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: IconSquare(iconFor(l.icon)),
+                  title: Text(l.title),
+                  subtitle: Text(
+                    [
+                      l.openCount == 0 ? 'فاضية' : nums('${l.openCount} غرض'),
+                      if (plannedOf(l.open) case final p?)
+                        'المتوقع ${money(p)}',
+                    ].join(' · '),
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                  trailing: EnterChevron(color: c.muted),
+                  onTap: () => Navigator.pop(ctx, l.id),
+                ),
+              if (lists.length > 1)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const IconSquare(Icons.done_all),
+                  title: const Text('من كذا قائمة'),
+                  onTap: () => Navigator.pop(ctx, '*'),
+                ),
+              Divider(color: c.line),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const IconSquare(Icons.add),
+                title: const Text('قائمة جديدة'),
+                onTap: () => Navigator.pop(ctx, '+'),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  if (res == null || !context.mounted) return;
+  if (res == '+') return pickShopTemplate(context, ref);
+  return showShopCheckout(context, ref, only: res == '*' ? null : res);
+}
+
+// ---------------------------------------------------------------------------
+// الأدوية الناقصة → قائمة الصيدلية
+// ---------------------------------------------------------------------------
+
+const _lowMedPrefix = 'shop.med.';
+
+/// الدواء اللي باقي منه 5 أو أقل ينضاف تلقائيًا لقائمة «الصيدلية» مرة وحدة،
+/// ولما ترجع تعبّي مخزونه (أكثر من 5) نرجع نراقبه.
+Future<void> syncLowMedsToShop(WidgetRef ref, List<Med> meds) async {
+  final data = ref.read(appDataProvider);
+  final ctrl = ref.read(appDataProvider.notifier);
+  final low = <Med>[];
+  for (final m in meds) {
+    final flag = '$_lowMedPrefix${m.id}';
+    final s = m.stock;
+    if (s == null) continue;
+    if (s > 5) {
+      if (data.meta[flag] != null) await ctrl.setMeta(flag, '');
+      continue;
+    }
+    if ((data.meta[flag] ?? '').isEmpty) low.add(m);
+  }
+  if (low.isEmpty) return;
+  final pharmacyT = shopTemplates.firstWhere((t) => t.icon == 'pill');
+  final lists = shopListsOf(ref.read(appDataProvider).meta);
+  final l =
+      lists.where((x) => x.icon == 'pill' || x.title == pharmacyT.title).firstOrNull ??
+      await addShopTemplate(ref, pharmacyT, today: ref.read(todayProvider));
+  final fresh = shopListsOf(
+    ref.read(appDataProvider).meta,
+  ).where((x) => x.id == l.id).firstOrNull ?? l;
+  final have = {for (final i in fresh.open) i.title};
+  await _putList(
+    ref,
+    fresh.copyWith(
+      items: [
+        ...fresh.items,
+        for (final m in low)
+          if (!have.contains(m.name)) ShopItem(id: _newId(), title: m.name),
+      ],
+    ),
+  );
+  for (final m in low) {
+    await ctrl.setMeta('$_lowMedPrefix${m.id}', '1');
   }
 }

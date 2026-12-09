@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -17,7 +18,7 @@ import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'water_sheet.dart' show showWaterSheet;
 import '../shop/shop_model.dart' show shopListsOf;
-import '../shop/shop_page.dart' show showShopCheckout, showShopQuickAdd;
+import '../shop/shop_page.dart' show showShopTripPicker, showShopQuickAdd;
 
 // ---------------------------------------------------------------------------
 // «صار شي»: شي ما كان في جدولك ويبدأ الحين (ضيوف، مشوار مستعجل، طارئ…).
@@ -97,7 +98,7 @@ Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
     await showSnackSheet(context, ref, ref.read(todayProvider));
   }
   // «تسوّقت»: تشطب من القوائم و«كم صرفت؟»، وتطلع في يومي بوقتها.
-  if (next == 'shop' && context.mounted) await showShopCheckout(context, ref);
+  if (next == 'shop' && context.mounted) await showShopTripPicker(context, ref);
 }
 
 class _SuddenSheet extends ConsumerStatefulWidget {
@@ -502,6 +503,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
         );
       }
       if (!mounted) return;
+      _reveal(o);
       Navigator.pop(context);
       toast(
         context,
@@ -536,8 +538,15 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       );
     }
     if (!mounted) return;
+    _reveal(o);
     Navigator.pop(context);
     toast(context, 'انسجّل «${o.title}» من ${fmtTime(now)}');
+  }
+
+  /// ننقلك لمكانه في يومي ونبرزه.
+  void _reveal(OneOff o) {
+    ref.read(selectedDayProvider.notifier).set(o.date);
+    ref.read(revealProvider.notifier).show(o.itemKey);
   }
 
   /// أدوية سجّلتها قبل في «صار شي»، ودواء صحتي: الأكثر استعمالًا أول.

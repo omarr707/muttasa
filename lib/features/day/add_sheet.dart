@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -732,6 +733,11 @@ class _AddFormState extends ConsumerState<_AddForm> {
       placed = plan.byKey(o.itemKey);
     }
     if (!mounted) return;
+    // ننقلك لمكانه في يومي ونبرزه.
+    if (placed != null) {
+      ref.read(selectedDayProvider.notifier).set(_date);
+      ref.read(revealProvider.notifier).show(o.itemKey);
+    }
     Navigator.pop(context);
     if (widget.kind == OneOffKind.reminder) {
       toast(context, 'انضاف التذكير ${fmtTime(_start)}');

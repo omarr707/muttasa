@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import '../shop/shop_page.dart' show syncLowMedsToShop;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -52,6 +53,8 @@ Future<void> saveMeds(WidgetRef ref, List<Med> meds) async {
         from: ref.read(todayProvider),
         key: medsRuleKey,
       );
+  // قرب يخلص؟ ينضاف لقائمة الصيدلية.
+  await syncLowMedsToShop(ref, meds);
 }
 
 Med? medById(WidgetRef ref, String id) =>
