@@ -5,7 +5,10 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,6 +21,12 @@ import 'supabase_remote.dart';
 /// مشروع Supabase «Muttasa». المفتاح عام بطبيعته وتحميه صلاحيات القاعدة.
 const cloudUrl = 'https://ozlbggwvicktxxmpzkgr.supabase.co';
 const cloudKey = 'sb_publishable_CJwDfpRCq-U8eq0b7aa5oQ_6yon1Tq9';
+
+/// مفاتيح Google (مشروع Google Cloud «Muttasa»). عامة ومسجّلة في Supabase.
+const googleWebClientId =
+    '712726334857-trgkks9h1kd6nb47d9sg7mvdso6c832r.apps.googleusercontent.com';
+const googleIosClientId =
+    '712726334857-itvimij8ncmrobqqq3n0j46hlp0e54oq.apps.googleusercontent.com';
 
 /// يُشغّل مرة وحدة في main. لو فشل (بدون نت مثلًا) التطبيق يكمل عادي.
 Future<void> initCloud() async {
@@ -223,6 +232,29 @@ class CloudController extends Notifier<CloudState> {
       provider: OAuthProvider.apple,
       idToken: token,
       nonce: raw,
+    );
+  }
+
+  static bool _googleReady = false;
+
+  /// دخول Google من الجوال نفسه: نأخذ idToken ونعطيه Supabase.
+  Future<void> signInWithGoogle() async {
+    final g = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await g.initialize(
+        clientId: defaultTargetPlatform == TargetPlatform.iOS
+            ? googleIosClientId
+            : null,
+        serverClientId: googleWebClientId,
+      );
+      _googleReady = true;
+    }
+    final account = await g.authenticate();
+    final token = account.authentication.idToken;
+    if (token == null) throw const AuthException('ما وصلنا رد من Google');
+    await _client.auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: token,
     );
   }
 

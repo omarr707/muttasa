@@ -1964,6 +1964,14 @@ class _AccountCardState extends ConsumerState<_AccountCard> {
             const SizedBox(height: 8),
           ],
           PillButton(
+            label: 'تابع مع Google',
+            icon: Icons.g_mobiledata,
+            soft: true,
+            expand: true,
+            onPressed: _busy ? null : () => _go(AccountPage.signInGoogle),
+          ),
+          const SizedBox(height: 8),
+          PillButton(
             label: 'تابع بالإيميل',
             icon: Icons.mail_outline,
             soft: true,
