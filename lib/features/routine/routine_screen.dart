@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import '../../services/plus.dart' show plusUnlockedProvider;
+import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 
 import '../car/car_model.dart' show carDues, carOf;
 import '../car/car_page.dart' show openCarPage;
@@ -695,6 +697,15 @@ class _CarTile extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final car = carOf(meta);
     final due = carDues(meta, today).firstOrNull;
+    if (car == null && !ref.watch(plusUnlockedProvider)) {
+      return SettingsRow(
+        icon: Icons.directions_car_outlined,
+        title: 'سيارتي',
+        subtitle: 'الزيت والكفرات والاستمارة بمواعيدها',
+        trailing: const PlusBadge(),
+        onTap: () => requirePlus(context, ref),
+      );
+    }
     return SettingsRow(
       icon: Icons.directions_car_outlined,
       title: car?.name ?? 'سيارتي',

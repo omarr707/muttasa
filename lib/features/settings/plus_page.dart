@@ -21,6 +21,21 @@ const _features = [
     'تقرير PDF',
     'سجلّاتك في ملف واحد، تشاركه مع طبيبك أو مدربك',
   ),
+  (
+    Icons.monitor_heart_outlined,
+    'صحتي، والحمل والطفل',
+    'قياس السكر والضغط والوزن بوسوم واضحة، ومتابعة الحمل والرضعات',
+  ),
+  (
+    Icons.directions_car_outlined,
+    'سيارتي',
+    'الزيت والكفرات والاستمارة بمواعيدها',
+  ),
+  (
+    Icons.insights_outlined,
+    'إحصائيات الشهر والسنة',
+    'شوف تقدّمك وسجلّاتك على مدى أطول',
+  ),
   (Icons.devices_outlined, 'أكثر من جهاز', 'بياناتك تتزامن بين أجهزتك'),
 ];
 
@@ -281,4 +296,34 @@ bool requirePlus(BuildContext context, WidgetRef ref) {
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => const PlusPage()));
   return false;
+}
+
+/// علامة «بلس» على الميزة المقفولة (قفل صغير + «بلس»).
+class PlusBadge extends StatelessWidget {
+  const PlusBadge({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: c.accentSoft,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.lock_outline, size: 13, color: c.accent),
+          const SizedBox(width: 3),
+          Text(
+            'بلس',
+            style: T.micro.copyWith(
+              color: c.accent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -1,6 +1,7 @@
 import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
 import 'features/day/sleep_now.dart' show sleepNowOf;
+import 'features/day/parent_frame.dart' show isContainer;
 import 'dart:async';
 
 import 'package:battery_plus/battery_plus.dart';
@@ -181,7 +182,15 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
           .firstOrNull;
       if (person != null) await openContact(person, call: true);
     } else if (item != null && t.action == 'snooze') {
-      final slot = postponeHourSlot(plan, item, ref.read(nowMinuteProvider));
+      final slot = postponeHourSlot(
+        plan,
+        item,
+        ref.read(nowMinuteProvider),
+        frameKeys: {
+          for (final f in plan.items)
+            if (isContainer(f)) f.key,
+        },
+      );
       if (slot != null) await ctrl.postponeHour(t.date, item, slot);
     }
     ref.read(selectedDayProvider.notifier).set(t.date);

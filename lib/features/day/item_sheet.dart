@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'parent_frame.dart' show isContainer;
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -446,7 +447,17 @@ Future<void> showPostponeSheet(
   final today = ref.read(todayProvider);
   final now = ref.read(nowMinuteProvider);
   final plan = ref.read(dayPlanProvider(date));
-  final hourSlot = date == today ? postponeHourSlot(plan, i, now) : null;
+  final hourSlot = date == today
+      ? postponeHourSlot(
+          plan,
+          i,
+          now,
+          frameKeys: {
+            for (final f in plan.items)
+              if (isContainer(f)) f.key,
+          },
+        )
+      : null;
   final recurring =
       i.ruleKey != null && i.oneOffId == null && i.carriedFrom == null;
   return showModalBottomSheet<void>(

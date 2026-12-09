@@ -4,6 +4,7 @@ import '../progress/plus_offer.dart';
 import '../progress/analyst.dart' show AnalystCard;
 import '../progress/week_summary.dart';
 import 'package:schedule_core/schedule_core.dart';
+import '../settings/plus_page.dart' show requirePlus;
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -26,14 +27,14 @@ const categoryLabels = {
 enum _Range { week, month, year }
 
 /// الإحصائيات: الأسبوع، و«تقرير الالتزام» الشهري والسنوي.
-class StatsView extends StatefulWidget {
+class StatsView extends ConsumerStatefulWidget {
   const StatsView({super.key, required this.date});
   final Day date;
   @override
-  State<StatsView> createState() => _StatsViewState();
+  ConsumerState<StatsView> createState() => _StatsViewState();
 }
 
-class _StatsViewState extends State<StatsView> {
+class _StatsViewState extends ConsumerState<StatsView> {
   var _range = _Range.week;
   var _more = false;
 
@@ -47,7 +48,11 @@ class _StatsViewState extends State<StatsView> {
           values: _Range.values,
           labels: const ['أسبوع', 'شهر', 'سنة'],
           selected: _range,
-          onChanged: (r) => setState(() => _range = r),
+          // الشهر والسنة من بلس.
+          onChanged: (r) {
+            if (r != _Range.week && !requirePlus(context, ref)) return;
+            setState(() => _range = r);
+          },
           small: true,
         ),
       ),

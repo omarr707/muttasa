@@ -780,6 +780,12 @@ void toast(
     SnackBar(
       content: Text(msg),
       duration: const Duration(seconds: 4),
+      // فلاتر يثبّت الشريط اللي فيه زر للأبد؛ نبيه يختفي بعد ثواني.
+      persist: false,
+      // فوق صف «صار شي» و«+» عشان ما يغطيها.
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+      dismissDirection: DismissDirection.horizontal,
+      showCloseIcon: true,
       action: actionLabel == null
           ? null
           : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),

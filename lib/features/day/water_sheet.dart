@@ -8,6 +8,7 @@ import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'drinks.dart';
 
 const _amounts = [
   ('فنجان', 150, Icons.coffee_outlined),
@@ -44,6 +45,10 @@ class _WaterSheet extends ConsumerStatefulWidget {
 class _WaterSheetState extends ConsumerState<_WaterSheet> {
   late int _ml = ref.read(appDataProvider).settings.lastWaterMl;
 
+  /// نوع المشروب: الماء يدخل في هدف الماء، والباقي يتسجّل في يومك.
+  String _type = 'water';
+  bool get _isWater => _type == 'water';
+
   Future<void> _other() async {
     final ctl = TextEditingController(text: '$_ml');
     final v = await showDialog<int>(
@@ -77,6 +82,27 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
     final ctrl = ref.read(appDataProvider.notifier);
     final d = widget.date;
     setState(() => _ml = ml);
+    if (!_isWater) {
+      final before = drinksOf(ref.read(appDataProvider).meta, d);
+      await addDrink(ref, d, _type, ml, ref.read(nowMinuteProvider));
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.pop(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(nums('${drinkType(_type).$2} ${nums(ml)} مل ✓')),
+          persist: false,
+          showCloseIcon: true,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+          action: SnackBarAction(
+            label: 'تراجع',
+            onPressed: () => saveDrinks(ref, d, before),
+          ),
+        ),
+      );
+      return;
+    }
     await ctrl.addWater(d, ml);
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -84,9 +110,13 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
     final total = waterMl(
       ref.read(appDataProvider).logs[recordKey(d, 'water')]?.value,
     );
+    messenger?.hideCurrentSnackBar();
     messenger?.showSnackBar(
       SnackBar(
         content: Text('شربت ${nums(ml)} مل · ${fmtLiters(total)} لتر اليوم'),
+        persist: false,
+        showCloseIcon: true,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
         action: SnackBarAction(
           label: 'تراجع',
           onPressed: () => ctrl.undoWater(d),
@@ -220,59 +250,82 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SheetHeader(
-              'سجّل الماء',
-              trailing: TextButton.icon(
-                onPressed: _goal,
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: const Text('الهدف'),
-              ),
+              'وش شربت؟',
+              trailing: _isWater
+                  ? TextButton.icon(
+                      onPressed: _goal,
+                      icon: const Icon(Icons.settings_outlined, size: 18),
+                      label: const Text('الهدف'),
+                    )
+                  : null,
             ),
-            Row(
-              children: [
-                // الكوب يمتلي مع كل كوب، بموجة خفيفة.
-                WaterCup(
-                  fill: goal == 0 ? 0 : drank / goal,
-                  width: 40,
-                  animate: data.settings.motion,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        '${fmtLiters(drank)} لتر',
-                        style: T.stat.copyWith(color: c.water),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'من ${fmtLiters(goal)} لتر اليوم',
-                          style: T.meta.copyWith(color: c.muted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Semantics(
-              label: 'شربت ${fmtLiters(drank)} لتر من ${fmtLiters(goal)}',
-              excludeSemantics: true,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 6,
                 children: [
-                  for (var k = 0; k < 8; k++)
-                    Icon(
-                      k < filled ? Icons.water_drop : Icons.water_drop_outlined,
-                      size: 20,
-                      color: k < filled ? c.water : c.lineStrong,
+                  for (final t in drinkTypes)
+                    ChoiceChip(
+                      avatar: Icon(t.$3, size: 18),
+                      label: Text(t.$2),
+                      selected: _type == t.$1,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _type = t.$1),
                     ),
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+            if (_isWater) ...[
+              Row(
+                children: [
+                  // الكوب يمتلي مع كل كوب، بموجة خفيفة.
+                  WaterCup(
+                    fill: goal == 0 ? 0 : drank / goal,
+                    width: 40,
+                    animate: data.settings.motion,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '${fmtLiters(drank)} لتر',
+                          style: T.stat.copyWith(color: c.water),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'من ${fmtLiters(goal)} لتر اليوم',
+                            style: T.meta.copyWith(color: c.muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Semantics(
+                label: 'شربت ${fmtLiters(drank)} لتر من ${fmtLiters(goal)}',
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (var k = 0; k < 8; k++)
+                      Icon(
+                        k < filled
+                            ? Icons.water_drop
+                            : Icons.water_drop_outlined,
+                        size: 20,
+                        color: k < filled ? c.water : c.lineStrong,
+                      ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             Text(
               'كم شربت؟ ضغطة وحدة تسجّل',
