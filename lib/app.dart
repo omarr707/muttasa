@@ -316,7 +316,7 @@ class _IntroSplashState extends State<_IntroSplash> {
             AnimatedOpacity(
               opacity: _name ? 1 : 0,
               duration: const Duration(milliseconds: 400),
-              child: const Wordmark(height: 44),
+              child: const Wordmark(height: 56),
             ),
           ],
         ),
