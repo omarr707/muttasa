@@ -1268,6 +1268,22 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  sentry:
+    dependency: transitive
+    description:
+      name: sentry
+      sha256: e992b628e44525d906bb7407e13742997de1e4e38cd6f587bd36ae011f9aa5ed
+      url: "https://pub.dev"
+    source: hosted
+    version: "10.7.0"
+  sentry_flutter:
+    dependency: "direct main"
+    description:
+      name: sentry_flutter
+      sha256: d1ee60a20f38f12c8138ee2565c47e927c07f448b2105391f64c92debb53dd0c
+      url: "https://pub.dev"
+    source: hosted
+    version: "10.7.0"
   share_plus:
     dependency: "direct main"
     description:

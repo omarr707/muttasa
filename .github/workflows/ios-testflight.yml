@@ -78,7 +78,8 @@ jobs:
           xcodebuild -version
           flutter pub get
           flutter build ios --release --config-only --no-codesign \
-            --build-number=${{ github.run_number }}
+            --build-number=${{ github.run_number }} \
+            --dart-define=SENTRY_DSN=${{ secrets.SENTRY_DSN }}
 
       # كل بناء سحابي يسوي شهادة تطوير جديدة، وآبل لها حد. نلغي اللي سوّاها
       # البناء السحابي قبل (اسمها «Created via API») ونخلي شهادات جهازك.

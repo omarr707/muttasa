@@ -4,10 +4,37 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 /// تقارير الأعطال: نحفظ آخر 20 خطأ على الجهاز (بدون أي بيانات شخصية من
 /// جدولك)، وتنرسل مع «أرسل ملاحظة» إذا وافقت. لما نربط خدمة أعطال خارجية
 /// (Sentry أو Crashlytics) نرسلها من هنا.
+/// مفتاح Sentry من البناء (`--dart-define=SENTRY_DSN=...`). فاضي = ما نرسل شي.
+const sentryDsn = String.fromEnvironment('SENTRY_DSN');
+
+/// يشغّل التطبيق مع Sentry لو فيه مفتاح، وإلا يشغّله عادي.
+/// نرسل الخطأ ومكانه في الكود بس: بدون أي بيانات شخصية من جدولك.
+Future<void> runWithCrashReports(
+  Future<void> Function() app, {
+  required String release,
+}) async {
+  if (sentryDsn.isEmpty) return app();
+  await SentryFlutter.init((o) {
+    o.dsn = sentryDsn;
+    o.release = release;
+    o.sendDefaultPii = false;
+    o.tracesSampleRate = 0;
+    o.attachScreenshot = false;
+    o.attachViewHierarchy = false;
+    o.enableAutoNativeBreadcrumbs = false;
+    o.maxBreadcrumbs = 0;
+    o.beforeSend = (event, hint) {
+      event.user = null;
+      return event;
+    };
+  }, appRunner: app);
+}
+
 class CrashLog {
   CrashLog._();
   static File? _file;
