@@ -80,6 +80,8 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
       final last = s.last;
       final lastText = last == null
           ? 'لسا ما سجّلت'
+          : s.id == 'prayer'
+          ? '${_prayers(s.points.where((p) => p.date == last.date && !p.missed).length)} · ${fmtDayShort(last.date)}'
           : '${s.kind == LogKind.entries ? s.points.firstWhere((p) => p.col == 'what', orElse: () => last).text ?? '' : cellText(s, last)} · ${fmtDayShort(last.date)}';
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -244,3 +246,9 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
     );
   }
 }
+
+String _prayers(int n) => switch (n) {
+  1 => 'صلاة وحدة',
+  2 => 'صلاتين',
+  _ => nums('$n صلوات'),
+};

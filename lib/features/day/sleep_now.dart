@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
+import '../../core/pickers.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'nap.dart' show recordNap;
@@ -194,7 +195,7 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
   /// صحّني للصلاة اللي داخل النومة: اختيارك (مطفأ افتراضيًا).
   bool _forPrayer = false;
 
-  static const _choices = [20, 45, 60, 120];
+  static const _choices = [20, 45, 60, 120, 420];
   static const _tones = [
     ('med_calm', 'هادي'),
     ('med_bell', 'جرس ناعم'),
@@ -213,7 +214,7 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       _clock = j['clock'] == true;
       _dur = (j['dur'] as num?)?.toInt() ?? 20;
-      if (!_choices.contains(_dur)) _dur = 20;
+      if (_dur < 5) _dur = 20;
       _alarm = j['alarm'] != false;
       _tone = j.containsKey('tone') ? j['tone'] as String? : 'med_calm';
       _forPrayer = j['prayer'] == true;
@@ -230,6 +231,7 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
     60 => 'ساعة',
     90 => 'ساعة ونص',
     120 => 'ساعتين',
+    _ when m >= 60 => fmtDurCompact(m),
     _ => '${nums(m)} د',
   };
 
@@ -269,14 +271,6 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
     if (prayer != null && _forPrayer) wakeAt = prayer.start - 10;
     final napMins = wakeAt - now;
 
-    Widget chip(String label, bool on, VoidCallback tap, {IconData? icon}) =>
-        ChoiceChip(
-          avatar: icon == null ? null : Icon(icon, size: 16),
-          label: Text(label),
-          selected: on,
-          showCheckmark: false,
-          onSelected: (_) => tap(),
-        );
     final toneLabel = _tones
         .firstWhere((t) => t.$1 == _tone, orElse: () => _tones.first)
         .$2;
@@ -317,30 +311,31 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
                   const SizedBox(height: 16),
                   Text('متى تصحى؟', style: T.cardTitle.copyWith(color: c.ink)),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final m in _choices)
-                        chip(
-                          'بعد ${_label(m)}',
-                          !_clock && _dur == m,
-                          () => setState(() {
-                            _clock = false;
-                            _dur = m;
-                          }),
-                        ),
-                      chip(
-                        _clock ? 'الساعة ${fmtTime(_at)}' : 'ساعة محددة…',
-                        _clock,
-                        () async {
-                          await _pickClock();
-                          setState(() => _clock = true);
-                        },
-                        icon: Icons.schedule,
-                      ),
-                    ],
+                  Segmented<bool>(
+                    values: const [false, true],
+                    labels: const ['بعد مدة', 'الساعة كذا'],
+                    selected: _clock,
+                    small: true,
+                    onChanged: (v) async {
+                      if (v) await _pickClock();
+                      setState(() => _clock = v);
+                    },
                   ),
+                  const SizedBox(height: 10),
+                  if (_clock)
+                    TimeField(
+                      label: 'أصحى الساعة',
+                      value: _at,
+                      onChanged: (v) => setState(() => _at = v),
+                    )
+                  else
+                    DurationPicker(
+                      value: _dur,
+                      options: _choices,
+                      maxMinutes: 14 * 60,
+                      label: (m) => 'بعد ${_label(m)}',
+                      onChanged: (m) => setState(() => _dur = m),
+                    ),
                   const SizedBox(height: 12),
                   // ملخص + الصلاة داخل النومة + المنبه، في بطاقة وحدة.
                   Container(
@@ -366,7 +361,7 @@ class _SleepNowSheetState extends ConsumerState<_SleepNowSheet> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'تصحى ${fmtTime(wakeAt % minutesPerDay)} · نومة ${fmtDurShort(napMins)}',
+                                      'تصحى ${wakeAt >= minutesPerDay ? 'بكرة ' : ''}${fmtTime(wakeAt % minutesPerDay)} · نومة ${fmtDurShort(napMins)}',
                                       style: T.label.copyWith(
                                         color: c.ink,
                                         fontWeight: FontWeight.w600,

@@ -41,7 +41,7 @@ final libraryEntries = <LibraryEntry>[
   ),
   LibraryEntry(
     key: 'quran:wird',
-    title: 'ورد القرآن',
+    title: 'تلاوة القرآن',
     description: '4 صفحات كل يوم بعد الفجر',
     icon: 'book',
     islamOnly: true,

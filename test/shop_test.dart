@@ -28,7 +28,12 @@ void main() {
     );
 
     test('بعد المشوار: المشطوب ينحذف، المتكرر يرجع، والباقي ينتقل', () {
-      final after = afterTrip(house);
+      // قائمة تتكرر كاملة: كل شي يرجع بدون شطب.
+      final full = afterTrip(house);
+      expect(full.items.map((i) => i.title), ['حليب', 'خبز', 'رز']);
+      expect(full.items.every((i) => !i.done), isTrue);
+      // «مرة وحدة»: المشطوب ينحذف.
+      final after = afterTrip(house.copyWith(keepAll: false));
       expect(after.items.map((i) => i.title), ['حليب', 'رز']);
       expect(after.items.first.done, isFalse);
       expect(after.items.last.carries, 1);
@@ -89,9 +94,9 @@ void main() {
       );
       expect(l.planned, 52);
       expect(plannedOf(const [ShopItem(id: 'x', title: 'y')]), isNull);
-      expect(tripResult(amount: 45, planned: 52), contains('وفّرت'));
-      expect(tripResult(amount: 60, planned: 52), contains('زاد'));
-      expect(tripResult(amount: 60, budgetLeft: 100), contains('ضمن الميزانية'));
+      expect(tripResult(amount: 45, planned: 52), contains('أقل من المتوقع'));
+      expect(tripResult(amount: 60, planned: 52), contains('أكثر من المتوقع'));
+      expect(tripResult(amount: 60, budgetLeft: 100), contains('باقي من الميزانية'));
       expect(tripResult(amount: 60), isNull);
       final spends = [
         for (var k = 0; k < 3; k++)
@@ -159,29 +164,39 @@ void main() {
     await tester.tap(find.byTooltip('أضف'));
     await tester.pumpAndSettle();
     expect(find.text('حليب'), findsOneWidget);
-    expect(find.text('المتوقع'), findsOneWidget);
+    expect(find.textContaining('المجموع'), findsOneWidget);
     // نحط ميزانية من الإعدادات.
     await tester.tap(find.byTooltip('إعدادات القائمة'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '500');
-    await tester.tap(find.text('احفظ'));
+    await tester.tap(find.text('احفظ').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('من'), findsWidgets);
-    // «تسوّقت»: نشطب ونكتب المبلغ.
+    // «ابدأ التسوّق»: وضع المتجر، نشطب ثم «تسوّقت».
+    await tester.tap(find.text('ابدأ التسوّق'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('اشتريت'), findsOneWidget);
+    await tester.tap(find.text('حليب'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تسوّقت').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'حليب · 12 ر.س'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '120');
-    await tester.tap(find.text('سجّل'));
     await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('سجّل').last);
+    await tester.pumpAndSettle();
+    // 120 أكثر من 5 أضعاف المتوقع: نتأكد قبل التسجيل.
+    await tester.tap(find.text('صحيح، سجّله'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
     final data = container.first();
     final spends = shopSpendsOf(data.meta);
     expect(spends.single.amount, 120);
     expect(spends.single.bought, 1);
     expect(spends.single.planned, 12);
     expect(spends.single.items, ['حليب']);
-    expect(shopListsOf(data.meta).single.items, isEmpty);
+    // قائمة أسبوعية: ترجع كاملة للمرة الجاية.
+    final after = shopListsOf(data.meta).single.items;
+    expect(after.map((i) => i.title), ['حليب']);
+    expect(after.single.done, isFalse);
   });
 }
 

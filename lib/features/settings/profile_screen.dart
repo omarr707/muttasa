@@ -175,6 +175,57 @@ class ProfileScreen extends ConsumerWidget {
         const SizedBox(height: 8),
         Center(child: _AccountBadge(cloud: cloud)),
         const SizedBox(height: 12),
+        if (prof.name.isEmpty || prof.photo == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: MCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('أكمل ملفك', style: T.cardTitle),
+                  const SizedBox(height: 2),
+                  Text(
+                    'اسمك يطلع في الترحيب، وصورتك في أعلى «يومي». اختياري.',
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (prof.name.isEmpty)
+                        Expanded(
+                          child: PillButton(
+                            label: 'إضافة الاسم',
+                            icon: Icons.person_outline,
+                            soft: true,
+                            expand: true,
+                            onPressed: () async {
+                              final name = await askText(context, 'الاسم', '');
+                              if (name != null && name.trim().isNotEmpty) {
+                                await ctrl.updateProfile(
+                                  prof.copyWith(name: name.trim()),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      if (prof.name.isEmpty && prof.photo == null)
+                        const SizedBox(width: 8),
+                      if (prof.photo == null)
+                        Expanded(
+                          child: PillButton(
+                            label: 'إضافة صورة',
+                            icon: Icons.photo_camera_outlined,
+                            soft: true,
+                            expand: true,
+                            onPressed: () => _pickPhoto(ref, prof),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         SettingsGroup(
           title: 'حسابك',
           children: [
@@ -209,7 +260,7 @@ class ProfileScreen extends ConsumerWidget {
             if (cloud.signedIn)
               SettingsRow(
                 icon: Icons.logout,
-                title: 'اطلع من الحساب',
+                title: 'تسجيل الخروج',
                 subtitle: 'بياناتك تبقى على هذا الجهاز',
                 onTap: () => confirmSignOut(context, ref),
               ),

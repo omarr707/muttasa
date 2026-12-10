@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'sudden.dart' show isInstantSudden;
 import '../../core/art/logo.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -40,10 +41,12 @@ bool _container(PlanItem i) =>
 NowNext nowNextOf(DayPlan plan, int now) {
   final live = plan.items
       .where((i) => i.start <= now && now < i.end && !i.isDoneLike)
+      .where((i) => !isInstantSudden(i))
       .toList();
   final cur = live.where((i) => !_container(i)).firstOrNull ?? live.firstOrNull;
   final next = plan.items
       .where((i) => i.start > now && !i.isDoneLike && i != cur)
+      .where((i) => !isInstantSudden(i))
       .firstOrNull;
   double prog(PlanItem i) =>
       ((now - i.start) / (i.end - i.start).clamp(1, 1 << 20)).clamp(0, 1);

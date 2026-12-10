@@ -129,7 +129,7 @@ class AccountPage extends ConsumerWidget {
           children: [
             SettingsRow(
               icon: Icons.logout,
-              title: 'اطلع من الحساب',
+              title: 'تسجيل الخروج',
               subtitle: 'بياناتك تبقى على هذا الجهاز',
               onTap: () => _run(context, ref, ctrl.signOut, link: false),
             ),

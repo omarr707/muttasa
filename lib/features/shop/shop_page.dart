@@ -12,6 +12,7 @@ import '../../state/providers.dart';
 import '../settings/settings_screen.dart' show SettingsPage;
 import 'shop_model.dart';
 import '../../core/reveal.dart';
+import '../../core/pickers.dart';
 
 // ---------------------------------------------------------------------------
 // صفحات «تسوّق البيت»: القوائم، القائمة الواحدة، «تسوّقت»، و«ناقص شي».
@@ -121,36 +122,31 @@ class ShopSection extends ConsumerWidget {
               style: T.meta.copyWith(color: c.muted),
             ),
           ),
+        SizedBox(
+          height: 56,
+          child: FilledButton.icon(
+            onPressed: () => pickShopTemplate(context, ref),
+            icon: const Icon(Icons.add, size: 22),
+            label: Text(
+              lists.isEmpty ? 'اختر أول قائمة' : 'قائمة جديدة',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         for (final l in lists)
           Reveal(
             active: fresh == l.id,
             child: _ListCard(list: l, spends: spends, today: today),
           ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            Expanded(
-              child: PillButton(
-                label: lists.isEmpty ? 'اختر أول قائمة' : 'قائمة جديدة',
-                icon: Icons.add,
-                soft: true,
-                expand: true,
-                onPressed: () => pickShopTemplate(context, ref),
-              ),
-            ),
-            if (lists.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: PillButton(
-                  label: 'تسوّقت',
-                  icon: Icons.shopping_cart_checkout,
-                  expand: true,
-                  onPressed: () => showShopTripPicker(context, ref),
-                ),
-              ),
-            ],
-          ],
-        ),
+        if (lists.isNotEmpty)
+          PillButton(
+            label: 'تسوّقت من كذا قائمة',
+            icon: Icons.shopping_cart_checkout,
+            soft: true,
+            expand: true,
+            onPressed: () => showShopTripPicker(context, ref),
+          ),
         if (lists.isNotEmpty)
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -233,9 +229,18 @@ class _ListCard extends ConsumerWidget {
     final planned = plannedOf(l.open);
     final sub = [
       l.openCount == 0 ? 'فاضية' : nums('${l.openCount} غرض'),
-      if (planned != null) 'المتوقع ${money(planned)}',
+      if (planned != null) 'المعروف ${money(planned)}',
       l.repeat.label,
     ].join(' · ');
+    final last = spends.where((s) => s.list == l.id).firstOrNull;
+    final lastLine = last == null
+        ? null
+        : [
+            'آخر مشوار ${fmtDayShort(last.date)}',
+            if (last.amount != null) money(last.amount!),
+            if (last.amount != null)
+              ?tripResult(amount: last.amount!, planned: last.planned),
+          ].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: MCard(
@@ -259,9 +264,25 @@ class _ListCard extends ConsumerWidget {
                 EnterChevron(color: c.muted),
               ],
             ),
+            if (lastLine != null) ...[
+              const SizedBox(height: 6),
+              Text(lastLine, style: T.meta.copyWith(color: c.ink2)),
+            ],
             if (b != null) ...[
               const SizedBox(height: 10),
               BudgetBar(spent: spent, budget: b, label: l.repeat.periodLabel),
+            ],
+            if (l.openCount > 0) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PillButton(
+                  label: 'ابدأ التسوّق',
+                  icon: Icons.shopping_cart_outlined,
+                  soft: true,
+                  onPressed: () => openShopTrip(context, l.id),
+                ),
+              ),
             ],
           ],
         ),
@@ -396,7 +417,7 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
     var (t, p) = parseItemPrice(title ?? _ctrl.text);
     if (t.isEmpty) return;
     if (title == null) {
-      p ??= int.tryParse(_toLatin(_price.text.trim()));
+      p ??= int.tryParse(toLatinDigits(_price.text.trim()));
       _ctrl.clear();
       _price.clear();
     }
@@ -436,9 +457,9 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
         ],
       ),
     );
-    ctl.dispose();
+    Future<void>.delayed(const Duration(seconds: 1), ctl.dispose);
     if (v == null) return;
-    final p = int.tryParse(_toLatin(v.trim()));
+    final p = int.tryParse(toLatinDigits(v.trim()));
     await _putList(
       ref,
       l.copyWith(
@@ -451,6 +472,14 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
       ),
     );
   }
+
+  Future<void> _set(ShopList l, ShopItem i, ShopItem Function(ShopItem) f) =>
+      _putList(
+        ref,
+        l.copyWith(
+          items: [for (final x in l.items) x.id == i.id ? f(x) : x],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -466,98 +495,86 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
       for (final s in spends)
         if (s.list == l.id) s,
     ];
+    final usual = usualItems(l, spends);
+    final planned = plannedOf(l.items);
+    final unpriced = unpricedOf(l.items);
 
-    Widget itemRow(ShopItem i) => ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Checkbox(
-        value: i.done,
-        onChanged: (v) => _putList(
-          ref,
-          l.copyWith(
-            items: [
-              for (final x in l.items)
-                x.id == i.id ? x.copyWith(done: v ?? false) : x,
-            ],
-          ),
+    // صف الجدول: الاسم، الكمية بـ − +، سعر الحبة.
+    Widget itemRow(ShopItem i) => Dismissible(
+      key: ValueKey('shop-${i.id}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: 16),
+        color: c.sunk,
+        child: Icon(Icons.delete_outline, color: c.ink2),
+      ),
+      onDismissed: (_) => _putList(
+        ref,
+        l.copyWith(
+          items: [
+            for (final x in l.items)
+              if (x.id != i.id) x,
+          ],
         ),
       ),
-      title: Text(
-        i.title,
-        style: T.body.copyWith(
-          color: i.done ? c.muted : c.ink,
-          decoration: i.done ? TextDecoration.lineThrough : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: c.line)),
         ),
-      ),
-      subtitle: i.keep || i.carries > 0
-          ? Text(
-              [
-                if (i.keep) 'يتكرر كل مرة',
-                if (i.carries > 0) nums('من المرة اللي فاتت'),
-              ].join(' · '),
-              style: T.meta.copyWith(color: c.muted),
-            )
-          : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => _editPrice(l, i),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: Text(
-                i.price == null ? '+ سعر' : money(i.price!),
-                style: T.meta.copyWith(
-                  color: i.price == null ? c.muted : c.ink2,
-                  decoration: i.done ? TextDecoration.lineThrough : null,
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onLongPress: () => _set(l, i, (x) => x.copyWith(keep: !x.keep)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(i.title, style: T.body.copyWith(fontSize: 15)),
+                    if (i.carries > 0 || i.keep)
+                      Text(
+                        [
+                          if (i.carries > 0) 'من المرة اللي فاتت',
+                          if (i.keep) 'يتكرر كل مرة',
+                        ].join(' · '),
+                        style: T.micro.copyWith(
+                          color: c.muted,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ),
-          PopupMenuButton<String>(
-        icon: Icon(Icons.more_horiz, color: c.muted),
-        onSelected: (v) {
-          if (v == 'price') {
-            _editPrice(l, i);
-          } else if (v == 'keep') {
-            _putList(
-              ref,
-              l.copyWith(
-                items: [
-                  for (final x in l.items)
-                    x.id == i.id ? x.copyWith(keep: !x.keep) : x,
-                ],
+            _Qty(
+              value: i.qty,
+              onChanged: (q) => _set(l, i, (x) => x.copyWith(qty: q)),
+            ),
+            SizedBox(
+              width: 76,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _editPrice(l, i),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    i.price == null ? '+ سعر' : money(i.price!),
+                    textAlign: TextAlign.end,
+                    style: T.meta.copyWith(
+                      color: i.price == null ? c.accent : c.ink2,
+                      fontWeight: i.price == null
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ),
               ),
-            );
-          } else if (v == 'delete') {
-            _putList(
-              ref,
-              l.copyWith(
-                items: [
-                  for (final x in l.items)
-                    if (x.id != i.id) x,
-                ],
-              ),
-            );
-          }
-        },
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: 'price', child: Text('السعر')),
-          PopupMenuItem(
-            value: 'keep',
-            child: Text(i.keep ? 'مو كل مرة' : 'يتكرر كل مرة'),
-          ),
-          const PopupMenuItem(value: 'delete', child: Text('احذف')),
-        ],
-      ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
-    Widget row(ShopItem i) =>
-        Reveal(active: _fresh == i.id, child: itemRow(i));
-    final usual = usualItems(l, spends);
-    final plannedAll = plannedOf(l.items);
-    final plannedOpen = plannedOf(l.open);
 
     return Scaffold(
       appBar: AppBar(
@@ -575,61 +592,118 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
           children: [
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 children: [
                   if (l.budget != null) ...[
-                    const SizedBox(height: 8),
                     BudgetBar(
                       spent: spentIn(l, spends, today),
                       budget: l.budget!,
                       label: l.repeat.periodLabel,
                     ),
+                    const SizedBox(height: 10),
                   ],
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextField(
-                          controller: _ctrl,
-                          focusNode: _focus,
-                          textInputAction: TextInputAction.done,
-                          decoration: const InputDecoration(
-                            hintText: 'أضف غرض: حليب، خبز…',
+                  // الجدول.
+                  Container(
+                    decoration: BoxDecoration(
+                      color: c.card,
+                      borderRadius: BorderRadius.circular(R.md),
+                      border: Border.all(color: c.line),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          color: c.sunk,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                          onSubmitted: (_) => _add(l),
+                          child: Row(
+                            children: [
+                              Expanded(child: _Head('الغرض')),
+                              const SizedBox(width: 96, child: _Head('الكمية', center: true)),
+                              const SizedBox(width: 76, child: _Head('سعر الحبة', end: true)),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 92,
-                        child: TextField(
-                          controller: _price,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          textInputAction: TextInputAction.done,
-                          decoration: const InputDecoration(
-                            hintText: 'سعر',
-                            suffixText: 'ر.س',
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 14,
+                        if (l.items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              'القائمة فاضية. اكتب أول غرض تحت.',
+                              textAlign: TextAlign.center,
+                              style: T.meta.copyWith(color: c.muted),
                             ),
                           ),
-                          onSubmitted: (_) => _add(l),
+                        for (final i in l.items)
+                          Reveal(active: _fresh == i.id, child: itemRow(i)),
+                        // «+ أضف غرض» داخل الجدول.
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: c.line, style: BorderStyle.solid),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _ctrl,
+                                  focusNode: _focus,
+                                  textInputAction: TextInputAction.done,
+                                  decoration: const InputDecoration(
+                                    hintText: '+ أضف غرض: حليب، خبز…',
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    isDense: true,
+                                  ),
+                                  onSubmitted: (_) => _add(l),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 80,
+                                child: TextField(
+                                  controller: _price,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  textInputAction: TextInputAction.done,
+                                  decoration: const InputDecoration(
+                                    hintText: 'سعر',
+                                    suffixText: 'ر.س',
+                                    isDense: true,
+                                  ),
+                                  onSubmitted: (_) => _add(l),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'أضف',
+                                onPressed: () => _add(l),
+                                icon: Icon(Icons.add_circle, color: c.accent),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (l.items.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'اسحب الصف لليسار للحذف · اضغط مطولًا على الاسم لـ«يتكرر كل مرة»',
+                        style: T.micro.copyWith(
+                          color: c.muted,
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'أضف',
-                        onPressed: () => _add(l),
-                        icon: const Icon(Icons.add_circle_outline),
-                      ),
-                    ],
-                  ),
+                    ),
                   if (usual.isNotEmpty) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     Text(
                       'تشتريها عادة',
                       style: T.meta.copyWith(color: c.muted),
@@ -648,21 +722,6 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 8),
-                  if (l.items.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Text(
-                        'القائمة فاضية. أضف اللي ناقص، أو من «صار شي › ناقص شي».',
-                        textAlign: TextAlign.center,
-                        style: T.meta.copyWith(color: c.muted),
-                      ),
-                    ),
-                  for (final i in l.open) row(i),
-                  if (l.items.any((i) => i.done)) ...[
-                    const SectionTitle('اشتريته'),
-                    for (final i in l.items.where((i) => i.done)) row(i),
-                  ],
                   if (mine.isNotEmpty) ...[
                     const SectionTitle('آخر المشاوير'),
                     for (final s in mine.take(6))
@@ -675,7 +734,7 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                         ),
                         title: Text(fmtDayShort(s.date)),
                         subtitle: s.bought > 0
-                            ? Text(nums('${s.bought} غرض'))
+                            ? Text(nums('اشتريت ${s.bought}'))
                             : null,
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -689,11 +748,11 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                             ),
                             if (s.amount != null && s.planned != null)
                               Text(
-                                s.amount! <= s.planned!
-                                    ? 'ضمن الخطة'
-                                    : nums(
-                                        'زاد ${fmtThousands(s.amount! - s.planned!)}',
-                                      ),
+                                tripResult(
+                                      amount: s.amount!,
+                                      planned: s.planned,
+                                    ) ??
+                                    '',
                                 style: T.micro.copyWith(color: c.muted),
                               ),
                           ],
@@ -704,29 +763,66 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                 ],
               ),
             ),
-            if (plannedAll != null)
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: c.line)),
-                ),
-                child: Row(
-                  children: [
-                    Text('المتوقع', style: T.label.copyWith(color: c.ink2)),
-                    const Spacer(),
-                    Text(
-                      plannedOpen != null && plannedOpen != plannedAll
-                          ? '${money(plannedOpen)} باقي من ${money(plannedAll)}'
-                          : money(plannedAll),
-                      style: T.cardTitle,
-                    ),
-                  ],
-                ),
+            // المجموع ثابت تحت، مع «احفظ» و«ابدأ التسوّق».
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              decoration: BoxDecoration(
+                color: c.bg,
+                border: Border(top: BorderSide(color: c.line)),
               ),
-            SaveBar(
-              label: 'تسوّقت',
-              icon: Icons.shopping_cart_checkout,
-              onSave: () => showShopCheckout(context, ref, only: l.id),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          planned == null
+                              ? 'ما فيه أسعار بعد'
+                              : unpriced == 0
+                              ? nums('المجموع (${l.items.length} غرض)')
+                              : nums(
+                                  'المجموع المعروف · ${unpriced == 1 ? 'غرض واحد' : '$unpriced أغراض'} بلا سعر',
+                                ),
+                          style: T.label.copyWith(color: c.ink2),
+                        ),
+                      ),
+                      if (planned != null)
+                        Text(money(planned), style: T.cardTitle),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: () {
+                            Navigator.maybePop(context);
+                            toast(context, 'انحفظت «${l.title}»');
+                          },
+                          child: const Text('احفظ'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: l.items.isEmpty
+                              ? null
+                              : () => openShopTrip(context, l.id),
+                          icon: const Icon(Icons.shopping_cart_outlined),
+                          label: const Text('ابدأ التسوّق'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -734,6 +830,435 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
     );
   }
 }
+
+class _Head extends StatelessWidget {
+  const _Head(this.text, {this.center = false, this.end = false});
+  final String text;
+  final bool center;
+  final bool end;
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    textAlign: center
+        ? TextAlign.center
+        : (end ? TextAlign.end : TextAlign.start),
+    style: T.micro.copyWith(color: context.c.muted, fontWeight: FontWeight.w400),
+  );
+}
+
+/// الكمية بـ − و + في صف الجدول.
+class _Qty extends StatelessWidget {
+  const _Qty({required this.value, required this.onChanged});
+  final int value;
+  final ValueChanged<int> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    Widget b(IconData i, String tip, int next) => SizedBox(
+      width: 30,
+      height: 30,
+      child: IconButton(
+        tooltip: tip,
+        padding: EdgeInsets.zero,
+        iconSize: 16,
+        color: c.accent,
+        onPressed: next < 1 || next > 99 ? null : () => onChanged(next),
+        icon: Icon(i),
+      ),
+    );
+    return Container(
+      width: 96,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: c.line),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          b(Icons.add, 'زيادة', value + 1),
+          Text(nums('$value'), style: T.label),
+          b(Icons.remove, 'نقص', value - 1),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// وضع التسوق: في المحل، علامات كبيرة «اشتريت 2 من 4»، ثم «تسوّقت»
+// يسأل «كم صرفت؟» (اختياري) ويبيّن النتيجة بالأرقام.
+// ---------------------------------------------------------------------------
+
+Future<void> openShopTrip(BuildContext context, String id) => Navigator.of(
+  context,
+  rootNavigator: true,
+).push(MaterialPageRoute<void>(builder: (_) => ShopTripPage(id: id)));
+
+class ShopTripPage extends ConsumerStatefulWidget {
+  const ShopTripPage({super.key, required this.id});
+  final String id;
+  @override
+  ConsumerState<ShopTripPage> createState() => _ShopTripPageState();
+}
+
+class _ShopTripPageState extends ConsumerState<ShopTripPage> {
+  Future<void> _addThere(ShopList l) async {
+    final ctl = TextEditingController();
+    final t = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      builder: (ctx) => FormSheet(
+        title: 'ناقصك شي؟',
+        saveLabel: 'أضف',
+        saveIcon: Icons.add,
+        onSave: () => Navigator.pop(ctx, ctl.text),
+        children: [
+          TextField(
+            controller: ctl,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'مثلًا: ليمون'),
+            onSubmitted: (v) => Navigator.pop(ctx, v),
+          ),
+        ],
+      ),
+    );
+    Future<void>.delayed(const Duration(seconds: 1), ctl.dispose);
+    final (title, price) = parseItemPrice(t ?? '');
+    if (title.isEmpty) return;
+    await _putList(
+      ref,
+      l.copyWith(
+        items: [
+          ...l.items,
+          ShopItem(id: _newId(), title: title, price: price, done: true),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final meta = ref.watch(appDataProvider.select((d) => d.meta));
+    final l = shopListsOf(meta).where((x) => x.id == widget.id).firstOrNull;
+    if (l == null) {
+      return Scaffold(appBar: AppBar(), body: const SizedBox.shrink());
+    }
+    final got = l.items.where((i) => i.done).length;
+    final plannedGot = plannedOf(l.items.where((i) => i.done));
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l.title),
+        actions: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: c.accentSoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  nums('اشتريت $got من ${l.items.length}'),
+                  style: T.label.copyWith(color: c.accent),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  for (final i in l.items)
+                    InkWell(
+                      onTap: () => _putList(
+                        ref,
+                        l.copyWith(
+                          items: [
+                            for (final x in l.items)
+                              x.id == i.id ? x.copyWith(done: !x.done) : x,
+                          ],
+                        ),
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: c.line)),
+                        ),
+                        child: Row(
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: i.done ? c.good : null,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: i.done ? c.good : c.ink2,
+                                  width: 2,
+                                ),
+                              ),
+                              child: i.done
+                                  ? const Icon(
+                                      Icons.check,
+                                      size: 18,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                i.qty > 1
+                                    ? nums('${i.title} × ${i.qty}')
+                                    : i.title,
+                                style: T.body.copyWith(
+                                  fontSize: 16,
+                                  color: i.done ? c.muted : c.ink,
+                                  decoration: i.done
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              i.lineTotal == null ? '—' : money(i.lineTotal!),
+                              style: T.meta.copyWith(color: c.ink2),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => _addThere(l),
+                      icon: const Icon(Icons.add),
+                      label: const Text('ناقصك شي؟ أضف وأنت هناك'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              decoration: BoxDecoration(
+                color: c.bg,
+                border: Border(top: BorderSide(color: c.line)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (plannedGot != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'المتوقع للي اشتريته',
+                              style: T.label.copyWith(color: c.ink2),
+                            ),
+                          ),
+                          Text(money(plannedGot), style: T.cardTitle),
+                        ],
+                      ),
+                    ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                    ),
+                    onPressed: () => finishShopTrip(context, ref, l),
+                    icon: const Icon(Icons.check),
+                    label: const Text('تسوّقت'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// «تسوّقت»: «كم صرفت؟» (اختياري) + النتيجة، ووش يصير بالقائمة بعد المشوار.
+Future<void> finishShopTrip(
+  BuildContext context,
+  WidgetRef ref,
+  ShopList l,
+) async {
+  final today = ref.read(todayProvider);
+  final spends = shopSpendsOf(ref.read(appDataProvider).meta);
+  final planned = tripPlanned(l);
+  final ctl = TextEditingController();
+  var keepAll = l.keepAll;
+  final res = await showModalBottomSheet<(int?, bool)>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) {
+        final c = ctx.c;
+        final amount = int.tryParse(toLatinDigits(ctl.text.trim()));
+        final r = amount == null || amount <= 0
+            ? null
+            : tripResult(
+                amount: amount,
+                planned: planned,
+                budgetLeft: l.budget == null
+                    ? null
+                    : l.budget! - spentIn(l, spends, today),
+              );
+        Future<void> save() async {
+          final a = int.tryParse(toLatinDigits(ctl.text.trim()));
+          if (a != null &&
+              unusualAmount(a, planned) &&
+              !await confirmAmount(ctx, a, planned!)) {
+            return;
+          }
+          if (ctx.mounted) {
+            Navigator.pop(ctx, (a != null && a > 0 ? a : null, keepAll));
+          }
+        }
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SheetHeader(
+                    'كم صرفت؟',
+                    subtitle: planned == null
+                        ? 'اختياري'
+                        : 'اختياري · المتوقع ${money(planned)}',
+                  ),
+                  TextField(
+                    controller: ctl,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => set(() {}),
+                    style: T.screenTitle.copyWith(fontSize: 24),
+                    decoration: const InputDecoration(suffixText: 'ر.س'),
+                  ),
+                  if (r != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.accentSoft,
+                        borderRadius: BorderRadius.circular(R.md),
+                      ),
+                      child: Text(
+                        r,
+                        textAlign: TextAlign.center,
+                        style: T.cardTitle.copyWith(color: c.accent),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  const FieldLabel('بعد المشوار'),
+                  OptionGrid(
+                    columns: 2,
+                    children: [
+                      OptionTile(
+                        label: 'القائمة تبقى كاملة',
+                        selected: keepAll,
+                        onTap: () => set(() => keepAll = true),
+                      ),
+                      OptionTile(
+                        label: 'أبقِ المتبقي فقط',
+                        selected: !keepAll,
+                        onTap: () => set(() => keepAll = false),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: () => Navigator.pop(ctx, (null, keepAll)),
+                          child: const Text('إنهاء بدون مبلغ'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: amount == null || amount <= 0 ? null : save,
+                          child: Text(
+                            amount == null || amount <= 0
+                                ? 'سجّل'
+                                : 'سجّل ${money(amount)}',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+  // الورقة تكمل حركة الإغلاق: نتخلص من الحقل بعدها.
+  Future<void>.delayed(const Duration(seconds: 1), ctl.dispose);
+  if (res == null || !context.mounted) return;
+  final (amount, keep) = res;
+  final latest = shopListsOf(ref.read(appDataProvider).meta)
+          .where((x) => x.id == l.id)
+          .firstOrNull ??
+      l;
+  await recordShopTrip(
+    context,
+    ref,
+    {latest.id: latest.copyWith(keepAll: keep)},
+    {if (amount != null) latest.id: amount},
+  );
+  if (context.mounted) Navigator.of(context).maybePop();
+}
+
+/// مبلغ أكبر بكثير من المتوقع: نتأكد قبل ما نسجّله.
+Future<bool> confirmAmount(BuildContext context, int a, int planned) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(nums('${money(a)}؟')),
+        content: Text('المتوقع ${money(planned)}. تأكد من المبلغ قبل ما نسجّله.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('أعدّله'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('صحيح، سجّله'),
+          ),
+        ],
+      ),
+    ) ==
+    true;
 
 /// إعدادات القائمة: الاسم، التكرار، الميزانية، الحذف.
 Future<void> showShopListSettings(
@@ -856,11 +1381,23 @@ Future<void> showShopCheckout(
     isScrollControlled: true,
     builder: (_) => _CheckoutSheet(lists: lists, spends: spends, today: today),
   );
-  if (res == null) return;
+  if (res == null || !context.mounted) return;
   final (edited, amounts) = res;
+  await recordShopTrip(context, ref, {for (final l in edited) l.id: l}, amounts);
+}
+
+/// يسجّل مشوار تسوّق: يحفظ القوائم بعد المشوار، والصرف، ويشطب مشوار
+/// التسوّق في الجدول.
+Future<void> recordShopTrip(
+  BuildContext context,
+  WidgetRef ref,
+  Map<String, ShopList> byId,
+  Map<String, int> amounts,
+) async {
+  final today = ref.read(todayProvider);
   final now = ref.read(nowMinuteProvider);
-  // نحفظ القوائم بعد المشوار، ونسجّل الصرف.
-  final byId = {for (final l in edited) l.id: l};
+  final spends = shopSpendsOf(ref.read(appDataProvider).meta);
+  final edited = byId.values.toList();
   final newSpends = <ShopSpend>[];
   final results = <String>[];
   for (final l in edited) {
@@ -905,7 +1442,7 @@ Future<void> showShopCheckout(
   ]);
   // مشوار التسوق في الجدول (روتين «المقاضي») يصير منجز.
   if (ref.read(appDataProvider).profile == null) {
-    if (context.mounted) _done(context, newSpends);
+    if (context.mounted) _done(context, newSpends, results);
     return;
   }
   final plan = ref.read(dayPlanProvider(today));
@@ -997,14 +1534,24 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       subtitle: 'اشطب اللي اشتريته، والباقي ينتقل للمرة الجاية',
       saveLabel: 'سجّل',
       saveIcon: Icons.check,
-      onSave: () => Navigator.pop(context, (
-        _lists,
-        {
+      onSave: () async {
+        final amounts = {
           for (final e in _amounts.entries)
-            if (int.tryParse(e.value.text.trim()) case final v? when v > 0)
+            if (int.tryParse(toLatinDigits(e.value.text.trim()))
+                case final v? when v > 0)
               e.key: v,
-        },
-      )),
+        };
+        for (final l in _lists) {
+          final a = amounts[l.id];
+          final p = tripPlanned(l);
+          if (a != null &&
+              unusualAmount(a, p) &&
+              !await confirmAmount(context, a, p!)) {
+            return;
+          }
+        }
+        if (mounted) Navigator.pop(context, (_lists, amounts));
+      },
       children: [
         for (final l in _lists) ...[
           Padding(
@@ -1263,13 +1810,6 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   }
 }
 
-String _toLatin(String t) {
-  const ar = '٠١٢٣٤٥٦٧٨٩';
-  for (var i = 0; i < 10; i++) {
-    t = t.replaceAll(ar[i], '$i');
-  }
-  return t;
-}
 
 // ---------------------------------------------------------------------------
 // «صار شي › تسوّقت»: من أي قائمة؟ أو قائمة جديدة.
@@ -1340,7 +1880,8 @@ Future<void> showShopTripPicker(BuildContext context, WidgetRef ref) async {
   );
   if (res == null || !context.mounted) return;
   if (res == '+') return pickShopTemplate(context, ref);
-  return showShopCheckout(context, ref, only: res == '*' ? null : res);
+  if (res == '*') return showShopCheckout(context, ref);
+  return openShopTrip(context, res);
 }
 
 // ---------------------------------------------------------------------------

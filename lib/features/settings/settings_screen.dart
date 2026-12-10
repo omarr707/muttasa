@@ -218,7 +218,7 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   SettingsRow(
                     icon: Icons.logout,
-                    title: 'اطلع من الحساب',
+                    title: 'تسجيل الخروج',
                     subtitle: 'بياناتك تبقى على هذا الجهاز',
                     onTap: () => confirmSignOut(context, ref),
                   ),

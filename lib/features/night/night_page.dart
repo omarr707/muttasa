@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
-import '../../services/fx.dart';
 import '../../state/providers.dart';
 import '../day/day_screen.dart' show endedFilter;
 import '../day/night.dart' show journalOf, journalQuestionFor, saveJournal;
@@ -313,13 +312,6 @@ class _Pill extends StatelessWidget {
 // المساء
 // ---------------------------------------------------------------------------
 
-const _rates = [
-  (Icons.sentiment_very_dissatisfied_outlined, 'صعب'),
-  (Icons.sentiment_dissatisfied_outlined, 'متعب'),
-  (Icons.sentiment_neutral_outlined, 'عادي'),
-  (Icons.sentiment_satisfied_outlined, 'حلو'),
-  (Icons.sentiment_very_satisfied_outlined, 'رائع'),
-];
 
 String dayRateKey(Day d) => 'day.rate.${d.key}';
 
@@ -364,7 +356,7 @@ class _EveningState extends ConsumerState<_Evening> {
               (i.status == ItemStatus.pending || i.status == ItemStatus.missed),
         )
         .toList();
-    final rate = int.tryParse(meta[dayRateKey(date)] ?? '');
+    final rate = int.tryParse(meta[moodKey(date)] ?? '');
     final reviewCount = reviewItemsOf(
       plan,
       ref.watch(appDataProvider.select((d) => d.settings)),
@@ -416,7 +408,7 @@ class _EveningState extends ConsumerState<_Evening> {
             Expanded(
               child: _BigChoice(
                 icon: Icons.bedtime_outlined,
-                title: 'نوم على طول',
+                title: 'بنام الحين',
                 sub: 'بدون مراجعة الليلة',
                 onTap: () => startSleep(ref, date),
               ),
@@ -454,47 +446,6 @@ class _EveningState extends ConsumerState<_Evening> {
                   style: _sub,
                 ),
               ],
-            ],
-          ),
-        ),
-        _Box(
-          title: 'كيف كان يومك؟',
-          child: Row(
-            children: [
-              for (var k = 0; k < _rates.length; k++)
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () {
-                      Fx.tap();
-                      ctrl.setMeta(dayRateKey(date), '${k + 1}');
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Column(
-                        children: [
-                          Icon(
-                            _rates[k].$1,
-                            size: 28,
-                            color: rate == k + 1
-                                ? NightInk.accent
-                                : NightInk.muted,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _rates[k].$2,
-                            style: T.micro.copyWith(
-                              color: rate == k + 1
-                                  ? NightInk.ink
-                                  : NightInk.muted,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
@@ -557,7 +508,9 @@ class _EveningState extends ConsumerState<_Evening> {
                           final a = _text.text.trim();
                           if (a.isEmpty) return;
                           FocusScope.of(context).unfocus();
-                          final r = rate == null ? null : _rates[rate - 1].$2;
+                          final r = rate == null || rate < 1 || rate > 5
+                              ? null
+                              : moodLabels[rate - 1];
                           await saveJournal(ref, date, q, a, mood: r);
                           if (mounted) setState(() => _shift = 0);
                         },

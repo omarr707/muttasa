@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
+import '../../core/pickers.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
@@ -495,34 +496,11 @@ class _AddFormState extends ConsumerState<_AddForm> {
           ),
         ),
         const SizedBox(height: 14),
-        // اليوم: سطر واحد.
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            chip('اليوم', _date == today, () => setState(() => _date = today)),
-            chip(
-              'بكرة',
-              _date == today.next,
-              () => setState(() => _date = today.next),
-            ),
-            ChoiceChip(
-              avatar: const Icon(Icons.calendar_today_outlined, size: 16),
-              showCheckmark: false,
-              label: Text(
-                _date != today && _date != today.next
-                    ? nums(
-                        '${arabicWeekdays[_date.weekday]} ${_date.day}/${_date.month}',
-                      )
-                    : 'يوم ثاني',
-              ),
-              selected: _date != today && _date != today.next,
-              onSelected: (_) async {
-                final d = await pickDay(context, from: today, days: 30);
-                if (d != null) setState(() => _date = d);
-              },
-            ),
-          ],
+        // اليوم: اليوم / بكرة / تقويم.
+        DayChooser(
+          value: _date,
+          today: today,
+          onChanged: (d) => setState(() => _date = d),
         ),
         const SizedBox(height: 12),
         if (flexible) ...[
@@ -567,18 +545,12 @@ class _AddFormState extends ConsumerState<_AddForm> {
                 chip(w.label, w == _window, () => setState(() => _window = w)),
             ],
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final d in const [15, 30, 60, 120])
-                chip(
-                  fmtDuration(d),
-                  d == _duration,
-                  () => setState(() => _duration = d),
-                ),
-            ],
+          const SizedBox(height: 12),
+          const FieldLabel('كم تاخذ؟'),
+          DurationPicker(
+            value: _duration,
+            options: const [15, 30, 45, 60, 120],
+            onChanged: (d) => setState(() => _duration = d),
           ),
         ],
         if (parents.isNotEmpty || widget.kind == OneOffKind.event)
