@@ -79,10 +79,8 @@ class ShopPage extends StatelessWidget {
   const ShopPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const SettingsPage(
-    title: 'التسوّق',
-    children: [ShopSection()],
-  );
+  Widget build(BuildContext context) =>
+      const SettingsPage(title: 'التسوّق', children: [ShopSection()]);
 }
 
 /// قسم التسوق (في «حقيبتي» وفي صفحة التسوق): القوائم، إضافة قائمة،
@@ -476,9 +474,7 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
   Future<void> _set(ShopList l, ShopItem i, ShopItem Function(ShopItem) f) =>
       _putList(
         ref,
-        l.copyWith(
-          items: [for (final x in l.items) x.id == i.id ? f(x) : x],
-        ),
+        l.copyWith(items: [for (final x in l.items) x.id == i.id ? f(x) : x]),
       );
 
   @override
@@ -619,11 +615,17 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                             horizontal: 10,
                             vertical: 6,
                           ),
-                          child: Row(
+                          child: const Row(
                             children: [
                               Expanded(child: _Head('الغرض')),
-                              const SizedBox(width: 96, child: _Head('الكمية', center: true)),
-                              const SizedBox(width: 76, child: _Head('سعر الحبة', end: true)),
+                              SizedBox(
+                                width: 96,
+                                child: _Head('الكمية', center: true),
+                              ),
+                              SizedBox(
+                                width: 76,
+                                child: _Head('سعر الحبة', end: true),
+                              ),
                             ],
                           ),
                         ),
@@ -643,7 +645,10 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                           padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
                           decoration: BoxDecoration(
                             border: Border(
-                              top: BorderSide(color: c.line, style: BorderStyle.solid),
+                              top: BorderSide(
+                                color: c.line,
+                                style: BorderStyle.solid,
+                              ),
                             ),
                           ),
                           child: Row(
@@ -741,9 +746,7 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              s.amount == null
-                                  ? 'بدون مبلغ'
-                                  : money(s.amount!),
+                              s.amount == null ? 'بدون مبلغ' : money(s.amount!),
                               style: T.label,
                             ),
                             if (s.amount != null && s.planned != null)
@@ -842,7 +845,10 @@ class _Head extends StatelessWidget {
     textAlign: center
         ? TextAlign.center
         : (end ? TextAlign.end : TextAlign.start),
-    style: T.micro.copyWith(color: context.c.muted, fontWeight: FontWeight.w400),
+    style: T.micro.copyWith(
+      color: context.c.muted,
+      fontWeight: FontWeight.w400,
+    ),
   );
 }
 
@@ -955,7 +961,10 @@ class _ShopTripPageState extends ConsumerState<ShopTripPage> {
             padding: const EdgeInsetsDirectional.only(end: 12),
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: c.accentSoft,
                   borderRadius: BorderRadius.circular(999),
@@ -1204,7 +1213,9 @@ Future<void> finishShopTrip(
                           style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(48),
                           ),
-                          onPressed: amount == null || amount <= 0 ? null : save,
+                          onPressed: amount == null || amount <= 0
+                              ? null
+                              : save,
                           child: Text(
                             amount == null || amount <= 0
                                 ? 'سجّل'
@@ -1226,15 +1237,16 @@ Future<void> finishShopTrip(
   Future<void>.delayed(const Duration(seconds: 1), ctl.dispose);
   if (res == null || !context.mounted) return;
   final (amount, keep) = res;
-  final latest = shopListsOf(ref.read(appDataProvider).meta)
-          .where((x) => x.id == l.id)
-          .firstOrNull ??
+  final latest =
+      shopListsOf(
+        ref.read(appDataProvider).meta,
+      ).where((x) => x.id == l.id).firstOrNull ??
       l;
   await recordShopTrip(
     context,
     ref,
     {latest.id: latest.copyWith(keepAll: keep)},
-    {if (amount != null) latest.id: amount},
+    {latest.id: ?amount},
   );
   if (context.mounted) Navigator.of(context).maybePop();
 }
@@ -1245,7 +1257,9 @@ Future<bool> confirmAmount(BuildContext context, int a, int planned) async =>
       context: context,
       builder: (d) => AlertDialog(
         title: Text(nums('${money(a)}؟')),
-        content: Text('المتوقع ${money(planned)}. تأكد من المبلغ قبل ما نسجّله.'),
+        content: Text(
+          'المتوقع ${money(planned)}. تأكد من المبلغ قبل ما نسجّله.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(d, false),
@@ -1383,7 +1397,9 @@ Future<void> showShopCheckout(
   );
   if (res == null || !context.mounted) return;
   final (edited, amounts) = res;
-  await recordShopTrip(context, ref, {for (final l in edited) l.id: l}, amounts);
+  await recordShopTrip(context, ref, {
+    for (final l in edited) l.id: l,
+  }, amounts);
 }
 
 /// يسجّل مشوار تسوّق: يحفظ القوائم بعد المشوار، والصرف، ويشطب مشوار
@@ -1537,8 +1553,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       onSave: () async {
         final amounts = {
           for (final e in _amounts.entries)
-            if (int.tryParse(toLatinDigits(e.value.text.trim()))
-                case final v? when v > 0)
+            if (int.tryParse(toLatinDigits(e.value.text.trim())) case final v?
+                when v > 0)
               e.key: v,
         };
         for (final l in _lists) {
@@ -1546,11 +1562,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           final p = tripPlanned(l);
           if (a != null &&
               unusualAmount(a, p) &&
-              !await confirmAmount(context, a, p!)) {
+              (!mounted || !await confirmAmount(this.context, a, p!))) {
             return;
           }
         }
-        if (mounted) Navigator.pop(context, (_lists, amounts));
+        if (mounted) Navigator.pop(this.context, (_lists, amounts));
       },
       children: [
         for (final l in _lists) ...[
@@ -1598,8 +1614,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                     if (l.budget != null)
                       () {
                         final left =
-                            l.budget! -
-                            spentIn(l, widget.spends, widget.today);
+                            l.budget! - spentIn(l, widget.spends, widget.today);
                         return left >= 0
                             ? 'باقي من الميزانية ${money(left)}'
                             : 'الميزانية ${l.repeat.periodLabel} ${money(l.budget!)}';
@@ -1810,7 +1825,6 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   }
 }
 
-
 // ---------------------------------------------------------------------------
 // «صار شي › تسوّقت»: من أي قائمة؟ أو قائمة جديدة.
 // ---------------------------------------------------------------------------
@@ -1820,7 +1834,9 @@ Future<void> showShopTripPicker(BuildContext context, WidgetRef ref) async {
   final lists = shopListsOf(meta);
   if (lists.isEmpty) return pickShopTemplate(context, ref);
   final today = ref.read(todayProvider);
-  final due = {for (final l in dueLists(lists, shopSpendsOf(meta), today)) l.id};
+  final due = {
+    for (final l in dueLists(lists, shopSpendsOf(meta), today)) l.id,
+  };
   final ordered = [
     ...lists.where((l) => due.contains(l.id)),
     ...lists.where((l) => !due.contains(l.id)),
@@ -1910,11 +1926,15 @@ Future<void> syncLowMedsToShop(WidgetRef ref, List<Med> meds) async {
   final pharmacyT = shopTemplates.firstWhere((t) => t.icon == 'pill');
   final lists = shopListsOf(ref.read(appDataProvider).meta);
   final l =
-      lists.where((x) => x.icon == 'pill' || x.title == pharmacyT.title).firstOrNull ??
+      lists
+          .where((x) => x.icon == 'pill' || x.title == pharmacyT.title)
+          .firstOrNull ??
       await addShopTemplate(ref, pharmacyT, today: ref.read(todayProvider));
-  final fresh = shopListsOf(
-    ref.read(appDataProvider).meta,
-  ).where((x) => x.id == l.id).firstOrNull ?? l;
+  final fresh =
+      shopListsOf(
+        ref.read(appDataProvider).meta,
+      ).where((x) => x.id == l.id).firstOrNull ??
+      l;
   final have = {for (final i in fresh.open) i.title};
   await _putList(
     ref,
