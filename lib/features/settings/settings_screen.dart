@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
 import '../../services/backup.dart';
+import '../../services/cloud/cloud.dart';
 import '../../services/location.dart';
 import '../../services/notifications.dart';
 import '../../state/providers.dart';
@@ -17,10 +18,16 @@ import '../routine/labels.dart';
 import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
 import 'outings_screen.dart';
+import 'plus_page.dart';
+import 'profile_screen.dart' show confirmSignOut;
+import '../../services/plus.dart' show plusUnlockedProvider, testersFree;
 import 'season_screens.dart';
 
-void pushPage(BuildContext context, Widget page) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+void pushPage(BuildContext context, Widget page) {
+  // شريط «تراجع» يخص الصفحة اللي قبل؛ ما يلحقك للصفحة الجديدة.
+  ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+}
 
 /// صفحة فرعية بعنوان وقائمة.
 class SettingsPage extends StatelessWidget {
@@ -39,7 +46,7 @@ class SettingsPage extends StatelessWidget {
   );
 }
 
-/// تبويب «الإعدادات»: أربع مجموعات بدل قائمة طويلة.
+/// «الإعدادات» (من أيقونة ⚙︎ فوق): أربع مجموعات بدل قائمة طويلة.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -59,11 +66,11 @@ class SettingsScreen extends ConsumerWidget {
     final contacts = data.contacts;
 
     return Scaffold(
+      appBar: AppBar(title: const Text('الإعدادات')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           children: [
-            const Text('الإعدادات', style: T.brand),
             SettingsGroup(
               title: 'يومك',
               children: [
@@ -167,27 +174,31 @@ class SettingsScreen extends ConsumerWidget {
             SettingsGroup(
               title: 'بياناتك',
               children: [
+                // الاسم والصورة والحساب وبلس مكانها «ملفي» (مكان واحد لكل شي).
                 SettingsRow(
                   icon: Icons.person_outline,
-                  title: 'الاسم',
-                  value: p.name.isEmpty ? 'بدون اسم' : p.name,
-                  onTap: () async {
-                    final name = await askText(context, 'الاسم', p.name);
-                    if (name != null) {
-                      await ctrl.updateProfile(p.copyWith(name: name));
-                    }
-                  },
+                  title: 'ملفي وحسابك',
+                  subtitle: [
+                    if (p.name.isNotEmpty) p.name,
+                    ref.watch(cloudProvider).signedIn
+                        ? 'متصل: ${ref.watch(cloudProvider).email ?? 'حسابك'}'
+                        : 'بدون حساب',
+                  ].join(' · '),
+                  onTap: () => context.push('/profile'),
                 ),
+                // الاشتراك يبان في الإعدادات بعد (المكان اللي يدوّر فيه الناس).
                 SettingsRow(
-                  icon: Icons.cloud_upload_outlined,
-                  title: 'النسخ الاحتياطي',
-                  subtitle: 'تصدير واسترجاع بملف',
-                  onTap: () => pushPage(context, const DataPage()),
+                  icon: Icons.workspace_premium_outlined,
+                  title: 'مُتَّسَع بلس',
+                  subtitle: testersFree
+                      ? 'الاشتراك · مفتوح لك كمختبر'
+                      : 'الاشتراك والباقات',
+                  onTap: () => pushPage(context, const PlusPage()),
                 ),
                 SettingsRow(
                   icon: Icons.lock_outline,
-                  title: 'الخصوصية',
-                  subtitle: 'بياناتك على جهازك فقط، في قاعدة مشفّرة',
+                  title: 'النسخ الاحتياطي والخصوصية',
+                  subtitle: 'تصدير واسترجاع بملف، وبياناتك مشفّرة على جهازك',
                   onTap: () => pushPage(context, const DataPage()),
                 ),
               ],
@@ -200,15 +211,19 @@ class SettingsScreen extends ConsumerWidget {
                   subtitle: 'فكرة، مشكلة، أو شي ما فهمته',
                   onTap: () => showFeedbackSheet(context, ref),
                 ),
-                SettingsRow(
-                  icon: Icons.restart_alt,
-                  title: 'إعادة ضبط التطبيق',
-                  subtitle: 'تبدأ التهيئة من جديد، وتنحذف البيانات من الجهاز',
-                  danger: true,
-                  onTap: () => confirmReset(context, ref),
-                ),
               ],
             ),
+            if (ref.watch(cloudProvider).signedIn)
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: Icons.logout,
+                    title: 'تسجيل الخروج',
+                    subtitle: 'بياناتك تبقى على هذا الجهاز',
+                    onTap: () => confirmSignOut(context, ref),
+                  ),
+                ],
+              ),
             const SizedBox(height: 16),
             Center(
               child: Text(
@@ -373,6 +388,7 @@ class SleepWorkPage extends ConsumerWidget {
             ],
           ],
         ),
+        // الدوام مكانه روتيني › التزاماتي (مكان واحد)، وهنا رابط له.
         SettingsGroup(
           title: 'الدوام',
           children: [
@@ -380,40 +396,10 @@ class SleepWorkPage extends ConsumerWidget {
               icon: Icons.work_outline,
               title: work == null ? 'أضف دوامك' : 'الدوام',
               subtitle: work == null
-                  ? 'ثابت أو ورديات، مع الاستراحة'
-                  : ruleSummary(work.config),
-              onTap: () async {
-                final initial =
-                    work?.config ??
-                    WorkConfig(
-                      days: {
-                        for (final d in workdays(p.weekend))
-                          d: [
-                            const WorkPeriod(
-                              450,
-                              930,
-                              breakStart: 720,
-                              breakEnd: 750,
-                            ),
-                          ],
-                      },
-                    );
-                final cfg = await editRuleConfig(
-                  context,
-                  initial,
-                  weekend: p.weekend,
-                );
-                if (cfg == null || !context.mounted) return;
-                await saveWithPreview(context, ref, work, cfg, key: 'work');
-              },
+                  ? 'من روتيني › التزاماتي'
+                  : '${ruleSummary(work.config)} · يتعدّل من روتيني',
+              onTap: () => context.go('/routine'),
             ),
-            if (work != null)
-              SettingsRow(
-                icon: Icons.delete_outline,
-                title: 'بدون دوام',
-                danger: true,
-                onTap: () => ctrl.removeRule('work', from: today),
-              ),
           ],
         ),
       ],
@@ -987,7 +973,7 @@ class DataPage extends ConsumerWidget {
               icon: Icons.lock_outline,
               title: 'على جهازك فقط',
               subtitle:
-                  'قاعدة مشفّرة. لا حساب ولا خادم في هذه المرحلة. أرقام جهات الاتصال لا تُرفع لأي مكان.',
+                  'قاعدة مشفّرة. الحساب اختياري: لو دخلت، تنحفظ نسخة في السحابة، والأرقام والصحة واليوميات تتشفّر على جهازك قبل ما ترتفع.',
             ),
           ],
         ),
@@ -1304,6 +1290,18 @@ class _PackRow extends ConsumerWidget {
       await saveWithPreview(context, ref, rule, cfg, key: packKey);
     }
 
+    // بلس: الإضافات المتخصصة. اللي مفعّلها من قبل تبقى له.
+    if (rule == null && !ref.watch(plusUnlockedProvider)) {
+      return SettingsRow(
+        icon: health ? Icons.monitor_heart_outlined : Icons.child_care_outlined,
+        title: health ? 'صحتي' : 'الحمل والطفل',
+        subtitle: health
+            ? 'تذكير وتسجيل قياس السكر والضغط'
+            : 'مشي خفيف للحامل، وتذكير الرضعات',
+        trailing: const PlusBadge(),
+        onTap: () => requirePlus(context, ref),
+      );
+    }
     return SettingsRow(
       icon: health ? Icons.monitor_heart_outlined : Icons.child_care_outlined,
       title: health ? 'صحتي' : 'الحمل والطفل',

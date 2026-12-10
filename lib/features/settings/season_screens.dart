@@ -97,7 +97,7 @@ class RamadanPage extends ConsumerWidget {
                 ),
               SettingsRow(
                 title: 'التراويح بعد العشاء',
-                subtitle: 'ساعة، بعد العشاء بـ ٢٠ دقيقة',
+                subtitle: nums('ساعة، بعد العشاء بـ 20 دقيقة'),
                 toggle: s.taraweeh,
                 onToggle: (v) => set(s.copyWith(taraweeh: v)),
               ),
@@ -381,7 +381,7 @@ class _ModeEditorState extends ConsumerState<ModeEditor> {
       lastDate: today.add(400).at(0),
       initialDateRange: DateTimeRange(start: _from.at(0), end: _to.at(0)),
       helpText: widget.kind.label,
-      saveText: 'تم',
+      saveText: 'تمّ',
     );
     if (r == null) return;
     setState(() {

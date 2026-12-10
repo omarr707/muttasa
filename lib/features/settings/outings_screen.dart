@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -122,11 +123,10 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
             ],
           ),
           label('المدة'),
-          ChoiceChips<int>(
-            values: const [60, 90, 120, 180, 240],
-            label: fmtDuration,
-            selected: (v) => v == o.duration,
-            onSelected: (v) => set(o.copyWith(duration: v)),
+          DurationPicker(
+            value: o.duration,
+            options: const [60, 90, 120, 180, 240],
+            onChanged: (v) => set(o.copyWith(duration: v)),
           ),
           label('كم مرة؟'),
           Segmented<int>(
@@ -185,7 +185,7 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
           label('مع مين؟ (اختياري)'),
           if (people.isEmpty)
             Text(
-              'أضف أشخاصًا من الإعدادات › التواصل، وتقدر تختارهم هنا.',
+              'أضف أشخاصًا من روتيني › التواصل مع الناس، وتقدر تختارهم هنا.',
               style: T.meta.copyWith(color: c.muted),
             )
           else ...[

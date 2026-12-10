@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 
@@ -44,41 +45,27 @@ const napDefaults = FlexConfig(
   category: 'sleep',
 );
 
-/// «كم نمت؟»: مدد جاهزة، وتنحسب القيلولة منجزة بهالمدة.
+/// قيلولة من وضع النوم: مدتها الفعلية ومنجزة.
+Future<void> recordNap(WidgetRef ref, Day date, PlanItem i, int minutes) async {
+  final ctrl = ref.read(appDataProvider.notifier);
+  await ctrl.setMeta(_napKey(date, i.key), '$minutes');
+  if (!i.isDoneLike) await ctrl.markDone(date, i);
+}
+
+/// «كم دامت القيلولة؟»: مدد جاهزة + «مدة أخرى»، وتنحسب القيلولة منجزة بهالمدة.
 Future<void> askNapAmount(
   BuildContext context,
   WidgetRef ref,
   PlanItem i,
   Day date,
 ) async {
-  const options = [20, 30, 45, 60, 90, 120];
-  final m = await showModalBottomSheet<int>(
-    useRootNavigator: true,
-    context: context,
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader('كم نمت؟'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final o in options)
-                  ChoiceChip(
-                    label: Text(fmtDuration(o)),
-                    selected: o == i.duration,
-                    onSelected: (_) => Navigator.pop(ctx, o),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
+  final m = await pickDuration(
+    context,
+    title: 'كم دامت القيلولة؟',
+    initial: i.duration,
+    options: const [20, 30, 45, 60, 90],
+    startAt: i.start % minutesPerDay,
+    button: (v) => 'سجّل ${fmtDuration(v)}',
   );
   if (m == null) return;
   final ctrl = ref.read(appDataProvider.notifier);

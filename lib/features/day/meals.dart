@@ -8,29 +8,102 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 
-/// تسجيل الوجبة: وين (بيتي/برّا) وكيف (خفيف/ثقيل) وملاحظة. بدون سعرات.
+/// تسجيل الوجبة: وين (بيتي/برّا)، وش أكلت، وكم (صغير/وسط/كبير)، وملاحظة.
+/// بدون سعرات.
 class MealLog {
-  const MealLog({this.tags = const {}, this.note});
+  const MealLog({
+    this.tags = const {},
+    this.note,
+    this.foods = const {},
+    this.kcal,
+  });
   final Set<String> tags;
   final String? note;
-  bool get isEmpty => tags.isEmpty && (note == null || note!.isEmpty);
+
+  /// السعرات: اختيارية وفاضية افتراضيًا (رقم يكتبه بنفسه).
+  final int? kcal;
+
+  /// أنواع الأكل (رز، دجاج…).
+  final Set<String> foods;
+  bool get isEmpty =>
+      tags.isEmpty &&
+      foods.isEmpty &&
+      kcal == null &&
+      (note == null || note!.isEmpty);
+
+  /// الكمية: صغير/وسط/كبير (والقديم خفيف/ثقيل).
+  String? get size => tags
+      .map(
+        (t) => switch (t) {
+          'خفيف' => 'صغير',
+          'ثقيل' => 'كبير',
+          _ => t,
+        },
+      )
+      .where(mealSizes.contains)
+      .firstOrNull;
+
+  MealLog copyWith({
+    Set<String>? tags,
+    String? note,
+    Set<String>? foods,
+    int? kcal,
+    bool clearKcal = false,
+  }) => MealLog(
+    tags: tags ?? this.tags,
+    note: note ?? this.note,
+    foods: foods ?? this.foods,
+    kcal: clearKcal ? null : (kcal ?? this.kcal),
+  );
+
+  /// نص قصير للسجل: «رز، دجاج · وسط · بيتي».
+  String get summary => [
+    if (foods.isNotEmpty) foods.join('، '),
+    ?size,
+    ...tags.where((t) => t == 'بيتي' || t == 'برّا'),
+    if (kcal != null) nums('$kcal سعرة'),
+    if (note?.isNotEmpty == true) note!,
+  ].join(' · ');
 
   Map<String, Object?> toJson() => {
     't': tags.toList(),
+    if (foods.isNotEmpty) 'f': foods.toList(),
     if (note != null && note!.isNotEmpty) 'n': note,
+    if (kcal != null) 'k': kcal,
   };
   factory MealLog.fromJson(Map<String, Object?> j) => MealLog(
     tags: {for (final x in (j['t'] as List?) ?? const []) x as String},
+    foods: {for (final x in (j['f'] as List?) ?? const []) x as String},
     note: j['n'] as String?,
+    kcal: (j['k'] as num?)?.toInt(),
   );
 }
 
-const mealTags = ['بيتي', 'برّا', 'خفيف', 'ثقيل'];
+const mealTags = ['بيتي', 'برّا'];
+const mealSizes = ['صغير', 'وسط', 'كبير'];
+const mealFoods = [
+  'رز',
+  'دجاج',
+  'لحم',
+  'سمك',
+  'خبز',
+  'معكرونة',
+  'سلطة',
+  'خضار',
+  'شوربة',
+  'بقوليات',
+  'بيض',
+  'ألبان',
+  'فاكهة',
+  'معجنات',
+  'وجبة سريعة',
+  'حلى',
+];
 
-String _mealKey(Day d, String item) => 'meal.${d.key}.$item';
+String mealKey(Day d, String item) => 'meal.${d.key}.$item';
 
 MealLog mealLogOf(Map<String, String> meta, Day d, String item) {
-  final raw = meta[_mealKey(d, item)];
+  final raw = meta[mealKey(d, item)];
   if (raw == null || raw.isEmpty) return const MealLog();
   try {
     return MealLog.fromJson((jsonDecode(raw) as Map).cast<String, Object?>());
@@ -62,160 +135,85 @@ Future<void> _saveSnacks(WidgetRef ref, Day d, List<(int, String)> s) => ref
       ]),
     );
 
-/// سطر الشرائح تحت بطاقة الوجبة.
-class MealLogRow extends ConsumerWidget {
-  const MealLogRow({super.key, required this.item, required this.date});
-  final PlanItem item;
-  final Day date;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final log = ref.watch(
-      appDataProvider.select((d) => mealLogOf(d.meta, date, item.key)),
-    );
-    Future<void> save(MealLog l) async {
-      final n = ref.read(appDataProvider.notifier);
-      await n.setMeta(_mealKey(date, item.key), jsonEncode(l.toJson()));
-      // التسجيل يعني إنك أكلت.
-      if (!l.isEmpty && !item.isDoneLike) await n.markDone(date, item);
-    }
-
-    Widget chip(String label, bool on, VoidCallback onTap, {IconData? icon}) =>
-        Material(
-          color: on ? c.accentSoft : c.card,
-          shape: StadiumBorder(side: BorderSide(color: on ? c.accent : c.line)),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 14, color: on ? c.accent : c.ink2),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    style: T.label.copyWith(
-                      fontSize: 12,
-                      color: on ? c.accent : c.ink2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 10),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final t in mealTags)
-            chip(t, log.tags.contains(t), () {
-              final tags = {...log.tags};
-              if (!tags.remove(t)) {
-                // بيتي/برّا وخفيف/ثقيل: وحدة من كل زوج.
-                final pair = switch (t) {
-                  'بيتي' => 'برّا',
-                  'برّا' => 'بيتي',
-                  'خفيف' => 'ثقيل',
-                  _ => 'خفيف',
-                };
-                tags
-                  ..remove(pair)
-                  ..add(t);
-              }
-              save(MealLog(tags: tags, note: log.note));
-            }),
-          chip(
-            log.note?.isNotEmpty == true ? log.note! : 'ملاحظة',
-            log.note?.isNotEmpty == true,
-            () async {
-              final ctrl = TextEditingController(text: log.note);
-              final v = await showDialog<String>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('ملاحظة على ${item.title}'),
-                  content: TextField(
-                    controller: ctrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      hintText: 'مثلًا: كبسة مع الأهل',
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('إلغاء'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-                      child: const Text('احفظ'),
-                    ),
-                  ],
-                ),
-              );
-              ctrl.dispose();
-              if (v != null) await save(MealLog(tags: log.tags, note: v));
-            },
-            icon: Icons.edit_outlined,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// «+ سناك»: لمسة وحدة، مثل الماء.
+/// «+ سناك» أو «أكلت شي»: لمسة وحدة، مثل الماء، مع الكمية.
 Future<void> showSnackSheet(
   BuildContext context,
   WidgetRef ref,
   Day date,
 ) async {
   final ctrl = TextEditingController();
-  const quick = ['تمر وقهوة', 'فاكهة', 'مكسرات', 'حلى', 'معجنات', 'زبادي'];
+  const quick = [
+    'تمر وقهوة',
+    'فاكهة',
+    'مكسرات',
+    'شوكولاتة',
+    'حلى',
+    'معجنات',
+    'زبادي',
+    'مشروب غازي',
+  ];
+  String? size;
   final v = await showModalBottomSheet<String>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        8,
-        16,
-        16 + MediaQuery.viewInsetsOf(ctx).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SheetHeader('سناك', subtitle: 'تسجيل بس، بدون سعرات'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final q in quick)
-                SmallButton(label: q, onTap: () => Navigator.pop(ctx, q)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: ctrl,
-            decoration: const InputDecoration(hintText: 'أو اكتب وش أكلت'),
-            onSubmitted: (t) => Navigator.pop(ctx, t.trim()),
-          ),
-          const SizedBox(height: 12),
-          PrimaryButton(
-            label: 'سجّل',
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-          ),
-        ],
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          16 + MediaQuery.viewInsetsOf(ctx).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetHeader('أكلت شي', subtitle: 'تسجيل بس، بدون سعرات'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final z in mealSizes)
+                  ChoiceChip(
+                    label: Text(z),
+                    selected: size == z,
+                    onSelected: (_) => set(() => size = size == z ? null : z),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final q in quick)
+                  SmallButton(
+                    label: q,
+                    onTap: () =>
+                        Navigator.pop(ctx, size == null ? q : '$q · $size'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              decoration: const InputDecoration(hintText: 'أو اكتب وش أكلت'),
+              onSubmitted: (t) => Navigator.pop(ctx, t.trim()),
+            ),
+            const SizedBox(height: 12),
+            PrimaryButton(
+              label: 'سجّل',
+              onPressed: () {
+                final t = ctrl.text.trim();
+                Navigator.pop(
+                  ctx,
+                  t.isEmpty || size == null ? t : '$t · $size',
+                );
+              },
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -224,9 +222,17 @@ Future<void> showSnackSheet(
   final now = ref.read(nowMinuteProvider);
   final today = ref.read(todayProvider);
   final m = date == today ? now : 16 * 60;
-  final list = [...snacksOf(ref.read(appDataProvider).meta, date), (m, v)]
-    ..sort((a, b) => a.$1.compareTo(b.$1));
+  final before = snacksOf(ref.read(appDataProvider).meta, date);
+  final list = [...before, (m, v)]..sort((a, b) => a.$1.compareTo(b.$1));
   await _saveSnacks(ref, date, list);
+  if (context.mounted) {
+    toast(
+      context,
+      'سجّلنا «$v» ✓',
+      actionLabel: 'تراجع',
+      onAction: () => _saveSnacks(ref, date, before),
+    );
+  }
 }
 
 /// سطر سناك في الجدول.
@@ -273,9 +279,15 @@ class SnackTile extends ConsumerWidget {
               visualDensity: VisualDensity.compact,
               icon: Icon(Icons.close, size: 16, color: c.muted),
               onPressed: () {
-                final list = [...snacksOf(ref.read(appDataProvider).meta, date)]
-                  ..removeAt(entry.index);
+                final before = snacksOf(ref.read(appDataProvider).meta, date);
+                final list = [...before]..removeAt(entry.index);
                 _saveSnacks(ref, date, list);
+                toast(
+                  context,
+                  'انحذف',
+                  actionLabel: 'تراجع',
+                  onAction: () => _saveSnacks(ref, date, before),
+                );
               },
             ),
           ],

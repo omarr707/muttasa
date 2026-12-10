@@ -30,6 +30,10 @@ class GoalEditor extends ConsumerStatefulWidget {
 
 class _GoalEditorState extends ConsumerState<GoalEditor> {
   late final _title = TextEditingController(text: widget.goal?.title ?? '');
+  final _titleKey = GlobalKey();
+  final _targetKey = GlobalKey();
+  final _titleFocus = FocusNode();
+  final _targetFocus = FocusNode();
   late final _target = TextEditingController(
     text: widget.goal == null ? '' : '${widget.goal!.target}',
   );
@@ -41,6 +45,8 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
 
   @override
   void dispose() {
+    _titleFocus.dispose();
+    _targetFocus.dispose();
     _title.dispose();
     _target.dispose();
     _unit.dispose();
@@ -98,160 +104,163 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
         (_metric != GoalMetric.pages && _metric != GoalMetric.sessions ||
             _link != null);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(editing ? 'عدّل الهدف' : 'هدف جديد')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          children: [
-            if (!editing) ...[
-              const FieldLabel('أفكار جاهزة'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var i = 0; i < goalTemplates.length; i++)
-                    ChoiceChip(
-                      label: Text(nums(goalTemplates[i].title)),
-                      selected: _template == i,
-                      showCheckmark: false,
-                      onSelected: (_) => _applyTemplate(i, today),
-                    ),
-                ],
-              ),
-            ],
-            const FieldLabel('اسم الهدف'),
-            TextField(
-              controller: _title,
-              decoration: const InputDecoration(
-                hintText: 'مثلًا: أقرأ 12 كتاب هالسنة',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const FieldLabel('نقيسه بـ'),
-            ChoiceChips<GoalMetric>(
-              values: GoalMetric.pickable,
-              label: (m) => m.label,
-              selected: (m) => m == _metric,
-              onSelected: (m) => setState(() {
-                _metric = m;
-                if (!m.linkable) _link = null;
-                if (m.linkable && m != GoalMetric.books && _link == null) {
-                  _link = habits.isEmpty ? null : habits.first.key;
-                }
-              }),
-            ),
-            const FieldLabel('الرقم المطلوب'),
-            TextField(
-              controller: _target,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                suffixText: _metric == GoalMetric.count
-                    ? _unit.text
-                    : (_metric == GoalMetric.money ? currency : _metric.unit),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            if (_metric == GoalMetric.count) ...[
-              const FieldLabel('الوحدة'),
-              TextField(
-                controller: _unit,
-                decoration: const InputDecoration(hintText: 'حديث، دورة، مرة'),
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('له موعد'),
-              subtitle: Text(
-                _due == null
-                    ? 'بدون موعد نعرض كم باقي فقط'
-                    : '${fmtDue(_due!, today)} · نقارن وين وصلت بوين المفروض تكون',
-              ),
-              value: _due != null,
-              onChanged: (v) => setState(() => _due = v ? today.add(90) : null),
-            ),
-            if (_due != null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SmallButton(
-                  icon: Icons.event_outlined,
-                  label: fmtDayLong(_due!),
-                  onTap: () async {
-                    final d = await showDatePicker(
-                      context: context,
-                      firstDate: today.at(0),
-                      lastDate: today.add(365 * 5).at(0),
-                      initialDate: _due!.at(0),
-                      helpText: 'موعد الهدف',
-                    );
-                    if (d != null) setState(() => _due = Day.fromDateTime(d));
-                  },
-                ),
-              ),
-            if (_metric.linkable) ...[
-              const FieldLabel('العادة اللي تغذيه'),
-              if (habits.isEmpty)
-                Text(
-                  _metric == GoalMetric.pages
-                      ? 'أضف عادة فيها متابعة صفحات من «روتيني» ← المكتبة.'
-                      : 'أضف عادة من «روتيني» ← المكتبة أولًا.',
-                  style: TextStyle(color: c.warn),
-                )
-              else
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (_metric == GoalMetric.books)
-                      ChoiceChip(
-                        label: const Text('بدون'),
-                        selected: _link == null,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _link = null),
-                      ),
-                    for (final r in habits)
-                      ChoiceChip(
-                        label: Text((r.config as FlexConfig).title),
-                        selected: _link == r.key,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _link = r.key),
-                      ),
-                  ],
+    final needs = <Need>[
+      if (_title.text.trim().isEmpty)
+        Need(_titleKey, 'اسم الهدف', focus: _titleFocus),
+      if ((_targetValue ?? 0) <= 0)
+        Need(_targetKey, 'الرقم المطلوب', focus: _targetFocus),
+    ];
+    return FormPage(
+      title: editing ? 'عدّل الهدف' : 'هدف جديد',
+      saveLabel: 'احفظ',
+      needs: needs,
+      onSave: canSave ? () => _save(today) : null,
+      children: [
+        if (!editing) ...[
+          const FieldLabel('أفكار جاهزة'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < goalTemplates.length; i++)
+                ChoiceChip(
+                  label: Text(nums(goalTemplates[i].title)),
+                  selected: _template == i,
+                  showCheckmark: false,
+                  onSelected: (_) => _applyTemplate(i, today),
                 ),
             ],
-            const SizedBox(height: 12),
-            Text(switch (_metric) {
-              GoalMetric.pages =>
-                'تنحسب الصفحات اللي تسجلها في جلسات العادة من اليوم.',
-              GoalMetric.books =>
-                'كل ما تخلص كتاب اضغط «+١». العادة تبيّن لك وين تقرأ.',
-              GoalMetric.sessions => 'تنحسب كل جلسة «تمت» للعادة من اليوم.',
-              GoalMetric.money =>
-                'ينحسب مجموع ما سجّلته من ادخار، من بطاقة يوم الراتب أو يدويًا.',
-              _ => 'تسجّله بنفسك من بطاقة الهدف.',
-            }, style: T.meta.copyWith(color: c.muted, fontSize: 12.5)),
-            const SizedBox(height: 24),
-            PrimaryButton(
-              label: 'احفظ',
-              onPressed: canSave ? () => _save(today) : null,
-            ),
-            if (editing) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () async {
-                  await ref
-                      .read(appDataProvider.notifier)
-                      .deleteGoal(widget.goal!.id);
-                  if (context.mounted) Navigator.pop(context);
-                },
-                child: Text('احذف الهدف', style: TextStyle(color: c.warn)),
-              ),
-            ],
-          ],
+          ),
+        ],
+        const FieldLabel('اسم الهدف'),
+        TextField(
+          key: _titleKey,
+          focusNode: _titleFocus,
+          controller: _title,
+          decoration: const InputDecoration(
+            hintText: 'مثلًا: أقرأ 12 كتاب هالسنة',
+          ),
+          onChanged: (_) => setState(() {}),
         ),
-      ),
+        const FieldLabel('نقيسه بـ'),
+        ChoiceChips<GoalMetric>(
+          values: GoalMetric.pickable,
+          label: (m) => m.label,
+          selected: (m) => m == _metric,
+          onSelected: (m) => setState(() {
+            _metric = m;
+            if (!m.linkable) _link = null;
+            if (m.linkable && m != GoalMetric.books && _link == null) {
+              _link = habits.isEmpty ? null : habits.first.key;
+            }
+          }),
+        ),
+        const FieldLabel('الرقم المطلوب'),
+        TextField(
+          key: _targetKey,
+          focusNode: _targetFocus,
+          controller: _target,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            suffixText: _metric == GoalMetric.count
+                ? _unit.text
+                : (_metric == GoalMetric.money ? currency : _metric.unit),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_metric == GoalMetric.count) ...[
+          const FieldLabel('الوحدة'),
+          TextField(
+            controller: _unit,
+            decoration: const InputDecoration(hintText: 'حديث، دورة، مرة'),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('له موعد'),
+          subtitle: Text(
+            _due == null
+                ? 'بدون موعد نعرض كم باقي فقط'
+                : '${fmtDue(_due!, today)} · نقارن وين وصلت بوين المفروض تكون',
+          ),
+          value: _due != null,
+          onChanged: (v) => setState(() => _due = v ? today.add(90) : null),
+        ),
+        if (_due != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SmallButton(
+              icon: Icons.event_outlined,
+              label: fmtDayLong(_due!),
+              onTap: () async {
+                final d = await showDatePicker(
+                  context: context,
+                  firstDate: today.at(0),
+                  lastDate: today.add(365 * 5).at(0),
+                  initialDate: _due!.at(0),
+                  helpText: 'موعد الهدف',
+                );
+                if (d != null) setState(() => _due = Day.fromDateTime(d));
+              },
+            ),
+          ),
+        if (_metric.linkable) ...[
+          const FieldLabel('العادة اللي تغذيه'),
+          if (habits.isEmpty)
+            Text(
+              _metric == GoalMetric.pages
+                  ? 'أضف عادة فيها متابعة صفحات من «روتيني» ← المكتبة.'
+                  : 'أضف عادة من «روتيني» ← المكتبة أولًا.',
+              style: TextStyle(color: c.warn),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_metric == GoalMetric.books)
+                  ChoiceChip(
+                    label: const Text('بدون'),
+                    selected: _link == null,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _link = null),
+                  ),
+                for (final r in habits)
+                  ChoiceChip(
+                    label: Text((r.config as FlexConfig).title),
+                    selected: _link == r.key,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _link = r.key),
+                  ),
+              ],
+            ),
+        ],
+        const SizedBox(height: 12),
+        Text(switch (_metric) {
+          GoalMetric.pages =>
+            'تنحسب الصفحات اللي تسجلها في جلسات العادة من اليوم.',
+          GoalMetric.books =>
+            'كل ما تخلص كتاب اضغط «+${nums(1)}». العادة تبيّن لك وين تقرأ.',
+          GoalMetric.sessions => 'تنحسب كل جلسة «تمت» للعادة من اليوم.',
+          GoalMetric.money =>
+            'ينحسب مجموع ما سجّلته من ادخار، من بطاقة يوم الراتب أو يدويًا.',
+          _ => 'تسجّله بنفسك من بطاقة الهدف.',
+        }, style: T.meta.copyWith(color: c.muted, fontSize: 12.5)),
+        if (editing) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () async {
+              await ref
+                  .read(appDataProvider.notifier)
+                  .deleteGoal(widget.goal!.id);
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: Text('احذف الهدف', style: TextStyle(color: c.warn)),
+          ),
+        ],
+      ],
     );
   }
 

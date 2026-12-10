@@ -1,4 +1,5 @@
 import 'contacts.dart';
+import 'moves.dart';
 import 'partner.dart';
 import 'season.dart';
 import 'day.dart';
@@ -232,9 +233,57 @@ class ScheduleEngine {
       // الوردية الليلية تبقى كما هي، والباقي يأخذ دوام رمضان.
       final night = periods.where((p) => p.crossesMidnight).toList();
       if (night.isNotEmpty) return night;
-      return [WorkPeriod(_season.ramadanWorkStart, _season.ramadanWorkEnd)];
+      return _actual(d, [
+        WorkPeriod(_season.ramadanWorkStart, _season.ramadanWorkEnd),
+      ], follow: work.leaveFollowsArrive);
     }
-    return periods;
+    return _actual(d, periods, follow: work.leaveFollowsArrive);
+  }
+
+  /// الدوام الثابت مع «وصلت» و«طلعت» الفعلية: الوصول يحرّك البداية،
+  /// والطلعة تحرّك النهاية. الاستراحة تبقى إذا ظلّت داخل الفترة.
+  /// [follow]: الخروج يتبع الوصول (نفس عدد الساعات من وقت ما وصلت).
+  List<WorkPeriod> _actual(
+    Day d,
+    List<WorkPeriod> periods, {
+    bool follow = false,
+  }) {
+    final a = _override(d, workArriveKey)?.start;
+    final l = _override(d, workLeaveKey)?.start;
+    if ((a == null && l == null) || periods.isEmpty) return periods;
+    final first = periods.first;
+    final last = periods.last;
+    WorkPeriod fit(WorkPeriod p, int start, int end) {
+      final keep = p.hasBreak && p.breakStart! >= start && p.breakEnd! <= end;
+      return WorkPeriod(
+        start,
+        end,
+        breakStart: keep ? p.breakStart : null,
+        breakEnd: keep ? p.breakEnd : null,
+      );
+    }
+
+    final out = [...periods];
+    if (a != null && !first.crossesMidnight) {
+      if (follow && periods.length == 1) {
+        final len = first.end - first.start;
+        final start = a.clamp(0, minutesPerDay - len - 1);
+        // الاستراحة تبقى على وقتها لو ظلّت داخل الدوام.
+        out[0] = fit(first, start, start + len);
+      } else {
+        final end = first.end;
+        out[0] = fit(first, a.clamp(0, end - 15), end);
+      }
+    }
+    if (l != null && !last.crossesMidnight) {
+      final p = out.last;
+      out[out.length - 1] = fit(
+        p,
+        p.start,
+        l.clamp(p.start + 15, minutesPerDay - 1),
+      );
+    }
+    return out;
   }
 
   /// الصيام المتقطع ليوم [d] (null = ما فيه). رمضان يغطّي عليه.
@@ -301,6 +350,17 @@ class ScheduleEngine {
       return 'وصلت ${fmtTime(p.start)} · طلعت ${fmtTime(p.end)}';
     }
     return 'وصلت ${fmtTime(p.start)} · تطلع ${fmtTime(p.end)}';
+  }
+
+  String? _fixedWorkSubtitle(Day d, bool hasBreak) {
+    final a = arrivedAt(d);
+    final l = _override(d, workLeaveKey)?.start;
+    final parts = [
+      if (a != null) 'وصلت ${fmtTime(a)}',
+      if (l != null) 'طلعت ${fmtTime(l)}',
+    ];
+    if (parts.isNotEmpty) return parts.join(' · ');
+    return hasBreak ? 'الاستراحة داخلها وقت متاح' : null;
   }
 
   DayOverride? _override(Day d, String key) =>
@@ -405,7 +465,7 @@ class ScheduleEngine {
             title: work.title,
             subtitle: work.flexible
                 ? _flexWorkSubtitle(d, work, p)
-                : (brk == null ? null : 'الاستراحة داخلها وقت متاح'),
+                : _fixedWorkSubtitle(d, brk != null),
             icon: 'work',
             estimated: work.flexible && arrivedAt(d) == null,
             start: p.start,
@@ -432,6 +492,50 @@ class ScheduleEngine {
         } else {
           busy.add(
             Busy(Span(p.start, end), BusyKind.work, work.title, key: 'work#$i'),
+          );
+        }
+      }
+    }
+    // الطريق: قبل أول فترة وبعد آخر فترة. يحجز الوقت ويطلع سطر خفيف.
+    int? commuteStart;
+    if (work != null && !workOff && work.hasCommute) {
+      final periods = workPeriodsOn(d, work);
+      if (periods.isNotEmpty) {
+        final first = periods.first.start;
+        final last = periods.last;
+        if (work.commuteTo > 0 && first - work.commuteTo >= 0) {
+          commuteStart = first - work.commuteTo;
+          busy.add(Busy(Span(commuteStart, first), BusyKind.fixed, 'الطريق'));
+          lines.add(
+            ReminderLine(
+              key: commuteLineKey(true, work.commute),
+              kind: LineKind.commute,
+              minute: commuteStart,
+              title: 'الطريق للدوام',
+              subtitle: '${work.commuteTo}',
+              done:
+                  arrivedAt(d) != null ||
+                  _log(d, commuteLineKey(true, work.commute))?.status ==
+                      ItemStatus.done,
+            ),
+          );
+        }
+        final back = last.end + work.commuteBack;
+        if (work.commuteBack > 0 &&
+            !last.crossesMidnight &&
+            back <= minutesPerDay) {
+          busy.add(Busy(Span(last.end, back), BusyKind.fixed, 'الطريق'));
+          lines.add(
+            ReminderLine(
+              key: commuteLineKey(false, work.commute),
+              kind: LineKind.commute,
+              minute: last.end,
+              title: 'الطريق للبيت',
+              subtitle: '${work.commuteBack}',
+              done:
+                  _log(d, commuteLineKey(false, work.commute))?.status ==
+                  ItemStatus.done,
+            ),
           );
         }
       }
@@ -1063,11 +1167,12 @@ class ScheduleEngine {
           'work' => firstWork?.start,
           // الطريق: قبل الدوام مباشرة (أو بعده لو ما فيه وقت قبل).
           'commute' =>
-            firstWork == null
-                ? null
-                : (firstWork.start - f.duration >= dayWake
-                      ? firstWork.start - f.duration
-                      : workSpans.last.end),
+            commuteStart ??
+                (firstWork == null
+                    ? null
+                    : (firstWork.start - f.duration >= dayWake
+                          ? firstWork.start - f.duration
+                          : workSpans.last.end)),
           'walk' => walk?.start,
           _ => firstWork?.start,
         };
@@ -1228,6 +1333,51 @@ class ScheduleEngine {
         );
       }
     }
+    // الأدوية: سطر لكل موعد، مربوط بوجباتك أو ساعة ثابتة.
+    final meds = _ruleOfKind<MedsConfig>(rules);
+    if (meds != null) {
+      int? mealAt(List<String> keys, {bool end = false}) {
+        for (final k in keys) {
+          final m = withStatus.where((i) => i.key == k).firstOrNull;
+          if (m != null) return end ? m.end : m.start;
+        }
+        return null;
+      }
+
+      int at(MedTime t) => switch (t.anchor) {
+        MedAnchor.wake => dayWake + 5,
+        MedAnchor.breakfast =>
+          mealAt(['meal:breakfast', 'meal:suhoor']) ?? dayWake + 30,
+        MedAnchor.lunch =>
+          mealAt(['meal:lunch', 'meal:iftar'], end: true) ?? 14 * 60,
+        MedAnchor.dinner => mealAt(['meal:dinner', 'meal:iftar']) ?? 20 * 60,
+        MedAnchor.bed => (bed < minutesPerDay ? bed : minutesPerDay) - 15,
+        MedAnchor.fixed => t.minute ?? 9 * 60,
+      };
+      for (final m in meds.meds) {
+        if (!m.dueOn(d)) continue;
+        final mins = [for (final t in m.times) at(t)]..sort();
+        for (var k = 0; k < mins.length; k++) {
+          final key = medLineKey(m.id, k + 1);
+          final st = _log(d, key)?.status;
+          lines.add(
+            ReminderLine(
+              key: key,
+              kind: LineKind.med,
+              minute: mins[k].clamp(0, minutesPerDay - 1),
+              title: m.name,
+              subtitle: m.dose.isEmpty ? m.form.label : m.dose,
+              done: st == ItemStatus.done,
+              skipped: st == ItemStatus.skipped,
+              sound: m.tone.file,
+              important: m.important,
+              renag: m.renag,
+              hideName: m.hideName,
+            ),
+          );
+        }
+      }
+    }
     // التدوين: سؤال واحد قبل النوم بـ 20 د. اختياري وما يدخل في الإنجاز.
     if (input.settings.journal && bed < minutesPerDay && !nightShiftTonight) {
       lines.add(
@@ -1264,15 +1414,7 @@ class ScheduleEngine {
         if (q == null) {
           moved.add(l);
         } else if (q.end + 5 < bed - 20) {
-          moved.add(
-            ReminderLine(
-              key: l.key,
-              kind: l.kind,
-              minute: q.end + 5,
-              title: l.title,
-              done: l.done,
-            ),
-          );
+          moved.add(l.at(q.end + 5));
         }
       }
       lines
@@ -1950,8 +2092,38 @@ class ScheduleEngine {
       final prev = last[pid];
       if (prev == null || l.date.isAfter(prev)) last[pid] = l.date;
     }
-    Day lastOf(Person p) =>
-        last[p.id] ?? p.addedAt.add(-(p.interval ?? 7).round());
+    // اقتراح ما انسجّل يُحسب فرصة: الشخص كل أسبوعين ما يرجع الأسبوع
+    // الجاي لو تجاهلته، ينتظر دوره.
+    Day? suggested(Person p) {
+      final iv = p.interval ?? 0;
+      if (iv < 7 || ws.isBefore(_p.joinDay.weekStart.add(7))) return null;
+      for (var k = 1; k <= (iv / 7).ceil(); k++) {
+        final prev = ws.add(-7 * k);
+        if (prev.isBefore(_p.joinDay.weekStart)) break;
+        final week = contactWeek(prev);
+        for (var i = 6; i >= 0; i--) {
+          if (week[prev.add(i)]?.any((x) => x.id == p.id) ?? false) {
+            return prev.add(i);
+          }
+        }
+      }
+      return null;
+    }
+
+    Day lastOf(Person p) {
+      final done = last[p.id];
+      final seen = suggested(p);
+      if (done == null) {
+        // أول مرة: نوزّع اللي تكرارهم أسبوعين أو أكثر على الأسابيع بدل ما
+        // يجون كلهم نفس الأسبوع (أغلبهم ينضافون نفس اليوم).
+        final iv = (p.interval ?? 7).round();
+        final weeks = (iv / 7).floor();
+        final idx = input.people.indexOf(p);
+        final shift = weeks > 1 ? (idx % weeks) * 7 : 0;
+        return seen ?? p.addedAt.add(-iv + shift);
+      }
+      return seen != null && seen.isAfter(done) ? seen : done;
+    }
     var allowed = [
       for (var i = 0; i < 7; i++)
         if (!c.excludedDays.contains(ws.add(i).weekday)) i,
@@ -1964,12 +2136,28 @@ class ScheduleEngine {
 
     bool isWeekend(Day d) => _p.weekend.contains(d.weekday);
 
+    // حد اليوم يشمل الكل (الوالدين وغيرهم)، والوالدين معًا يُحسبون بطاقة
+    // وحدة لأنهم يندمجون في يومهم. الزيارة الثابتة ما تُحسب.
+    final cap = c.maxPerDay.clamp(1, 10);
+    final fixed = <String>{};
+    String unit(Person p) => _parentPair.contains(p.id) ? 'parents' : p.id;
+    bool room(Day d, Person p) {
+      final l = out[d] ?? const <Person>[];
+      if (l.any((x) => unit(x) == unit(p))) return true;
+      final units = {
+        for (final x in l)
+          if (!fixed.contains('${d.key}:${x.id}')) unit(x),
+      };
+      return units.length < cap;
+    }
+
     // الزيارة الثابتة: نفس اليوم كل أسبوع.
     for (final p in input.people) {
       final vd = p.visitDay;
       if (vd == null || p.times <= 0) continue;
       final d = ws.add((vd - ws.weekday + 7) % 7);
       put(d, p);
+      fixed.add('${d.key}:${p.id}');
       _wayCache['${d.key}:${p.id}'] = ContactWay.visit;
     }
 
@@ -1982,7 +2170,10 @@ class ScheduleEngine {
       final days = <int>[];
       while (t < 7) {
         var k = t.round();
-        while (k < 7 && !allowed.contains(k)) {
+        while (k < 7 &&
+            (!allowed.contains(k) ||
+                (!(out[ws.add(k)]?.any((x) => x.id == p.id) ?? false) &&
+                    !room(ws.add(k), p)))) {
           k++;
         }
         if (k >= 7) break;
@@ -2028,22 +2219,20 @@ class ScheduleEngine {
       put(day, visits[k]);
       _wayCache['${day.key}:${visits[k].id}'] = ContactWay.visit;
     }
-    final cap = c.maxPerDay.clamp(1, 10);
-    int load(int i) => (out[ws.add(i)] ?? const <Person>[])
-        .where((p) => (p.interval ?? 0) >= 7)
-        .length;
     final n = chosen.length;
     final len = allowed.length;
     for (var k = 0; k < n; k++) {
       final p = chosen[k];
-      final earliest = soon(p)
+      // أقرب يوم يحسب من آخر تواصل فعلي فقط، مو من اقتراح تجاهلته.
+      final done = last[p.id];
+      final earliest = soon(p) || done == null
           ? 0
-          : lastOf(p).add(every(p)).difference(ws).clamp(0, 6);
+          : done.add(every(p)).difference(ws).clamp(0, 6);
       final idx = ((k * len + len ~/ 2) ~/ n).clamp(0, len - 1);
       int? slot;
       for (var j = 0; j < len; j++) {
         final cand = allowed[(idx + j) % len];
-        if (cand >= earliest && load(cand) < cap) {
+        if (cand >= earliest && room(ws.add(cand), p)) {
           slot = cand;
           break;
         }
@@ -2057,6 +2246,27 @@ class ScheduleEngine {
   }
 
   final _wayCache = <String, ContactWay>{};
+
+  /// الأم والأب (إذا الاثنين في القائمة): يندمجون في بطاقة وحدة لما يجون
+  /// نفس اليوم بنفس الطريقة (اتصال أو زيارة).
+  late final Set<String> _parentPair = () {
+    final ps = [
+      for (final p in input.people)
+        if (p.relation == Relation.parent && p.times > 0) p.id,
+    ];
+    return ps.length == 2 ? ps.toSet() : const <String>{};
+  }();
+
+  /// آخر تواصل مسجّل مع الشخص قبل [d].
+  Day? lastContact(Person p, Day d) {
+    Day? last;
+    for (final l in input.logs.values) {
+      if (l.itemKey != p.itemKey || l.status != ItemStatus.done) continue;
+      if (!l.date.isBefore(d)) continue;
+      if (last == null || l.date.isAfter(last)) last = l.date;
+    }
+    return last;
+  }
 
   /// الطريقة حسب الدورة: رقم المرة منذ الإضافة على نمط التوزيع.
   ContactWay _wayAt(Person p, Day d) {
@@ -2190,19 +2400,46 @@ class ScheduleEngine {
       c.windowStart.clamp(wake, bed.clamp(0, minutesPerDay)),
       c.windowEnd.clamp(wake, bed.clamp(0, minutesPerDay)),
     );
-    for (final p in contactWeek(d)[d] ?? const <Person>[]) {
+    ContactWay wayOf(Person p) {
       var way = contactWay(p, d);
       if (way == ContactWay.call && !c.calls) way = ContactWay.message;
       if (way == ContactWay.message && !c.messages) way = ContactWay.call;
-      final sub = '${p.relation.label} · ${p.freqLabel}';
+      return way;
+    }
+
+    // الوالدين نفس اليوم بنفس الطريقة (اتصال أو زيارة): بطاقة وحدة.
+    final today = [...contactWeek(d)[d] ?? const <Person>[]];
+    final pair = [
+      for (final p in today)
+        if (_parentPair.contains(p.id)) p,
+    ];
+    Person? partner;
+    if (pair.length == 2 &&
+        wayOf(pair[0]) == wayOf(pair[1]) &&
+        wayOf(pair[0]) != ContactWay.message) {
+      partner = pair[1];
+      today.remove(partner);
+    }
+    for (final p in today) {
+      final way = wayOf(p);
+      final both = partner != null && p.id == pair[0].id;
+      final name = both ? '${p.name} و${partner.name}' : p.name;
+      final key = both ? 'contact:${p.id}+${partner.id}' : p.itemKey;
+      final last = lastContact(p, d);
+      final ago = last == null ? null : d.difference(last);
+      final sub = both
+          ? p.relation.label
+          : ago == null
+          ? '${p.relation.label} · أول مرة'
+          : '${p.relation.label} · آخر تواصل ${daysAgoLabel(ago)}';
       if (way == ContactWay.visit) {
         final end = bed.clamp(0, minutesPerDay);
         final fixedVisit = p.visitDay == d.weekday;
         out.add(
           _Flex(
-            key: p.itemKey,
+            key: key,
             kind: ItemKind.contact,
-            title: 'زُر ${p.name}',
+            title: 'زُر $name',
             subtitle: fixedVisit ? 'زيارة ثابتة · ${p.relation.label}' : sub,
             icon: 'visit',
             duration: 60,
@@ -2224,9 +2461,9 @@ class ScheduleEngine {
       }
       final call = way == ContactWay.call;
       final flex = _Flex(
-        key: p.itemKey,
+        key: key,
         kind: ItemKind.contact,
-        title: call ? 'اتصل ب${p.name}' : 'أرسل إلى ${p.name}',
+        title: call ? 'اتصل ب$name' : 'أرسل إلى ${p.name}',
         subtitle: call ? sub : contactDraft(p, c.windowStart),
         icon: call ? 'call' : 'message',
         duration: call ? 15 : 5,
@@ -2533,8 +2770,8 @@ class ScheduleEngine {
       }
     }
     final breatheTitle = c.breatheMinutes == 1
-        ? 'تنفّس بعمق دقيقة'
-        : 'تنفّس بعمق ${c.breatheMinutes} دقائق';
+        ? 'تمرين تنفّس · دقيقة'
+        : 'تمرين تنفّس · ${c.breatheMinutes} دقائق';
     if (c.breathe && c.breatheDays.contains(d.weekday)) {
       for (final slot in BreatheSlot.values) {
         if (!c.breatheSlots.contains(slot)) continue;
@@ -2624,6 +2861,30 @@ class ScheduleEngine {
       }
     }
     out.sort((a, b) => a.minute.compareTo(b.minute));
+    // كل جلسة حركة موضوع مختلف، وداخل الدوام حركات مكتبية هادئة.
+    final works = items.where((i) => i.kind == ItemKind.work).toList();
+    bool inWork(int m) => works.any(
+      (w) => w.end > w.start ? m >= w.start && m < w.end : m >= w.start,
+    );
+    final standIdx = [
+      for (var i = 0; i < out.length; i++)
+        if (out[i].kind == LineKind.stand) i,
+    ];
+    final themes = moveThemesFor(d, [
+      for (final i in standIdx) inWork(out[i].minute),
+    ]);
+    for (var k = 0; k < standIdx.length; k++) {
+      final l = out[standIdx[k]];
+      final work = inWork(l.minute);
+      out[standIdx[k]] = ReminderLine(
+        key: l.key,
+        kind: l.kind,
+        minute: l.minute,
+        title: work ? 'حركة مكتبية قصيرة' : 'تمرين حركة قصير',
+        subtitle: moveSubtitle(themes[k], atWork: work),
+        done: l.done,
+      );
+    }
     return out;
   }
 }

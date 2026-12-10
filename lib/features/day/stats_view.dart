@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../progress/plus_offer.dart';
+import '../progress/analyst.dart' show AnalystCard;
+import '../progress/week_summary.dart';
 import 'package:schedule_core/schedule_core.dart';
+import '../settings/plus_page.dart' show requirePlus;
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart' show FxSound;
 import '../../state/providers.dart';
 import 'sleep_log.dart' show SleepWeekCard;
-import 'night.dart' show JournalPage;
 import 'report_view.dart';
 import 'week_health_time.dart';
 
@@ -24,15 +27,16 @@ const categoryLabels = {
 enum _Range { week, month, year }
 
 /// الإحصائيات: الأسبوع، و«تقرير الالتزام» الشهري والسنوي.
-class StatsView extends StatefulWidget {
+class StatsView extends ConsumerStatefulWidget {
   const StatsView({super.key, required this.date});
   final Day date;
   @override
-  State<StatsView> createState() => _StatsViewState();
+  ConsumerState<StatsView> createState() => _StatsViewState();
 }
 
-class _StatsViewState extends State<StatsView> {
+class _StatsViewState extends ConsumerState<StatsView> {
   var _range = _Range.week;
+  var _more = false;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -42,9 +46,13 @@ class _StatsViewState extends State<StatsView> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Segmented<_Range>(
           values: _Range.values,
-          labels: const ['الأسبوع', 'شهري', 'سنوي'],
+          labels: const ['أسبوع', 'شهر', 'سنة'],
           selected: _range,
-          onChanged: (r) => setState(() => _range = r),
+          // الشهر والسنة من بلس.
+          onChanged: (r) {
+            if (r != _Range.week && !requirePlus(context, ref)) return;
+            setState(() => _range = r);
+          },
           small: true,
         ),
       ),
@@ -52,29 +60,39 @@ class _StatsViewState extends State<StatsView> {
         _Range.week => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const PlusOfferCard(),
             _WeekStats(date: widget.date),
-            HealthWeekSection(date: widget.date),
-            TimeWeekSection(date: widget.date),
+            const AnalystCard(),
+            WeekSummary(date: widget.date),
+            // التفاصيل (الصحة، الوقت، النوم) مطويّة عشان الصفحة ما تطول.
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: SleepWeekCard(date: widget.date),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: MCard(
-                onTap: () => Navigator.of(context, rootNavigator: true).push(
-                  MaterialPageRoute<void>(builder: (_) => const JournalPage()),
-                ),
-                child: const Row(
+                onTap: () => setState(() => _more = !_more),
+                child: Row(
                   children: [
-                    Icon(Icons.edit_note),
-                    SizedBox(width: 10),
-                    Expanded(child: Text('دفتري', style: T.cardTitle)),
-                    Icon(Icons.chevron_right),
+                    const Icon(Icons.insights_outlined),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'تفاصيل الأسبوع: الصحة، الوقت، النوم',
+                        style: T.cardTitle,
+                      ),
+                    ),
+                    Icon(_more ? Icons.expand_less : Icons.expand_more),
                   ],
                 ),
               ),
             ),
+            if (_more) ...[
+              HealthWeekSection(date: widget.date),
+              TimeWeekSection(date: widget.date),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: SleepWeekCard(date: widget.date),
+              ),
+            ],
+            const SizedBox(height: 120),
           ],
         ),
         _Range.month => CommitmentReport(
@@ -126,7 +144,7 @@ class _WeekStats extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${nums(soFar.percent)}٪',
+                    soFar.total == 0 ? '—' : '${nums(soFar.percent)}٪',
                     style: const TextStyle(
                       fontFamily: fontDisplay,
                       fontWeight: FontWeight.w600,
@@ -164,7 +182,11 @@ class _WeekStats extends ConsumerWidget {
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             Text(
-                              future ? '' : '${nums(pr.percent)}٪',
+                              future
+                                  ? ''
+                                  : pr.total == 0
+                                  ? '—'
+                                  : '${nums(pr.percent)}٪',
                               style: TextStyle(fontSize: 11, color: c.muted),
                             ),
                             const SizedBox(height: 4),

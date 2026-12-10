@@ -40,6 +40,7 @@ Future<void> showDayReview(BuildContext context, Day date) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       backgroundColor: NightInk.bg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -77,19 +78,8 @@ class _Review extends ConsumerWidget {
 
     return ListView(
       controller: scroll,
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: [
-        Center(
-          child: Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: NightInk.line,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
         Text(
           'مراجعة اليوم',
           style: T.cardTitle.copyWith(color: NightInk.ink, fontSize: 20),
@@ -136,6 +126,8 @@ class _Review extends ConsumerWidget {
               color: open == 0 ? NightInk.good : NightInk.muted,
             ),
           ),
+        const SizedBox(height: 16),
+        _MoodBlock(date: date),
         const SizedBox(height: 12),
         SizedBox(
           height: 48,
@@ -215,7 +207,7 @@ class _ReviewRow extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           _Choice(
-            label: 'سوّيتها',
+            label: 'تمّ',
             icon: Icons.check,
             on: done,
             onColor: NightInk.good,
@@ -274,4 +266,148 @@ class _Choice extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// المزاج والطاقة: سؤال واحد اختياري آخر اليوم. مطفي افتراضيًا،
+/// ونقترحه مرة وحدة هنا.
+const moodEnabledKey = 'mood.enabled';
+String moodKey(Day d) => 'mood.${d.key}';
+String energyKey(Day d) => 'energy.${d.key}';
+
+const moodFaces = [
+  Icons.sentiment_very_dissatisfied,
+  Icons.sentiment_dissatisfied,
+  Icons.sentiment_neutral,
+  Icons.sentiment_satisfied,
+  Icons.sentiment_very_satisfied,
+];
+const energyLabels = ['تعبان', 'عادي', 'نشيط'];
+const moodLabels = ['صعب', 'متعب', 'عادي', 'حلو', 'رائع'];
+
+class _MoodBlock extends ConsumerWidget {
+  const _MoodBlock({required this.date});
+  final Day date;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meta = ref.watch(appDataProvider.select((d) => d.meta));
+    final ctrl = ref.read(appDataProvider.notifier);
+    final on = meta[moodEnabledKey];
+    if (on == '0') return const SizedBox.shrink();
+    Widget box(List<Widget> children) => Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: NightInk.card,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+    if (on != '1') {
+      return box([
+        Text(
+          'تبغى تسجّل مزاجك آخر كل يوم؟',
+          style: T.cardTitle.copyWith(color: NightInk.ink),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'ضغطة وحدة، وبعد أسبوعين نوريك وش يأثر عليه (النوم، الالتزام…).',
+          style: T.meta.copyWith(color: NightInk.muted),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: NightInk.accent,
+                  foregroundColor: NightInk.onAccent,
+                ),
+                onPressed: () => ctrl.setMeta(moodEnabledKey, '1'),
+                child: const Text('إيه'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextButton(
+                style: TextButton.styleFrom(foregroundColor: NightInk.muted),
+                onPressed: () => ctrl.setMeta(moodEnabledKey, '0'),
+                child: const Text('لا، شكرًا'),
+              ),
+            ),
+          ],
+        ),
+      ]);
+    }
+    final mood = int.tryParse(meta[moodKey(date)] ?? '');
+    final energy = int.tryParse(meta[energyKey(date)] ?? '');
+    return box([
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'كيف كان يومك؟',
+              style: T.cardTitle.copyWith(color: NightInk.ink),
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: NightInk.muted,
+              visualDensity: VisualDensity.compact,
+            ),
+            onPressed: () => ctrl.setMeta(moodEnabledKey, '0'),
+            child: const Text('أوقفه'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (var k = 0; k < 5; k++)
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                Fx.tap();
+                ctrl.setMeta(moodKey(date), '${k + 1}');
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Column(
+                  children: [
+                    Icon(
+                      moodFaces[k],
+                      size: mood == k + 1 ? 38 : 32,
+                      color: mood == k + 1 ? NightInk.accent : NightInk.muted,
+                    ),
+                    Text(
+                      moodLabels[k],
+                      style: T.micro.copyWith(
+                        color: mood == k + 1 ? NightInk.ink : NightInk.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Text('طاقتك؟', style: T.meta.copyWith(color: NightInk.muted)),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (var k = 0; k < 3; k++)
+            ChoiceChip(
+              label: Text(energyLabels[k]),
+              selected: energy == k + 1,
+              onSelected: (_) => ctrl.setMeta(energyKey(date), '${k + 1}'),
+            ),
+        ],
+      ),
+    ]);
+  }
 }

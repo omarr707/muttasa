@@ -175,7 +175,7 @@ class QuitSection extends ConsumerWidget {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right, color: c.lineStrong),
+                EnterChevron(color: c.lineStrong),
               ],
             ),
           ),
@@ -260,7 +260,7 @@ class _QuitCard extends ConsumerWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: c.lineStrong),
+            EnterChevron(color: c.lineStrong),
           ],
         ),
       ),
@@ -1202,7 +1202,7 @@ class _UrgeSheetState extends ConsumerState<_UrgeSheet>
             PrimaryButton(
               label: _running
                   ? 'عدّت الرغبة'
-                  : (_saved != null ? 'تم' : 'ابدأ'),
+                  : (_saved != null ? 'تمّ' : 'ابدأ'),
               onPressed: _running
                   ? _passed
                   : (_saved != null ? () => Navigator.pop(context) : _start),

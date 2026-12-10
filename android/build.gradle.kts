@@ -19,6 +19,16 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// فحص lint في إضافة in_app_purchase_android يطيح بسبب خلل في lint نفسه
+// (NoSuchMethodError في JavaDocParser)، فنوقف lintVital لمكتبات الإضافات.
+subprojects {
+    if (name != "app") {
+        tasks.matching { it.name.startsWith("lintVital") }.configureEach {
+            enabled = false
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

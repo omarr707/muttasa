@@ -2,11 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'parent_frame.dart' show isContainer;
 import '../../core/icons.dart';
 import '../../core/theme.dart';
+import '../../core/pickers.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../logs/log_page.dart' show openLogPage;
+import '../logs/logs.dart' show hasLogPage, seriesIdOf;
+import '../../services/notifications.dart' show alarmMetaKey;
+import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
+import 'sleep_now.dart' show showSleepNowSheet;
+import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
 
 class _Action {
   const _Action(this.icon, this.label, this.run, {this.danger = false});
@@ -27,6 +35,7 @@ Future<void> showItemSheet(
   final ctrl = ref.read(appDataProvider.notifier);
   final today = ref.read(todayProvider);
   final isFuture = date.isAfter(today);
+  final nowM = ref.read(nowMinuteProvider);
   final actions = <_Action>[];
   final i = item;
 
@@ -49,10 +58,144 @@ Future<void> showItemSheet(
 
   if (i.kind == ItemKind.work) {
     final off = ref.read(dayPlanProvider(date)).workOff;
+    final engine = ref.read(engineProvider);
+    final flexible = engine
+        .rulesOn(date)
+        .map((r) => r.config)
+        .whereType<WorkConfig>()
+        .any((w) => w.flexible);
+    // الدوام الثابت: «وصلت» و«طلعت» الفعلية تعيد ترتيب اليوم حولها.
+    if (!off && !flexible && date == today) {
+      final now = ref.read(nowMinuteProvider);
+      // الوصول «المتوقع» بعد الغفوة مو وصول فعلي: «داومت الحين» يبقى.
+      final arrived = hasRealArrive(ref.read(appDataProvider), date)
+          ? engine.arrivedAt(date)
+          : null;
+      final leftKey = recordKey(date, workLeaveKey);
+      final left = ref.read(appDataProvider).overrides[leftKey]?.start;
+      Future<void> set(String key, int m, String why) => ctrl.setOverride(
+        DayOverride(date: date, itemKey: key, start: m, reason: why),
+      );
+      final follow = engine
+          .rulesOn(date)
+          .map((r) => r.config)
+          .whereType<WorkConfig>()
+          .any((w) => w.leaveFollowsArrive);
+      // الخيارات حسب وقتك من الدوام: قبله، أثناءه، بعده (مو كلها دفعة وحدة).
+      final before = now < i.start;
+      final after = now >= i.end;
+      void arriveNow() {
+        final leave = (now + i.end - i.start) % minutesPerDay;
+        actions.add(
+          _Action(
+            Icons.login,
+            'داومت الحين (${fmtTime(now)})'
+            '${follow ? ' · تطلع ${fmtTime(leave)}' : ''}',
+            () => set(workArriveKey, now, 'وصلت'),
+          ),
+        );
+      }
+
+      void late() => actions.add(
+        _Action(Icons.schedule, 'بتأخر… (اختر متى توصل)', () async {
+          final m = await pickTime(
+            context,
+            initial: ((now > i.start ? now : i.start) + 30) ~/ 5 * 5,
+            title: 'متى بتوصل الدوام؟',
+          );
+          if (m != null) await set(workArriveKey, m, expectedArriveReason);
+        }),
+      );
+      void arriveOther() => actions.add(
+        _Action(
+          Icons.edit_calendar_outlined,
+          arrived == null ? 'داومت في وقت ثاني' : 'عدّل وقت وصولك',
+          () async {
+            final m = await pickTime(
+              context,
+              initial: arrived ?? i.start,
+              title: 'متى وصلت؟',
+            );
+            if (m != null) await set(workArriveKey, m, 'وصلت');
+          },
+        ),
+      );
+      void leaveNow() => actions.add(
+        _Action(
+          Icons.logout,
+          'طلعت الحين (${fmtTime(now)})',
+          () =>
+              set(workLeaveKey, now, now < i.end ? 'طلعت بدري' : 'طلعت متأخر'),
+        ),
+      );
+      void leaveOther() => actions.add(
+        _Action(
+          Icons.history,
+          left == null ? 'طلعت في وقت ثاني' : 'عدّل وقت طلوعك',
+          () async {
+            final m = await pickTime(
+              context,
+              initial: left ?? i.end % minutesPerDay,
+              title: 'متى طلعت؟',
+            );
+            if (m != null) await set(workLeaveKey, m, 'طلعت');
+          },
+        ),
+      );
+
+      if (before) {
+        // قبل الدوام: وصلت بدري، بتأخر، أو بغفى شوي.
+        arriveNow();
+        late();
+        actions.add(
+          _Action(
+            Icons.bedtime_outlined,
+            'بنام قيلولة قبل الدوام',
+            () => showSleepNowSheet(context, ref),
+          ),
+        );
+      } else if (!after) {
+        // أثناء الدوام: ما سجلت وصولك؟ داومت/بتأخر. وصلت؟ طلعت بدري.
+        if (arrived == null) {
+          arriveNow();
+          late();
+          arriveOther();
+        } else {
+          if (left == null) leaveNow();
+          arriveOther();
+          if (left != null) leaveOther();
+        }
+      } else {
+        // بعد وقته: لسا هناك؟ متى بتطلع. أو طلعت الحين/في وقت ثاني.
+        if (left == null) {
+          actions.add(
+            _Action(Icons.work_history_outlined, 'إي، لسا في الدوام', () async {
+              final m = await pickTime(
+                context,
+                initial: (now + 30) ~/ 5 * 5,
+                title: 'متى بتطلع؟',
+              );
+              if (m != null) await set(workLeaveKey, m, 'طوّلت في الدوام');
+            }),
+          );
+          leaveNow();
+        }
+        leaveOther();
+        arriveOther();
+      }
+      if (arrived != null || left != null) {
+        actions.add(
+          _Action(Icons.undo, 'رجّع الدوام لوقته', () async {
+            await ctrl.clearOverride(date, workArriveKey);
+            await ctrl.clearOverride(date, workLeaveKey);
+          }),
+        );
+      }
+    }
     actions.add(
       _Action(
         Icons.beach_access_outlined,
-        off ? 'ألغِ إجازة اليوم' : 'إجازة من الدوام هذا اليوم',
+        off ? 'ألغِ غياب أو إجازة اليوم' : 'غياب أو إجازة اليوم',
         () => ctrl.setWorkOff(date, !off),
       ),
     );
@@ -74,12 +217,21 @@ Future<void> showItemSheet(
       actions.add(
         _Action(
           Icons.check_circle_outline,
-          'تمت',
+          'تمّ',
           () => ctrl.markDone(date, i),
         ),
       );
+      if (hasDetails(i)) {
+        actions.add(
+          _Action(
+            Icons.edit_note,
+            'تمّ وأضف تفاصيل',
+            () => openDetails(context, ref, i, date),
+          ),
+        );
+      }
       actions.add(
-        _Action(Icons.history, 'تمت في وقت آخر', () async {
+        _Action(Icons.history, 'تمّ في وقت ثاني', () async {
           final at = await pickTime(
             context,
             initial: i.start,
@@ -97,27 +249,23 @@ Future<void> showItemSheet(
           ),
         );
       }
-      actions.add(
-        _Action(
-          Icons.do_not_disturb_on_outlined,
-          'لم أنفّذها',
-          () => ctrl.setStatus(date, i, ItemStatus.notDone),
-        ),
-      );
+      // فات وقتها: «ما سوّيتها». قبل وقتها: «تخطَّ هذه المرة» تحت.
+      if (date.isBefore(today) || (date == today && nowM >= i.end)) {
+        actions.add(
+          _Action(
+            Icons.do_not_disturb_on_outlined,
+            'ما سوّيتها',
+            () => ctrl.setStatus(date, i, ItemStatus.notDone),
+          ),
+        );
+      }
     }
     if (!i.fixed || i.oneOffId != null) {
       actions.add(
         _Action(
           Icons.schedule_send_outlined,
-          'أجّل',
+          'أجّل أو انقل',
           () => showPostponeSheet(context, ref, i, date),
-        ),
-      );
-      actions.add(
-        _Action(
-          Icons.open_with,
-          'انقل إلى وقت آخر',
-          () => moveItemFlow(context, ref, i, date),
         ),
       );
     }
@@ -129,10 +277,11 @@ Future<void> showItemSheet(
           () => ctrl.skipFixedToday(date, i),
         ),
       );
-    } else if (i.track != TrackMode.auto) {
+    } else if (i.track != TrackMode.auto &&
+        !(date.isBefore(today) || (date == today && nowM >= i.end))) {
       actions.add(
         _Action(
-          Icons.remove_circle_outline,
+          Icons.event_busy_outlined,
           'تخطَّ هذه المرة',
           () => ctrl.setStatus(date, i, ItemStatus.skipped),
         ),
@@ -163,6 +312,43 @@ Future<void> showItemSheet(
         Icons.undo,
         'تراجع عن «${statusLabel(i, isToday: false, now: 0)}»',
         () => ctrl.undo(date, i.key),
+      ),
+    );
+  }
+
+  // «ذكّرني» أو «نبّهني»: منبّه قصير بدل الإشعار العادي لهذا النشاط.
+  {
+    final metaKey = alarmMetaKey(i.key);
+    final alarm = ref.read(appDataProvider).meta[metaKey] == 'alarm';
+    actions.add(
+      _Action(
+        alarm ? Icons.notifications_outlined : Icons.alarm,
+        alarm ? 'رجّعه تذكير عادي' : 'نبّهني بمنبّه قصير في وقته',
+        () async {
+          await ctrl.setMeta(metaKey, alarm ? '' : 'alarm');
+          if (context.mounted) {
+            toast(
+              context,
+              alarm ? 'صار تذكير عادي' : 'بنبّهك بصوت قصير وقت «${i.title}»',
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  // «افتح السجل»: لكل نشاط ينسجّل (قراءات، دواء، نوم، دوام، مؤقتات…).
+  if (hasLogPage(i, ref.read(appDataProvider))) {
+    actions.add(
+      _Action(
+        Icons.insights_outlined,
+        'افتح السجل',
+        () => openLogPage(
+          context,
+          id: seriesIdOf(i),
+          title: i.kind == ItemKind.work ? 'ساعات الدوام' : i.title,
+          icon: i.icon,
+        ),
       ),
     );
   }
@@ -257,7 +443,17 @@ Future<void> showPostponeSheet(
   final today = ref.read(todayProvider);
   final now = ref.read(nowMinuteProvider);
   final plan = ref.read(dayPlanProvider(date));
-  final hourSlot = date == today ? postponeHourSlot(plan, i, now) : null;
+  final hourSlot = date == today
+      ? postponeHourSlot(
+          plan,
+          i,
+          now,
+          frameKeys: {
+            for (final f in plan.items)
+              if (isContainer(f)) f.key,
+          },
+        )
+      : null;
   final recurring =
       i.ruleKey != null && i.oneOffId == null && i.carriedFrom == null;
   return showModalBottomSheet<void>(
@@ -351,55 +547,6 @@ Future<void> showPostponeSheet(
     ),
   );
 }
-
-/// اختيار يوم من الأسبوعين القادمين.
-Future<Day?> pickDay(
-  BuildContext context, {
-  required Day from,
-  int days = 14,
-}) => showModalBottomSheet<Day>(
-  useRootNavigator: true,
-  context: context,
-  builder: (ctx) {
-    final c = ctx.c;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'اختر اليوم',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var k = 0; k < days; k++)
-                  ActionChip(
-                    backgroundColor: c.card,
-                    label: Text(
-                      k == 0
-                          ? 'اليوم'
-                          : (k == 1
-                                ? 'بكرة'
-                                : nums(
-                                    '${arabicWeekdays[from.add(k).weekday]} ${from.add(k).day}/${from.add(k).month}',
-                                  )),
-                    ),
-                    onPressed: () => Navigator.pop(ctx, from.add(k)),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  },
-);
 
 /// النقل: المدة ثابتة. ConflictChecker يرد بالسبب مع أقرب وقت فاضٍ.
 /// المتكرر: بعد النقل نسأل «هذه المرة فقط» أو «من اليوم فصاعدًا».
@@ -573,102 +720,4 @@ Future<Map<String, int>?> askReflow(
     'keep' => const {},
     _ => null,
   };
-}
-
-/// «سجّل تقدمي»: نطاق الصفحات. الصفحات تُحسب للهدف حتى لو الجلسة جزئية.
-Future<void> showPagesSheet(
-  BuildContext context,
-  WidgetRef ref,
-  PlanItem i,
-  Day date,
-) {
-  var from = i.log?.value ?? i.pagesFrom ?? 1;
-  var to = i.log?.value2 ?? i.pagesTo ?? from;
-  return showModalBottomSheet<void>(
-    useRootNavigator: true,
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) {
-        final c = ctx.c;
-        Widget stepper(String label, int v, ValueChanged<int> on) => Expanded(
-          child: Column(
-            children: [
-              Text(label, style: TextStyle(color: c.ink2)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    onPressed: () => on(v + 1),
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
-                  Text(
-                    nums(v),
-                    style: const TextStyle(
-                      fontFamily: fontDisplay,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: v > 1 ? () => on(v - 1) : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'سجّل تقدمك في ${i.book ?? i.title}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    stepper(
-                      'من صفحة',
-                      from,
-                      (v) => set(() {
-                        from = v;
-                        if (to < from) to = from;
-                      }),
-                    ),
-                    stepper(
-                      'إلى صفحة',
-                      to,
-                      (v) => set(() => to = v < from ? from : v),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${nums(to - from + 1)} صفحات',
-                  style: TextStyle(color: c.muted),
-                ),
-                const SizedBox(height: 12),
-                PrimaryButton(
-                  label: 'سجّل',
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ref
-                        .read(appDataProvider.notifier)
-                        .markDone(date, i, value: from, value2: to);
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    ),
-  );
 }

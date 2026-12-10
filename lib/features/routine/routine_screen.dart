@@ -10,6 +10,8 @@ import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show ContactsSettingsPage;
 import '../settings/season_screens.dart';
 import '../settings/settings_screen.dart' show pushPage;
+import '../settings/settings_gear.dart';
+import '../meds/meds.dart';
 import 'labels.dart';
 import 'preview.dart';
 import 'rule_editors.dart';
@@ -28,24 +30,15 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: [
-            const Text(
+            const TabTitle(
               'روتيني',
-              style: TextStyle(
-                fontFamily: fontDisplay,
-                fontWeight: FontWeight.w600,
-                fontSize: 19,
-              ),
-            ),
-            Text(
-              'تبني روتينك مرة، والتطبيق يحوّله لجدول كل يوم.',
-              style: TextStyle(color: c.ink2),
+              subtitle: 'تبني روتينك مرة، والتطبيق يحوّله لجدول كل يوم.',
             ),
             const SizedBox(height: 14),
             Segmented<_Tab>(
@@ -83,8 +76,11 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
               r.kind == RuleKind.klass,
         )
         .toList();
-    final habitRules = all.where((r) => !fixedRules.contains(r)).toList()
-      ..sort((a, b) => _order(a).compareTo(_order(b)));
+    final habitRules =
+        all
+            .where((r) => !fixedRules.contains(r) && r.kind != RuleKind.meds)
+            .toList()
+          ..sort((a, b) => _order(a).compareTo(_order(b)));
 
     return [
       const SectionTitle('التزاماتي'),
@@ -118,8 +114,9 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         expand: true,
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
-      const SectionTitle('ناسي'),
-      _PeopleTile(),
+      // صفحتين بسطر لكل وحدة (السيارة والتسوق صارت في «حقيبتي»).
+      const SectionTitle('أدويتي وناسي'),
+      SettingsGroup(children: [_MedsTile(), _PeopleTile()]),
       const SectionTitle('وش نتابع؟'),
       _TrackingGroup(rules: habitRules),
     ];
@@ -342,10 +339,12 @@ class _RuleTile extends ConsumerWidget {
     final paused = rule.pausedOn(today);
     final starts = rule.validFrom.isAfter(today);
     final track = switch (cfg) {
-      FlexConfig(:final track) => trackLabel(track),
-      PrayersConfig(:final track) => trackLabel(track),
-      AdhkarConfig() => trackLabel(TrackMode.confirm),
-      KidConfig() || ClassConfig() => 'تأكيد سريع',
+      // الافتراضي («تأكيد سريع») ما نكتبه: نعرض بس الطرق المختلفة.
+      FlexConfig(:final track) when track != TrackMode.confirm => trackLabel(
+        track,
+      ),
+      PrayersConfig(:final track) when track != TrackMode.confirm =>
+        trackLabel(track),
       _ => null,
     };
     return Padding(
@@ -608,7 +607,7 @@ class _PartnerTile extends ConsumerWidget {
                 : 'وزّعوا المشاوير، وأرسل جدول الأسبوع بواتساب',
             style: T.meta.copyWith(color: c.muted),
           ),
-          trailing: Icon(Icons.chevron_right, color: c.muted),
+          trailing: EnterChevron(color: c.muted),
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute<void>(builder: (_) => const PartnerPage())),
@@ -664,24 +663,37 @@ ClassConfig _commitmentPreset(CommitmentType t, Set<int> weekend) {
 }
 
 /// «ناسي»: الأشخاص وتكرار التواصل معهم (كانت في الإعدادات).
+class _MedsTile extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(engineProvider);
+    final meds = medsOf(ref).where((m) => !m.paused).toList();
+    return SettingsRow(
+      icon: Icons.medication_outlined,
+      title: 'أدويتي ومكمّلاتي',
+      subtitle: meds.isEmpty
+          ? 'ذكّرني بدوائي في وقته، بصوت خاص له'
+          : meds.map((m) => m.name).take(3).join('، '),
+      onTap: () => openMeds(context),
+    );
+  }
+}
+
+/// «سيارتي»: الصيانة بالكيلو أو بالشهور، والأوراق بتاريخها.
 class _PeopleTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final people = ref.watch(appDataProvider.select((d) => d.people));
     final on = ref.watch(appDataProvider.select((d) => d.contacts.enabled));
-    return SettingsGroup(
-      children: [
-        SettingsRow(
-          icon: Icons.forum_outlined,
-          title: 'التواصل مع الناس',
-          subtitle: !on
-              ? 'متوقف'
-              : people.isEmpty
-              ? 'ما أضفت أحد بعد'
-              : people.map((p) => p.name).take(3).join('، '),
-          onTap: () => pushPage(context, const ContactsSettingsPage()),
-        ),
-      ],
+    return SettingsRow(
+      icon: Icons.forum_outlined,
+      title: 'التواصل مع الناس',
+      subtitle: !on
+          ? 'متوقف'
+          : people.isEmpty
+          ? 'ما أضفت أحد بعد'
+          : people.map((p) => p.name).take(3).join('، '),
+      onTap: () => pushPage(context, const ContactsSettingsPage()),
     );
   }
 }

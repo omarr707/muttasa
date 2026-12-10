@@ -1,6 +1,8 @@
 import 'day.dart';
 import 'recurrence.dart';
 
+part 'meds.dart';
+
 /// نوافذ الجلسات المفضلة.
 enum Window {
   afterFajr('بعد الفجر'),
@@ -45,6 +47,7 @@ enum RuleKind {
   health,
   mother,
   fasting,
+  meds,
 }
 
 /// قاعدة مؤرّخة. «من اليوم فصاعدًا» يغلق الصف القديم ويفتح صفًا جديدًا
@@ -162,6 +165,8 @@ sealed class RuleConfig {
         return MotherConfig.fromJson(j);
       case RuleKind.fasting:
         return FastingConfig.fromJson(j);
+      case RuleKind.meds:
+        return MedsConfig.fromJson(j);
     }
   }
 }
@@ -532,6 +537,17 @@ enum WorkPattern {
   final String label;
 }
 
+/// كيف يروح للدوام: يحدد وش نقترح في الطريق.
+enum CommuteMode {
+  none('من البيت'),
+  drive('أسوق'),
+  ride('راكب'),
+  walk('مشي');
+
+  const CommuteMode(this.label);
+  final String label;
+}
+
 class WorkConfig extends RuleConfig {
   const WorkConfig({
     this.title = 'الدوام',
@@ -542,9 +558,24 @@ class WorkConfig extends RuleConfig {
     this.arriveFrom = 7 * 60,
     this.arriveTo = 10 * 60,
     this.breakMinutes = 30,
+    this.commute = CommuteMode.none,
+    this.commuteTo = 0,
+    this.commuteBack = 0,
+    this.leaveFollowsArrive = false,
   });
   final String title;
   final WorkPattern pattern;
+
+  /// الدوام الثابت: لو تأخرت أو بكّرت، الخروج يتبع وقت وصولك عشان تكمل
+  /// ساعاتك (true)، أو يبقى على وقته (false).
+  final bool leaveFollowsArrive;
+
+  /// الطريق: الوسيلة ومدة الذهاب والرجوع بالدقائق (0 = ما نحسبه).
+  final CommuteMode commute;
+  final int commuteTo;
+  final int commuteBack;
+  bool get hasCommute =>
+      commute != CommuteMode.none && (commuteTo > 0 || commuteBack > 0);
 
   /// دوام مرن: ساعات محددة باليوم ونطاق وصول. أيام الدوام = الأيام اللي لها
   /// فترات في [days]، وأوقاتها تنحسب من «وصلت».
@@ -567,6 +598,10 @@ class WorkConfig extends RuleConfig {
     int? arriveFrom,
     int? arriveTo,
     int? breakMinutes,
+    CommuteMode? commute,
+    int? commuteTo,
+    int? commuteBack,
+    bool? leaveFollowsArrive,
   }) => WorkConfig(
     title: title ?? this.title,
     pattern: pattern ?? this.pattern,
@@ -576,6 +611,10 @@ class WorkConfig extends RuleConfig {
     arriveFrom: arriveFrom ?? this.arriveFrom,
     arriveTo: arriveTo ?? this.arriveTo,
     breakMinutes: breakMinutes ?? this.breakMinutes,
+    commute: commute ?? this.commute,
+    commuteTo: commuteTo ?? this.commuteTo,
+    commuteBack: commuteBack ?? this.commuteBack,
+    leaveFollowsArrive: leaveFollowsArrive ?? this.leaveFollowsArrive,
   );
 
   /// لكل يوم من الأسبوع (1..7) قائمة فترات.
@@ -600,6 +639,12 @@ class WorkConfig extends RuleConfig {
       'arriveTo': arriveTo,
       'breakMinutes': breakMinutes,
     },
+    if (commute != CommuteMode.none) ...{
+      'commute': commute.name,
+      'commuteTo': commuteTo,
+      'commuteBack': commuteBack,
+    },
+    if (leaveFollowsArrive) 'leaveFollowsArrive': true,
   };
 
   factory WorkConfig.fromJson(Map<String, Object?> j) => WorkConfig(
@@ -616,6 +661,10 @@ class WorkConfig extends RuleConfig {
     arriveFrom: (j['arriveFrom'] as int?) ?? 7 * 60,
     arriveTo: (j['arriveTo'] as int?) ?? 10 * 60,
     breakMinutes: (j['breakMinutes'] as int?) ?? 30,
+    commute: CommuteMode.values.asNameMap()[j['commute']] ?? CommuteMode.none,
+    commuteTo: (j['commuteTo'] as int?) ?? 0,
+    commuteBack: (j['commuteBack'] as int?) ?? 0,
+    leaveFollowsArrive: (j['leaveFollowsArrive'] as bool?) ?? false,
   );
 }
 
@@ -1045,16 +1094,36 @@ class SavingsConfig extends RuleConfig {
 enum HealthCheckKind {
   glucose('قياس السكر', 'glucose', 'ملغ/دل'),
   pressure('قياس الضغط', 'pressure', 'ملم زئبق'),
+  weight('الوزن', 'weight', 'كغ', scale: 10),
+  pulse('النبض', 'pulse', 'نبضة/د'),
+  temperature('الحرارة', 'thermo', '°م', scale: 10),
+  oxygen('الأكسجين', 'spo2', '٪'),
   medicine('الدواء', 'pill', null),
   other('متابعة أخرى', 'health', null);
 
-  const HealthCheckKind(this.label, this.icon, this.unit);
+  const HealthCheckKind(this.label, this.icon, this.unit, {this.scale = 1});
   final String label;
   final String icon;
 
   /// وحدة القراءة، أو null إذا ما فيه قراءة (الدواء: تمّ فقط).
   final String? unit;
+
+  /// القراءة تنحفظ رقمًا صحيحًا × [scale] (الوزن 78.5 = 785).
+  final int scale;
   bool get hasReading => unit != null;
+}
+
+/// سياق قياس السكر، ينحفظ في value2 لقراءة السكر.
+enum GlucoseContext {
+  fasting(1, 'صايم'),
+  afterMeal(2, 'بعد الأكل بساعتين'),
+  random(3, 'عشوائي');
+
+  const GlucoseContext(this.code, this.label);
+  final int code;
+  final String label;
+  static GlucoseContext? of(int? code) =>
+      values.where((c) => c.code == code).firstOrNull;
 }
 
 class HealthCheck {

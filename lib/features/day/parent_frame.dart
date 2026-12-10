@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import 'drinks.dart' show DrinkEntry, DrinkTile;
 
 import '../../core/icons.dart';
 import '../../core/line_art.dart';
@@ -8,9 +9,12 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart' show LinkedListsBlock;
+import 'sudden.dart' show isSudden;
+import 'free_time_sheet.dart';
 import 'item_card.dart';
 import 'now_tag.dart';
 import 'rails.dart' show CompanionLine, companionsOf;
+import 'missed_sheet.dart' show showMissedSheet;
 import 'item_sheet.dart';
 
 /// هل العنصر «أب» يحتوي ما يقع داخل وقته؟ الدوام والتزاماتي (الجامعة والنادي)
@@ -197,18 +201,61 @@ class ParentFrame extends ConsumerWidget {
     ];
     final doneCount = items.where((x) => x.isDoneLike).length;
     final complete = frameComplete(i, children);
+    final missedHere = isToday && now >= i.end
+        ? items
+              .where(
+                (x) =>
+                    x.counted &&
+                    x.track != TrackMode.auto &&
+                    x.status == ItemStatus.pending &&
+                    x.end <= now,
+              )
+              .toList()
+        : const <PlanItem>[];
 
     // صفوف الجسم بالترتيب، مع الاستراحة وخط الحين والنهاية.
     final rows = <(int, Widget)>[];
+    // شريط صحة واحد داخل الدوام بدل سطور الماء والحركة والتنفّس الكثيرة.
+    bool isHealth(Object e) =>
+        e is ReminderLine &&
+        (e.kind == LineKind.water ||
+            e.kind == LineKind.stand ||
+            e.kind == LineKind.breathe);
+    final health = i.kind == ItemKind.work
+        ? children.where(isHealth).cast<ReminderLine>().toList()
+        : const <ReminderLine>[];
+    final strip = health.length >= 2;
+    // ظاهرة كلها افتراضيًا، و«اطوِ» يخلّي التذكير الجاي بس (يتذكّر اختيارك).
+    final folded =
+        strip &&
+        ref.watch(appDataProvider.select((d) => d.meta[healthFoldKey] == '1'));
+    if (strip) {
+      final pending = health.where((l) => !l.done).toList();
+      final next = pending.isEmpty
+          ? health.last
+          : (isToday
+                ? pending.where((l) => l.minute + 10 > now).firstOrNull ??
+                      pending.last
+                : pending.first);
+      rows.add((
+        folded ? next.minute : health.first.minute,
+        _HealthHead(lines: health, folded: folded),
+      ));
+      if (folded) rows.add((next.minute, _LineRow(line: next, date: date)));
+    }
     for (final e in children) {
+      if (folded && isHealth(e)) continue;
       if (e is PlanItem) {
         if (hideDone && e.isDoneLike) continue;
         // العنصر اللي له زر (اتصل، أرسل، هنّئ، سجّل، مؤقت) يبقى بطاقة كاملة
         // داخل الإطار، عشان تنفّذ منه مباشرة.
-        final w = _hasAction(e)
+        // «صار شي» يبقى بشكله الخاص حتى داخل الإطار.
+        final w = isSudden(e) || _hasAction(e)
             ? _Grid(
                 time: e.start,
-                node: _dot(c.lineStrong),
+                node: isSudden(e)
+                    ? Icon(Icons.bolt, size: 14, color: c.now)
+                    : _dot(c.lineStrong),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: ItemCard(item: e, date: date),
@@ -221,6 +268,15 @@ class ParentFrame extends ConsumerWidget {
         ));
       } else if (e is ReminderLine) {
         rows.add((e.minute, _LineRow(line: e, date: date)));
+      } else if (e is DrinkEntry) {
+        rows.add((
+          e.minute,
+          _Grid(
+            time: e.minute,
+            node: Icon(Icons.check_circle, size: 14, color: c.good),
+            child: DrinkTile(entry: e, date: date),
+          ),
+        ));
       } else if (e is QuitAltEntry && altBuilder != null) {
         rows.add((
           e.line.minute,
@@ -258,20 +314,36 @@ class ParentFrame extends ConsumerWidget {
           node: _dot(c.lineStrong, dashed: true),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: c.card,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: c.lineStrong, width: .8),
-              ),
-              child: Text(
-                'استراحة حتى ${fmtTime(b.end)} · وقت متاح',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: T.micro.copyWith(
-                  color: c.accent,
-                  fontWeight: FontWeight.w400,
+            child: GestureDetector(
+              onTap: isToday && now < b.end
+                  ? () {
+                      final at = now > b.start ? now : b.start;
+                      showFreeTimeSheet(
+                        context,
+                        ref,
+                        date,
+                        from: at,
+                        minutes: b.end - at,
+                      );
+                    }
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: c.lineStrong, width: .8),
+                ),
+                child: Text(
+                  isToday && now < b.end
+                      ? 'استراحة حتى ${fmtTime(b.end)} · ${b.end - b.start < quickFreeMinutes ? 'شي سريع' : 'اقترح'}'
+                      : 'استراحة حتى ${fmtTime(b.end)} · وقت متاح',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.micro.copyWith(
+                    color: c.accent,
+                    fontWeight: FontWeight.w400,
+                  ),
                 ),
               ),
             ),
@@ -279,7 +351,15 @@ class ParentFrame extends ConsumerWidget {
         ),
       ));
     }
-    rows.sort((a, b) => a.$1.compareTo(b.$1));
+    // ترتيب ثابت: المتساوي في الوقت يبقى بترتيب إضافته (العنوان قبل سطوره).
+    final order = [for (final (k, r) in rows.indexed) (k, r)]
+      ..sort((a, b) {
+        final c = a.$2.$1.compareTo(b.$2.$1);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    rows
+      ..clear()
+      ..addAll(order.map((x) => x.$2));
     // «أنت هنا»: خط ينبض في مكان الوقت الحالي بين الأبناء.
     // إذا فيه ابن جاري، «أنت هنا» داخل بطاقته؛ الخط بين الأبناء فقط.
     final liveChild = items.any(
@@ -449,6 +529,34 @@ class ParentFrame extends ConsumerWidget {
                     ),
                   ),
                 ),
+                // انتهى الإطار وفيه شي ما تأكد: سطر واحد يجمعها بدل ما تبقى معلّقة.
+                if (missedHere.isNotEmpty)
+                  InkWell(
+                    onTap: () => showMissedSheet(context, ref, date),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        12,
+                        0,
+                        12,
+                        8,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.history, size: 16, color: c.amber),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              nums(
+                                'فاتك ${missedHere.length} من ${i.title} · راجعها',
+                              ),
+                              style: T.meta.copyWith(color: c.amber),
+                            ),
+                          ),
+                          EnterChevron(size: 18, color: c.amber),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (inside && !complete) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -617,7 +725,7 @@ class _Grid extends StatelessWidget {
           SizedBox(
             width: 40,
             child: Text(
-              fmtTime(time % minutesPerDay).split(' ').first,
+              fmtTime(time % minutesPerDay).split('\u00A0').first,
               maxLines: 1,
               style: T.micro.copyWith(
                 color: timeColor ?? c.muted,
@@ -928,12 +1036,76 @@ class _LineRow extends ConsumerWidget {
   }
 }
 
+/// مفتاح «اطوِ» لسطور الصحة داخل الدوام.
+const healthFoldKey = 'work.health.fold';
+
+/// عنوان سطور الصحة: العدد و«اطوِ» / «الكل».
+class _HealthHead extends ConsumerWidget {
+  const _HealthHead({required this.lines, required this.folded});
+  final List<ReminderLine> lines;
+  final bool folded;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final done = lines.where((l) => l.done).length;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 78, top: 2),
+      child: InkWell(
+        onTap: () => ref
+            .read(appDataProvider.notifier)
+            .setMeta(healthFoldKey, folded ? '' : '1'),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Icon(Icons.favorite_outline, size: 13, color: c.muted),
+              const SizedBox(width: 6),
+              Text(
+                'صحتك في الدوام · ${nums(done)} من ${nums(lines.length)}',
+                style: T.micro.copyWith(color: c.muted),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                folded ? 'الكل' : 'اطوِ',
+                style: T.micro.copyWith(color: c.accent),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// سياقات خطوط «أنت هنا» داخل الإطارات الظاهرة الحين (لـ «ارجع للحين»).
+final frameNowContexts = <BuildContext>{};
+
 /// خط «الحين» داخل الإطار: نقطة تنبض وخط مرجاني (الأخضر للمنجز فقط).
-class _NowRow extends StatelessWidget {
+class _NowRow extends StatefulWidget {
   const _NowRow({required this.minute});
   final int minute;
   @override
+  State<_NowRow> createState() => _NowRowState();
+}
+
+class _NowRowState extends State<_NowRow> {
+  @override
+  void initState() {
+    super.initState();
+    frameNowContexts.add(context);
+  }
+
+  @override
+  void dispose() {
+    frameNowContexts.remove(context);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final minute = widget.minute;
     final c = context.c;
     return _Grid(
       time: minute,

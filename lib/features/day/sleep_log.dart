@@ -1,3 +1,4 @@
+import '../logs/log_page.dart' show openLogPage;
 import 'dart:async';
 import 'dart:convert';
 
@@ -164,6 +165,33 @@ Color scoreColor(int s) => s >= 80
 Future<void> startSleep(WidgetRef ref, Day night) async {
   Fx.tap();
   await saveSleepLog(ref, night, SleepLog(start: DateTime.now()));
+}
+
+String _lyingKey(Day night) => 'sleep.lying.${night.key}';
+
+/// «ما جاني النوم للحين»: في السرير وما نام.
+bool isLyingAwake(Map<String, String> meta, Day night) =>
+    meta[_lyingKey(night)] == '1';
+
+/// في السرير وما جاه النوم: نبدأ السجل (لو ما بدأ) ونعلّم إنه صاحي.
+Future<void> lieAwake(WidgetRef ref, Day night) async {
+  final meta = ref.read(appDataProvider).meta;
+  if (sleepLogOf(meta, night)?.start == null) {
+    await saveSleepLog(ref, night, SleepLog(start: DateTime.now()));
+  }
+  await ref.read(appDataProvider.notifier).setMeta(_lyingKey(night), '1');
+}
+
+/// «نمت الحين»: النوم الفعلي يبدأ من هالحين.
+Future<void> fellAsleep(WidgetRef ref, Day night) async {
+  final log = sleepLogOf(ref.read(appDataProvider).meta, night);
+  Fx.tap();
+  await saveSleepLog(
+    ref,
+    night,
+    (log ?? const SleepLog()).copyWith(start: DateTime.now()),
+  );
+  await ref.read(appDataProvider.notifier).setMeta(_lyingKey(night), '');
 }
 
 /// تراجع عن «نمت» (ضغطها بالغلط).
@@ -537,6 +565,8 @@ class SleepWeekCard extends ConsumerWidget {
       ),
     );
     return MCard(
+      onTap: () =>
+          openLogPage(context, id: 'sleep', title: 'النوم', icon: 'moon'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -546,6 +576,8 @@ class SleepWeekCard extends ConsumerWidget {
               const SizedBox(width: 8),
               const Expanded(child: Text('نومك هالأسبوع', style: T.cardTitle)),
               _ScorePill(score: avgScore),
+              const SizedBox(width: 4),
+              EnterChevron(size: 18, color: c.muted),
             ],
           ),
           const SizedBox(height: 10),

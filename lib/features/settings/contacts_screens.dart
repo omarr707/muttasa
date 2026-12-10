@@ -590,7 +590,7 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
                 ],
               ),
             const SizedBox(height: 20),
-            PrimaryButton(label: 'حفظ', onPressed: _save),
+            PrimaryButton(label: 'احفظ', onPressed: _save),
           ],
         ),
       ),

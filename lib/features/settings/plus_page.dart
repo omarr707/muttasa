@@ -1,0 +1,329 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:schedule_core/schedule_core.dart' show nums;
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/art/logo.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../../services/plus.dart';
+import '../../state/providers.dart';
+
+/// ما يحصل عليه المشترك. الأساس يبقى مجاني.
+const _features = [
+  (
+    Icons.auto_awesome_outlined,
+    '«المحلّل»',
+    'يقرأ أسبوعك ويطلع لك ملاحظات واقتراح، 3 مرات بالأسبوع',
+  ),
+  (
+    Icons.picture_as_pdf_outlined,
+    'تقرير PDF',
+    'سجلّاتك في ملف واحد، تشاركه مع طبيبك أو مدربك',
+  ),
+  (
+    Icons.monitor_heart_outlined,
+    'صحتي، والحمل والطفل',
+    'قياس السكر والضغط والوزن بوسوم واضحة، ومتابعة الحمل والرضعات',
+  ),
+  (
+    Icons.directions_car_outlined,
+    'سيارتي',
+    'الزيت والكفرات والاستمارة بمواعيدها',
+  ),
+  (
+    Icons.insights_outlined,
+    'إحصائيات الشهر والسنة',
+    'شوف تقدّمك وسجلّاتك على مدى أطول',
+  ),
+  (Icons.devices_outlined, 'أكثر من جهاز', 'بياناتك تتزامن بين أجهزتك'),
+];
+
+/// صفحة «مُتَّسَع بلس».
+class PlusPage extends ConsumerStatefulWidget {
+  const PlusPage({super.key});
+  @override
+  ConsumerState<PlusPage> createState() => _PlusPageState();
+}
+
+class _PlusPageState extends ConsumerState<PlusPage> {
+  bool _yearly = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = ref.watch(plusProvider);
+    final ctrl = ref.read(plusProvider.notifier);
+    final product = ref.watch(
+      appDataProvider.select((d) => d.meta[plusProductKey] ?? ''),
+    );
+    final subscribed = product.isNotEmpty;
+    final pick = _yearly ? s.yearly : s.monthly;
+
+    Widget plan({
+      required bool yearly,
+      required String title,
+      required String price,
+      String? note,
+      String? badge,
+    }) {
+      final on = _yearly == yearly;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: GestureDetector(
+            onTap: () => setState(() => _yearly = yearly),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: on ? c.accentSoft : c.card,
+                borderRadius: BorderRadius.circular(R.lg),
+                border: Border.all(
+                  color: on ? c.accent : c.line,
+                  width: on ? 1.5 : 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(title, style: T.label)),
+                      if (badge != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.coral,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            badge,
+                            style: T.micro.copyWith(color: Colors.white),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(nums(price), style: T.cardTitle.copyWith(fontSize: 18)),
+                  if (note != null)
+                    Text(nums(note), style: T.micro.copyWith(color: c.muted)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          children: [
+            Center(child: LogoMark(size: 64, center: c.coral)),
+            const SizedBox(height: 12),
+            const Text(
+              'مُتَّسَع بلس',
+              textAlign: TextAlign.center,
+              style: T.onboardTitle,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'الأساس مجاني دائمًا. بلس يعطيك نظرة أعمق على أيامك.',
+              textAlign: TextAlign.center,
+              style: T.body.copyWith(color: c.muted),
+            ),
+            const SizedBox(height: 16),
+            if (testersFree && !subscribed)
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.goodSoft,
+                  borderRadius: BorderRadius.circular(R.md),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.favorite_outline, color: c.good, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'أنت من المختبرين: كل مزايا بلس مفتوحة لك مجانًا، وشكرًا لك.',
+                        style: T.meta.copyWith(color: c.ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            MCard(
+              child: Column(
+                children: [
+                  for (final f in _features)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          IconSquare(f.$1, bg: c.accentSoft, fg: c.accent),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(f.$2, style: T.cardTitle),
+                                Text(
+                                  nums(f.$3),
+                                  style: T.meta.copyWith(color: c.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (subscribed)
+              MCard(
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle, color: c.good),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        product == plusYearly
+                            ? 'مشترك في بلس السنوي'
+                            : 'مشترك في بلس الشهري',
+                        style: T.cardTitle,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              Row(
+                children: [
+                  plan(
+                    yearly: true,
+                    title: 'سنوي',
+                    price: s.yearly?.price ?? '99.99 ر.س',
+                    note: 'يعني 8.33 ر.س بالشهر',
+                    badge: 'وفّر 44٪',
+                  ),
+                  const SizedBox(width: 10),
+                  plan(
+                    yearly: false,
+                    title: 'شهري',
+                    price: s.monthly?.price ?? '14.99 ر.س',
+                    note: 'تلغي متى ما بغيت',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (s.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    s.error!,
+                    textAlign: TextAlign.center,
+                    style: T.meta.copyWith(color: c.amber),
+                  ),
+                ),
+              if (s.busy || s.loading)
+                const Center(child: LogoLoader(size: 36))
+              else
+                PrimaryButton(
+                  label: 'جرّب ${nums(7)} أيام مجانًا',
+                  onPressed: pick == null ? null : () => ctrl.buy(pick),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                !s.storeOk && !s.loading
+                    ? 'الاشتراك يفتح قريبًا في المتجر.'
+                    : nums(
+                        'بعد ${nums(7)} أيام يتجدد تلقائيًا ${_yearly ? 'كل سنة' : 'كل شهر'}. تلغيه من إعدادات حسابك في Apple قبل نهاية التجربة وما ينخصم شي.',
+                      ),
+                textAlign: TextAlign.center,
+                style: T.micro.copyWith(color: c.muted),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 4,
+              children: [
+                TextButton(
+                  onPressed: s.busy ? null : ctrl.restore,
+                  child: const Text('استرجع مشترياتي'),
+                ),
+                TextButton(
+                  onPressed: () => launchUrl(
+                    Uri.parse('https://muttasa.app/privacy.html'),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: const Text('الخصوصية'),
+                ),
+                TextButton(
+                  onPressed: () => launchUrl(
+                    Uri.parse(
+                      'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
+                    ),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: const Text('شروط الاستخدام'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// يفتح بلس لو الميزة تحتاجه وما هو مشترك. يرجّع true لو مفتوح.
+bool requirePlus(BuildContext context, WidgetRef ref) {
+  if (ref.read(plusUnlockedProvider)) return true;
+  Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const PlusPage()));
+  return false;
+}
+
+/// علامة «بلس» على الميزة المقفولة (قفل صغير + «بلس»).
+class PlusBadge extends StatelessWidget {
+  const PlusBadge({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: c.accentSoft,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.lock_outline, size: 13, color: c.accent),
+          const SizedBox(width: 3),
+          Text(
+            'بلس',
+            style: T.micro.copyWith(
+              color: c.accent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

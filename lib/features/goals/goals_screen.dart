@@ -332,7 +332,7 @@ class _GoalCard extends ConsumerWidget {
     );
     final unit = g.unitLabel(currency);
     final feeds = switch (g.metric) {
-      GoalMetric.khatma => 'ورد القرآن',
+      GoalMetric.khatma => 'تلاوة القرآن',
       GoalMetric.money =>
         engine
                 .rulesOn(today)

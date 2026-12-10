@@ -22,7 +22,7 @@ Future<void> showMessageSheet(
       .where((p) => p.id == item.personId)
       .firstOrNull;
   if (person == null) {
-    toast(context, 'ما لقينا الشخص. أضفه من الإعدادات › التواصل');
+    toast(context, 'ما لقينا الشخص. أضفه من روتيني › التواصل مع الناس');
     return Future.value();
   }
   final data = ref.read(appDataProvider);
@@ -99,7 +99,10 @@ class _MessageSheetState extends ConsumerState<_MessageSheet> {
     );
     if (!mounted) return;
     if (!ok) {
-      toast(context, 'أضف رقم ${widget.person.name} من الإعدادات');
+      toast(
+        context,
+        'أضف رقم ${widget.person.name} من روتيني › التواصل مع الناس',
+      );
       return;
     }
     setState(() => _sent = true);

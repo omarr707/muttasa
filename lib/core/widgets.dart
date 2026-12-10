@@ -6,6 +6,8 @@ import 'package:schedule_core/schedule_core.dart';
 
 import 'theme.dart';
 
+export 'form_sheet.dart';
+
 /// حلقة الإنجاز. نرسمها بـ CustomPainter.
 class ProgressRing extends StatelessWidget {
   const ProgressRing({
@@ -435,7 +437,7 @@ Future<int?> pickTime(
               ),
               const SizedBox(height: 12),
               PrimaryButton(
-                label: 'تم',
+                label: 'تمّ',
                 onPressed: () {
                   final h24 = (h12 % 12) + (pm ? 12 : 0);
                   Navigator.pop(ctx, h24 * 60 + minute);
@@ -495,8 +497,7 @@ class TimeField extends StatelessWidget {
   }
 }
 
-/// شرائح اختيار من قائمة، في سطر واحد يتمرر أفقيًا مع تلاشي عند الطرف،
-/// بدل ما تنزل لصف ثاني وتزحم الشاشة.
+/// شرائح اختيار من قائمة. تلتف لسطر ثاني بدل ما تنقطع عند حافة الشاشة.
 class ChoiceChips<V> extends StatelessWidget {
   const ChoiceChips({
     super.key,
@@ -511,33 +512,18 @@ class ChoiceChips<V> extends StatelessWidget {
   final ValueChanged<V> onSelected;
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
-    // يتلاشى الطرف الأيسر (نهاية السطر في العربي) ليبيّن إن فيه المزيد.
-    shaderCallback: (r) => const LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: [Color(0x00000000), Color(0xFF000000)],
-      stops: [0, .08],
-    ).createShader(r),
-    blendMode: BlendMode.dstIn,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsetsDirectional.only(end: 24),
-      child: Row(
-        children: [
-          for (final v in values)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 6),
-              child: ChoiceChip(
-                label: Text(label(v)),
-                selected: selected(v),
-                showCheckmark: false,
-                onSelected: (_) => onSelected(v),
-              ),
-            ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (final v in values)
+        ChoiceChip(
+          label: Text(label(v)),
+          selected: selected(v),
+          showCheckmark: false,
+          onSelected: (_) => onSelected(v),
+        ),
+    ],
   );
 }
 
@@ -778,6 +764,12 @@ void toast(
     SnackBar(
       content: Text(msg),
       duration: const Duration(seconds: 4),
+      // فلاتر يثبّت الشريط اللي فيه زر للأبد؛ نبيه يختفي بعد ثواني.
+      persist: false,
+      // فوق صف «صار شي» و«+» عشان ما يغطيها.
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+      dismissDirection: DismissDirection.horizontal,
+      showCloseIcon: true,
       action: actionLabel == null
           ? null
           : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
@@ -818,14 +810,23 @@ class SettingsGroup extends StatelessWidget {
             border: Border.all(color: c.line),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Divider(height: 1, indent: 16, endIndent: 16, color: c.line),
-                children[i],
+          // Material شفاف عشان لمسة ListTile تبان فوق لون البطاقة.
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: c.line,
+                    ),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -923,7 +924,7 @@ class SettingsRow extends StatelessWidget {
                 else if (onTap != null)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(start: 4),
-                    child: Icon(Icons.chevron_right, size: 20, color: c.muted),
+                    child: EnterChevron(size: 20, color: c.muted),
                   ),
               ],
             ),
@@ -1086,6 +1087,54 @@ class WakeFajrRow extends StatelessWidget {
           ),
           b(Icons.remove, -5),
           b(Icons.add, 5),
+        ],
+      ),
+    );
+  }
+}
+
+/// سهم «ادخل» الموحّد: يشير لليسار في العربي (القاعدة 7 في المنهجية).
+/// لا تستخدم chevron_left للدخول: ينقلب في RTL ويصير يشير لليمين.
+class EnterChevron extends StatelessWidget {
+  const EnterChevron({super.key, this.size = 20, this.color});
+  final double size;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) =>
+      Icon(Icons.chevron_right, size: size, color: color ?? context.c.muted);
+}
+
+/// الصفحة أو القسم الفاضي: وش بيظهر هنا ومتى (بدل مساحة بيضا).
+class EmptyHint extends StatelessWidget {
+  const EmptyHint({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.when,
+  });
+  final IconData icon;
+  final String title;
+
+  /// متى يظهر: «بعد 3 أيام تشوف ملخص أسبوعك».
+  final String when;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return MCard(
+      child: Row(
+        children: [
+          IconSquare(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: T.cardTitle),
+                const SizedBox(height: 2),
+                Text(when, style: T.meta.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
         ],
       ),
     );

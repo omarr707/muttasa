@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,15 +10,18 @@ import '../../core/icons.dart';
 import '../../core/art/logo.dart';
 import '../../core/art/scene.dart';
 import '../../core/theme.dart';
+import 'welcome.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
 import '../../data/library.dart';
+import '../../services/cloud/cloud.dart';
 import '../../services/location.dart';
-import '../../services/notifications.dart';
 import '../../state/providers.dart';
 import '../routine/labels.dart';
 import '../routine/rule_editors.dart';
-import '../settings/person_sheet.dart';
+import '../day/first_run.dart' show notifAskedKey;
+import '../settings/account_page.dart';
+import '../settings/person_sheet.dart' show showPersonSheet;
 
 /// اهتمام في شاشة «وش تبغى يكون في يومك؟» وما يفعّله من القواعد.
 class _Interest {
@@ -52,13 +56,17 @@ const _roleOptions = <(String, String, IconData)>[
   ('school', 'مدرسة', Icons.backpack_outlined),
   ('kids', 'أطفال', Icons.child_care_outlined),
   ('freelance', 'عمل حر', Icons.laptop_mac),
-  ('pregnant', 'حمل', Icons.pregnant_woman),
-  ('infant', 'طفل رضيع', Icons.crib_outlined),
   ('retired', 'متقاعد', Icons.weekend_outlined),
   ('home', 'شؤون البيت', Icons.home_work_outlined),
   ('field', 'عمل ميداني أو ورديات', Icons.engineering_outlined),
   ('business', 'صاحب عمل', Icons.business_center_outlined),
   ('jobseeker', 'أبحث عن عمل', Icons.person_search_outlined),
+];
+
+/// تحت «خيارات أكثر» مع العمر والجنس.
+const _moreRoles = <(String, String, IconData)>[
+  ('pregnant', 'حمل', Icons.pregnant_woman),
+  ('infant', 'طفل رضيع', Icons.crib_outlined),
 ];
 
 const _ages = ['أقل من 18', '18–24', '25–34', '35–44', '45–59', '60+'];
@@ -226,8 +234,9 @@ const _interests = [
 
 enum _Work { none, fixed, flexible, shifts }
 
-/// التهيئة: سؤال واحد في كل شاشة. ترحيب، المدينة، كيف يمشي يومك،
-/// الاهتمامات، ثم ملخص «جدولك جاهز». الدين يُفعّل افتراضيًا حسب الدولة.
+/// التهيئة: ترحيب (ابدأ أو رجّع حسابك)، ثم 4 أسئلة: المدينة، نومك ودوامك
+/// وطريقك، وش يتكرر في أسبوعك، وش تبغى في يومك. وآخرها «جدولك جاهز» بشكل
+/// يوم بكرة وبطاقة حفظ الحساب. الوجبات افتراضية، والناس تنضاف من «يومي».
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
   @override
@@ -252,7 +261,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Set<int>? _workDays;
   WorkConfig? _shifts;
   WorkConfig? _flexWork;
-  Set<String> _meals = {'meal:breakfast', 'meal:lunch', 'meal:dinner'};
+
+  /// الطريق للدوام (من الجولة 20): الطريقة والمدة بالدقائق لكل اتجاه.
+  CommuteMode _commute = CommuteMode.drive;
+  int _commuteMins = 20;
+
+  /// الوجبات افتراضية هنا، وتتعدّل من «روتيني».
+  final Set<String> _meals = {'meal:breakfast', 'meal:lunch', 'meal:dinner'};
   final Set<String> _picked = {'prayer', 'quran', 'water', 'people'};
 
   // «عنك»: كلها اختيارية.
@@ -260,6 +275,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   String? _age;
   String? _gender;
   bool _showAll = false;
+  bool _more = false;
   bool _workTouched = false;
   bool _sleepTouched = false;
   SleepPattern _pattern = SleepPattern.night;
@@ -267,13 +283,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// التزامات الجامعة والمدرسة وغيرها، تدخل الجدول أولًا.
   final List<ClassConfig> _commitments = [];
   HealthConfig? _health;
+
+  /// إعدادات الاهتمامات من شاشة كل بطاقة (مثل صحتي): مفتاح القاعدة ← إعدادها.
+  final Map<String, RuleConfig> _cfg = {};
   MotherConfig? _mother;
   bool _remind = true;
-  bool _quitAsk = false;
   bool _generating = false;
-
-  // «مين تبغى تتواصل معه؟»: أسماء فقط، والتطبيق يوزّع.
-  final _people = <Person>[];
 
   bool get _wantsPeople => _picked.contains('people');
 
@@ -312,6 +327,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
+  /// صفحة «جدولك جاهز».
+  static const _last = 6;
+
+  /// «ناسك»: الأشخاص اللي أضافهم في البداية (يتحفظون مع الجدول).
+  final List<Person> _people = [];
+
+  /// «تخطَّ»: الأدوار تنطبق حتى لو تخطّى، والدوام يبقى يتبع الأدوار.
+  void _skip() {
+    if (_step == 3) _applyRoles();
+    _go(_step + 1);
+  }
+
   void _go(int step) {
     FocusScope.of(context).unfocus();
     setState(() => _step = step);
@@ -342,12 +369,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         children: [
                           IconButton(
                             tooltip: 'رجوع',
-                            onPressed: () => _go(
-                              _step == 6 && !_wantsPeople ? 4 : _step - 1,
-                            ),
+                            onPressed: () => _go(_step - 1),
                             icon: const Icon(Icons.arrow_back, size: 20),
                           ),
-                          for (var i = 1; i <= 6; i++)
+                          for (var i = 1; i <= 4; i++)
                             Expanded(
                               child: Container(
                                 height: 3,
@@ -361,15 +386,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               ),
                             ),
                           const SizedBox(width: 8),
-                          if (_step < 6)
+                          if (_step < _last)
                             TextButton(
                               style: TextButton.styleFrom(
                                 foregroundColor: c.muted,
                                 textStyle: T.label,
                               ),
-                              onPressed: () => _go(
-                                _step == 4 && !_wantsPeople ? 6 : _step + 1,
-                              ),
+                              onPressed: () => _skip(),
                               child: const Text('تخطَّ'),
                             )
                           else
@@ -384,8 +407,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       children: [
                         _welcome(),
                         _cityStep(),
-                        _aboutStep(),
                         _dayStep(),
+                        _aboutStep(),
                         _interestsStep(),
                         _peopleStep(),
                         _summaryStep(),
@@ -429,25 +452,39 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _welcome() {
     final c = context.c;
+    // الجوالات الصغيرة: نخفي الرسمة وننزل بالتمرير بدل ما يقص.
+    final tall = MediaQuery.sizeOf(context).height > 760;
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: IntrinsicHeight(child: _welcomeBody(c, tall)),
+        ),
+      ),
+    );
+  }
+
+  Widget _welcomeBody(MColors c, bool tall) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
       child: Column(
         children: [
           const Spacer(),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(R.lg),
-            child: const SceneArt(
-              'nook',
-              height: 190,
-              background: true,
-              fit: BoxFit.cover,
-              alignment: Alignment.bottomCenter,
+          if (tall)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(R.lg),
+              child: const SceneArt(
+                'nook',
+                height: 150,
+                background: true,
+                fit: BoxFit.cover,
+                alignment: Alignment.bottomCenter,
+              ),
             ),
-          ),
           const SizedBox(height: 20),
           LogoMark(size: 56, center: c.coral),
           const SizedBox(height: 8),
-          const Wordmark(height: 44),
+          const Wordmark(height: 56),
           const SizedBox(height: 10),
           Text(
             'تختار كيف تبغى تعيش يومك، والتطبيق يحوّل اختياراتك إلى جدول قابل للتنفيذ، ويبيّن لك مدى التزامك مع الوقت.',
@@ -461,12 +498,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             style: T.meta.copyWith(color: c.accent, fontSize: 13),
           ),
           const Spacer(flex: 2),
+          PrimaryButton(label: 'ابدأ من جديد', onPressed: () => _go(1)),
+          if (CloudController.available) ...[
+            const SizedBox(height: 12),
+            const _AccountCard(restore: true),
+          ],
+          const SizedBox(height: 10),
           Text(
-            'أسئلة قصيرة، وكل شيء قابل للتعديل بعدين.',
+            '${nums(4)} أسئلة قصيرة، وكل شي يتعدّل بعدين.',
             style: T.meta.copyWith(color: c.muted),
           ),
-          const SizedBox(height: 10),
-          PrimaryButton(label: 'ابدأ', onPressed: () => _go(1)),
         ],
       ),
     );
@@ -567,7 +608,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   /// «عنك»: وش يتكرر في أسبوعك، والعمر والجنس اختياريًا. يرتّب ما بعدها.
   Widget _aboutStep() {
-    final c = context.c;
     return _page(
       title: 'وش يتكرر في أسبوعك؟',
       subtitle: 'اختر كل اللي ينطبق عليك، ونرتّب الاقتراحات على وضعك.',
@@ -581,115 +621,157 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           childAspectRatio: 2.6,
           children: [
             for (final r in _roleOptions)
-              if (!(_gender == 'male' && {'pregnant', 'infant'}.contains(r.$1)))
-                _RoleTile(
-                  label: r.$2,
-                  icon: r.$3,
-                  on: _roles.contains(r.$1),
-                  onTap: () => setState(
-                    () => _roles.contains(r.$1)
-                        ? _roles.remove(r.$1)
-                        : _roles.add(r.$1),
-                  ),
-                ),
+              _RoleTile(
+                label: r.$2,
+                icon: r.$3,
+                on: _roles.contains(r.$1),
+                onTap: () => _toggleRole(r.$1),
+              ),
           ],
         ),
-        const SizedBox(height: 20),
-        Text('عمرك (اختياري)', style: T.label.copyWith(color: c.muted)),
-        const SizedBox(height: 8),
-        // صفّين من ثلاثة حتى ما تتزاحم. الأرقام بين علامتي اتجاه حتى
-        // تنقرأ «18–24» لا «24–18».
-        for (final row in [_ages.sublist(0, 3), _ages.sublist(3)]) ...[
-          Segmented<String>(
-            values: row,
-            labels: [
-              for (final a in row)
-                a == _ages.first ? 'تحت 18' : '\u2066${nums(a)}\u2069',
-            ],
-            selected: _age ?? '',
-            onChanged: (v) => setState(() => _age = _age == v ? null : v),
-          ),
-          if (row.first == _ages.first) const SizedBox(height: 8),
-        ],
-        const SizedBox(height: 16),
-        Text('الجنس (اختياري)', style: T.label.copyWith(color: c.muted)),
-        const SizedBox(height: 8),
-        Segmented<String>(
-          values: const ['male', 'female'],
-          labels: const ['ذكر', 'أنثى'],
-          selected: _gender ?? '',
-          onChanged: (v) => setState(() {
-            _gender = _gender == v ? null : v;
-            if (_gender == 'male') _roles.removeAll({'pregnant', 'infant'});
-          }),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'وش يظهر لك من المحتوى الديني؟',
-          style: T.label.copyWith(color: c.muted),
-        ),
-        const SizedBox(height: 8),
-        Segmented<bool>(
-          values: const [true, false],
-          labels: const ['إسلامي', 'بدون'],
-          selected: _islamOn,
-          onChanged: (v) => setState(() {
-            _islamOn = v;
-            if (!v) _picked.removeAll({'prayer', 'quran'});
-            if (v) {
-              for (final id in ['prayer', 'quran']) {
-                if (_faith.contains(id)) _picked.add(id);
-              }
-            }
-          }),
-        ),
-        if (_islamOn) ...[
-          const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 1.7,
-            children: [
-              for (final f in _faithItems)
-                _FaithTile(
-                  label: f.$2,
-                  icon: f.$3,
-                  on: _faith.contains(f.$1),
-                  onTap: () => _toggleFaith(f.$1),
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'تقدر تغيّرها بعدين من الإعدادات.',
-              style: T.micro.copyWith(
-                color: c.muted,
-                fontWeight: FontWeight.w400,
-              ),
+        if (_commitments.isNotEmpty) _commitmentsGroup(),
+        const SizedBox(height: 12),
+        Center(
+          child: TextButton.icon(
+            onPressed: () => setState(() => _more = !_more),
+            icon: Icon(_more ? Icons.expand_less : Icons.expand_more, size: 20),
+            label: Text(
+              _more
+                  ? 'أخفِ الخيارات'
+                  : 'خيارات أكثر: العمر، الجنس، الحمل، الدين',
             ),
           ),
-        ] else
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'ما نعرض مواقيت الصلاة ولا المواسم الدينية.',
-              style: T.micro.copyWith(
-                color: c.muted,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ),
+        ),
+        if (_more) ..._moreOptions(),
       ],
       next: 'التالي',
       onNext: () {
         _applyRoles();
-        _go(3);
+        _go(4);
       },
     );
+  }
+
+  void _toggleRole(String id) => setState(() {
+    _roles.contains(id) ? _roles.remove(id) : _roles.add(id);
+    _syncCommitments();
+  });
+
+  /// العمر والجنس والحمل والدين: اختيارية ومطوية.
+  List<Widget> _moreOptions() {
+    final c = context.c;
+    return [
+      const SizedBox(height: 8),
+      Text('عمرك (اختياري)', style: T.label.copyWith(color: c.muted)),
+      const SizedBox(height: 8),
+      // صفّين من ثلاثة حتى ما تتزاحم. الأرقام بين علامتي اتجاه حتى
+      // تنقرأ «18–24» لا «24–18».
+      for (final row in [_ages.sublist(0, 3), _ages.sublist(3)]) ...[
+        Segmented<String>(
+          values: row,
+          labels: [
+            for (final a in row)
+              a == _ages.first ? 'تحت 18' : '\u2066${nums(a)}\u2069',
+          ],
+          selected: _age ?? '',
+          onChanged: (v) => setState(() => _age = _age == v ? null : v),
+        ),
+        if (row.first == _ages.first) const SizedBox(height: 8),
+      ],
+      const SizedBox(height: 16),
+      Text('الجنس (اختياري)', style: T.label.copyWith(color: c.muted)),
+      const SizedBox(height: 8),
+      Segmented<String>(
+        values: const ['male', 'female'],
+        labels: const ['ذكر', 'أنثى'],
+        selected: _gender ?? '',
+        onChanged: (v) => setState(() {
+          _gender = _gender == v ? null : v;
+          if (_gender == 'male') _roles.removeAll({'pregnant', 'infant'});
+        }),
+      ),
+      if (_gender != 'male') ...[
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final r in _moreRoles) ...[
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: _RoleTile(
+                    label: r.$2,
+                    icon: r.$3,
+                    on: _roles.contains(r.$1),
+                    onTap: () => _toggleRole(r.$1),
+                  ),
+                ),
+              ),
+              if (r != _moreRoles.last) const SizedBox(width: 10),
+            ],
+          ],
+        ),
+      ],
+      const SizedBox(height: 16),
+      Text(
+        'وش يظهر لك من المحتوى الديني؟',
+        style: T.label.copyWith(color: c.muted),
+      ),
+      const SizedBox(height: 8),
+      Segmented<bool>(
+        values: const [true, false],
+        labels: const ['إسلامي', 'بدون'],
+        selected: _islamOn,
+        onChanged: (v) => setState(() {
+          _islamOn = v;
+          if (!v) _picked.removeAll({'prayer', 'quran'});
+          if (v) {
+            for (final id in ['prayer', 'quran']) {
+              if (_faith.contains(id)) _picked.add(id);
+            }
+          }
+        }),
+      ),
+      if (_islamOn) ...[
+        const SizedBox(height: 10),
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 1.7,
+          children: [
+            for (final f in _faithItems)
+              _FaithTile(
+                label: f.$2,
+                icon: f.$3,
+                on: _faith.contains(f.$1),
+                onTap: () => _toggleFaith(f.$1),
+              ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'تقدر تغيّرها بعدين من الإعدادات.',
+            style: T.micro.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+      ] else
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'ما نعرض مواقيت الصلاة ولا المواسم الدينية.',
+            style: T.micro.copyWith(
+              color: c.muted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+    ];
   }
 
   /// نعبّي الاختيارات الأولية حسب الوضع (والمستخدم يقدر يغيّرها).
@@ -727,18 +809,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               : MotherStage.pregnant,
         );
       }
-      for (final (role, type) in const [
-        ('university', CommitmentType.university),
-        ('school', CommitmentType.school),
-      ]) {
-        final has = _commitments.any((c) => c.type == type);
-        if (_roles.contains(role) && !has) {
-          _commitments.add(_presetCommitment(type));
-        } else if (!_roles.contains(role) && has) {
-          _commitments.removeWhere((c) => c.type == type);
-        }
-      }
+      _syncCommitments();
     });
+  }
+
+  /// الجامعة والمدرسة: التزام جاهز يظهر تحت المربعات ويتعدّل.
+  void _syncCommitments() {
+    for (final (role, type) in const [
+      ('university', CommitmentType.university),
+      ('school', CommitmentType.school),
+    ]) {
+      final has = _commitments.any((c) => c.type == type);
+      if (_roles.contains(role) && !has) {
+        _commitments.add(_presetCommitment(type));
+      } else if (!_roles.contains(role) && has) {
+        _commitments.removeWhere((c) => c.type == type);
+      }
+    }
   }
 
   ClassConfig _presetCommitment(CommitmentType t) => ClassConfig(
@@ -810,9 +897,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           },
         );
     return _page(
-      title: 'كيف يمشي يومك؟',
-      subtitle:
-          'نبني الجدول حول نومك ودوامك. تقدر تتخطى وتغيّره بعدين من ملفك.',
+      title: 'نومك ودوامك',
+      subtitle: 'نبني الجدول حولهم. تقدر تتخطى وتغيّره بعدين من ملفك.',
       children: [
         Text('متى تنام وتصحى عادة؟', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
@@ -933,7 +1019,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               ),
                               const SizedBox(height: 16),
                               PrimaryButton(
-                                label: 'تم',
+                                label: 'تمّ',
                                 onPressed: () => Navigator.pop(ctx, true),
                               ),
                             ],
@@ -983,44 +1069,57 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
             ],
           ),
-        _commitmentsGroup(),
-        const SizedBox(height: 16),
-        Text('وجباتك', style: T.label.copyWith(color: c.muted)),
+        if (_work != _Work.none) ..._commuteGroup(),
+      ],
+      next: 'التالي',
+      onNext: () {
+        _workTouched = true;
+        _go(3);
+      },
+    );
+  }
+
+  /// «كيف تروح؟» وكم ياخذ الطريق. يدخل الجدول كسطر «الطريق» قبل الدوام وبعده.
+  List<Widget> _commuteGroup() {
+    final c = context.c;
+    return [
+      const SizedBox(height: 16),
+      Text('كيف تروح؟', style: T.label.copyWith(color: c.muted)),
+      const SizedBox(height: 8),
+      Segmented<CommuteMode>(
+        values: const [
+          CommuteMode.drive,
+          CommuteMode.ride,
+          CommuteMode.walk,
+          CommuteMode.none,
+        ],
+        labels: const ['أسوق', 'راكب', 'مشي', 'من البيت'],
+        selected: _commute,
+        onChanged: (v) => setState(() => _commute = v),
+      ),
+      if (_commute != CommuteMode.none) ...[
+        const SizedBox(height: 12),
+        Text('كم ياخذ الطريق؟', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (k, t) in const [
-              ('meal:breakfast', 'الفطور'),
-              ('meal:lunch', 'الغداء'),
-              ('meal:dinner', 'العشاء'),
-              ('snack', 'سناك'),
-            ])
-              FilterChip(
-                label: Text(t),
-                selected: _meals.contains(k),
-                onSelected: (v) => setState(() {
-                  _meals = {..._meals};
-                  if (v) {
-                    _meals.add(k);
-                  } else {
-                    _meals.remove(k);
-                  }
-                }),
-              ),
+        Segmented<int>(
+          values: const [15, 20, 30, 45],
+          labels: [
+            for (final m in const [15, 20, 30, 45]) '${nums(m)} د',
           ],
+          selected: _commuteMins,
+          onChanged: (v) => setState(() => _commuteMins = v),
         ),
         Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.only(top: 6),
           child: Text(
-            'أي وجبات تاكل؟ الغداء في الاستراحة أو بعد الدوام، والسناك زر سريع مثل الماء. والصيام المتقطع تضيفه من «+».',
+            _commute == CommuteMode.drive
+                ? 'نحط «الطريق» قبل الدوام وبعده، ونقترح شي تسمعه وأنت تسوق.'
+                : 'نحط «الطريق» قبل الدوام وبعده، ونقترح شي يناسب وقتك فيه.',
             style: T.meta.copyWith(color: c.muted),
           ),
         ),
       ],
-      next: 'التالي',
-      onNext: () => _go(4),
-    );
+    ];
   }
 
   WorkConfig _fixedWork() => WorkConfig(
@@ -1037,12 +1136,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     },
   );
 
-  WorkConfig? get _workCfg => switch (_work) {
-    _Work.none => null,
-    _Work.fixed => _fixedWork(),
-    _Work.flexible => _flexWork ?? _fixedWork().copyWith(flexible: true),
-    _Work.shifts => _shifts,
-  };
+  WorkConfig? get _workCfg {
+    final w = switch (_work) {
+      _Work.none => null,
+      _Work.fixed => _fixedWork(),
+      _Work.flexible => _flexWork ?? _fixedWork().copyWith(flexible: true),
+      _Work.shifts => _shifts,
+    };
+    if (w == null || _commute == CommuteMode.none) return w;
+    return w.copyWith(
+      commute: _commute,
+      commuteTo: _commuteMins,
+      commuteBack: _commuteMins,
+    );
+  }
 
   Widget _interestsStep() {
     final c = context.c;
@@ -1092,13 +1199,115 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ),
       ),
       next: 'التالي',
-      onNext: () => _go(_wantsPeople ? 5 : 6),
+      onNext: () => _go(5),
+    );
+  }
+
+  /// «مين تبغى تتواصل معه؟»: خطوة من المسار، وتقدر تتخطاها.
+  Widget _peopleStep() {
+    final c = context.c;
+    final today = Day.fromDateTime(DateTime.now());
+    Future<void> add({bool pick = false}) async {
+      final p = await showPersonSheet(context, today: today, pickFirst: pick);
+      if (p != null && mounted) setState(() => _people.add(p));
+    }
+
+    return _page(
+      title: 'مين تبغى تتواصل معه؟',
+      subtitle:
+          'أهلك وأصحابك. نقترح لك اتصال أو رسالة في وقت فاضي، والقرار لك. ما نرسل شي من نفسنا.',
+      children: [
+        if (_people.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'ابدأ بشخص أو اثنين، مثل أمك وأبوك. تقدر تضيف الباقي من روتيني › التواصل مع الناس.',
+              style: T.meta.copyWith(color: c.muted),
+            ),
+          )
+        else
+          SettingsGroup(
+            children: [
+              for (final p in _people)
+                ListTile(
+                  leading: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: c.accentSoft,
+                    child: Text(
+                      p.initial,
+                      style: T.section.copyWith(color: c.accent),
+                    ),
+                  ),
+                  title: Text(p.name, style: T.cardTitle),
+                  subtitle: Text(
+                    nums('${p.relation.label} · ${p.freqLabel}'),
+                    style: T.meta.copyWith(color: c.muted),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'احذف',
+                    icon: Icon(Icons.close, size: 18, color: c.muted),
+                    onPressed: () => setState(() => _people.remove(p)),
+                  ),
+                  onTap: () async {
+                    final e = await showPersonSheet(
+                      context,
+                      initial: p,
+                      today: today,
+                    );
+                    if (e == null || !mounted) return;
+                    setState(() => _people[_people.indexOf(p)] = e);
+                  },
+                ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        SettingsGroup(
+          children: [
+            ListTile(
+              leading: Icon(Icons.contacts_outlined, color: c.accent),
+              title: const Text('اختر من جهات الاتصال'),
+              trailing: const EnterChevron(),
+              onTap: () => add(pick: true),
+            ),
+            ListTile(
+              leading: Icon(Icons.person_add_alt, color: c.accent),
+              title: const Text('اكتب الاسم'),
+              trailing: const EnterChevron(),
+              onTap: () => add(),
+            ),
+          ],
+        ),
+      ],
+      footer: _people.isEmpty
+          ? null
+          : Center(
+              child: Text(
+                nums('أضفت ${_people.length} · نوزّعهم على الأسبوع بدون زحمة'),
+                style: T.meta.copyWith(color: c.muted),
+              ),
+            ),
+      next: 'جهّز جدولي',
+      onNext: () => _go(_last),
     );
   }
 
   Future<void> _toggleInterest(_Interest i) async {
+    final on = _picked.contains(i.id);
+    // كل بطاقة لها قاعدة وحدة تفتح إعدادها أول ما تتفعّل، مثل صحتي.
+    final entry = i.rules.length == 1
+        ? libraryEntries.where((e) => e.key == i.rules.first).firstOrNull
+        : null;
+    if (!on && entry != null) {
+      final cfg = await editRuleConfig(
+        context,
+        _cfg[entry.key] ?? entry.build(),
+        weekend: _weekend,
+      );
+      if (cfg == null || !mounted) return;
+      _cfg[entry.key] = cfg;
+    }
     if (i.islam) return _toggleFaith(i.id);
-    if (_picked.contains(i.id)) {
+    if (on) {
       setState(() => _picked.remove(i.id));
       return;
     }
@@ -1147,107 +1356,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     setState(() => _picked.add(i.id));
   }
 
-  Future<void> _editPerson({Person? p, bool pick = false}) async {
-    final res = await showPersonSheet(
-      context,
-      initial: p,
-      today: Day.fromDateTime(DateTime.now()),
-      pickFirst: pick,
-    );
-    if (res == null || !mounted) return;
-    setState(() {
-      final i = _people.indexWhere((x) => x.id == res.id);
-      if (i >= 0) {
-        _people[i] = res;
-      } else {
-        _people.add(res);
-      }
-    });
-  }
-
-  Widget _peopleStep() {
-    final c = context.c;
-    Widget big(IconData icon, String label, VoidCallback onTap) => Expanded(
-      child: Material(
-        color: c.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(R.md),
-          side: BorderSide(color: c.line),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(R.md),
-          onTap: onTap,
-          child: SizedBox(
-            height: 64,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 22, color: c.accent),
-                const SizedBox(height: 4),
-                Text(label, style: T.label.copyWith(fontSize: 13)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    final count = peopleCount(_people.length);
-    return _page(
-      title: 'مين تبغى تتواصل معه؟',
-      subtitle:
-          'أضف الناس اللي يهمّونك، وحدد كل كم تتواصل مع كل واحد. نقترح الوقت من يومك، وما نرسل شيئًا بدون تأكيدك.',
-      children: [
-        Row(
-          children: [
-            big(
-              Icons.contacts_outlined,
-              'من جهات الاتصال',
-              () => _editPerson(pick: true),
-            ),
-            const SizedBox(width: 8),
-            big(Icons.edit_outlined, 'اكتب اسم', () => _editPerson()),
-          ],
-        ),
-        if (_people.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 18, 4, 8),
-            child: Row(
-              children: [
-                Text('أضفتهم', style: T.section.copyWith(fontSize: 13)),
-                const Spacer(),
-                Text(count, style: T.meta.copyWith(color: c.muted)),
-              ],
-            ),
-          ),
-          SettingsGroup(
-            children: [
-              for (final p in _people)
-                Dismissible(
-                  key: ValueKey(p.id),
-                  direction: DismissDirection.endToStart,
-                  onDismissed: (_) => setState(() => _people.remove(p)),
-                  background: Container(color: c.amberSoft),
-                  child: PersonRow(
-                    person: p,
-                    onTap: () => _editPerson(p: p),
-                  ),
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'اضغط على الشخص لتعديله، واسحبه للحذف.',
-              style: T.meta.copyWith(color: c.muted),
-            ),
-          ),
-        ],
-      ],
-      next: _people.isEmpty ? 'أضيفهم بعدين' : 'التالي · $count',
-      onNext: () => _go(6),
-    );
-  }
-
   /// «اللي يهمني»: أول 3 إلى 5 عادات اختارها بالترتيب.
   Set<String> _focusKeys(List<Rule> rules) {
     final order = [
@@ -1270,104 +1378,73 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (_islam && _faith.contains('adhkar')) 'adhkar',
   };
 
+  /// شكل يوم بكرة من اختياراته (مسودة بدون حفظ). لو تعذّر نرجع null.
+  List<PlanItem>? _tomorrow() {
+    final co = _country;
+    final ci = _city;
+    if (co == null || ci == null) return null;
+    try {
+      final today = Day.fromDateTime(DateTime.now());
+      final profile = _profile(co, ci, DateTime.now());
+      final calc = TravelAwarePrayers(profile, const []);
+      final engine = ScheduleEngine(
+        EngineInput(
+          profile: profile,
+          rules: _rules(today),
+          prayers: calc.forDay,
+          today: today,
+          nowMinute: 0,
+        ),
+      );
+      final plan = engine.day(today.add(1));
+      final list =
+          plan.items
+              .where((i) => !i.companion && i.kind != ItemKind.meal)
+              .toList()
+            ..sort((a, b) => a.start.compareTo(b.start));
+      return list.take(8).toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Widget _summaryStep() {
-    final keys = _ruleKeys;
-    final habits = libraryEntries
-        .where((e) => keys.contains(e.key))
-        .where(
-          (e) => !{
-            'prayers',
-            'meal:breakfast',
-            'meal:lunch',
-            'meal:dinner',
-          }.contains(e.key),
-        )
-        .toList();
-    final work = _workCfg;
-    final workMins = work == null
-        ? 0
-        : (work.days.values.firstOrNull ?? const <WorkPeriod>[]).fold<int>(
-            0,
-            (a, p) =>
-                a +
-                ((p.end - p.start) % minutesPerDay) -
-                (p.hasBreak ? p.breakEnd! - p.breakStart! : 0),
-          );
-    final people = _wantsPeople;
+    final c = context.c;
+    // نبنيها لما يوصل للصفحة بس، مو مع كل صفحة.
+    final items = _step == _last ? _tomorrow() : null;
     return _page(
       title: 'جدولك جاهز',
-      subtitle: 'هذا ملخص يومك المعتاد. كل شيء قابل للتعديل.',
+      subtitle: 'هذا شكل يومك بكرة، وكل شي يتعدّل.',
       children: [
-        SettingsGroup(
-          children: [
-            if (keys.contains('prayers'))
-              SettingsRow(
-                icon: Icons.mosque_outlined,
-                title: '${nums(5)} صلوات',
-                subtitle: 'حسب أوقات ${_city?.name ?? ''}',
-              ),
-            for (final cm in _commitments)
-              SettingsRow(
-                icon: iconFor(cm.type.icon),
-                title: cm.title,
-                subtitle: ruleSummary(cm),
-              ),
-            if (_picked.contains('health') && _health != null)
-              SettingsRow(
-                icon: Icons.monitor_heart_outlined,
-                title: 'صحتي',
-                subtitle: ruleSummary(_health!),
-              ),
-            if (_picked.contains('mother') && _mother != null)
-              SettingsRow(
-                icon: Icons.child_care_outlined,
-                title: 'الحمل والطفل',
-                subtitle: ruleSummary(_mother!),
-              ),
-            if (work != null)
-              SettingsRow(
-                icon: Icons.work_outline,
-                title: 'الدوام ${fmtDuration(workMins)}',
-                subtitle: switch (_work) {
-                  _Work.fixed => fmtWeekdays(_days),
-                  _Work.flexible => 'مرن',
-                  _ => 'ورديات',
-                },
-              ),
-            SettingsRow(
-              icon: Icons.auto_stories_outlined,
-              title:
-                  '${nums(habits.length)} ${habits.length <= 10 && habits.length > 2 ? 'عادات' : 'عادة'} يومية',
-              subtitle: habits.isEmpty
-                  ? 'تضيفها من «روتيني»'
-                  : habits.map((e) => e.title).join('، '),
-            ),
-            if (people)
-              SettingsRow(
-                icon: Icons.forum_outlined,
-                title: _people.isEmpty
-                    ? 'التواصل مع الناس'
-                    : 'التواصل مع ${peopleCount(_people.length)}',
-                subtitle: _people.isEmpty
-                    ? 'تضيف الأسماء من الإعدادات › التواصل'
-                    : _people
-                          .map((p) => '${p.name} ${nums(p.freq.label)}')
-                          .join('، '),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
+        if (items != null && items.isNotEmpty)
+          SettingsGroup(
+            children: [
+              for (final i in items)
+                SettingsRow(
+                  icon: iconFor(i.icon),
+                  title: i.title,
+                  subtitle: i.kind == ItemKind.work || i.end - i.start >= 60
+                      ? '${fmtTime(i.start)} – ${fmtTime(i.end % minutesPerDay)}'
+                      : fmtTime(i.start),
+                ),
+            ],
+          )
+        else
+          Text(
+            'نجهّز يومك من اختياراتك لما تفتحه.',
+            style: T.body.copyWith(color: c.muted),
+          ),
+        if (CloudController.available) ...[
+          const SizedBox(height: 16),
+          const _AccountCard(),
+        ],
+        const SizedBox(height: 12),
         SettingsGroup(
           children: [
             SettingsRow(
-              title: 'فيه عادة تبغى تخففها أو تتركها؟',
-              subtitle: 'اختياري. نجهّز لها خطة صغيرة بعد ما تفتح يومك',
-              toggle: _quitAsk,
-              onToggle: (v) => setState(() => _quitAsk = v),
-            ),
-            SettingsRow(
+              icon: Icons.notifications_outlined,
               title: 'ذكّرني بالمهام',
-              subtitle: 'نطلب إذن الإشعارات',
+              subtitle: 'نطلب الإذن بعد ما تشوف جدولك',
               toggle: _remind,
               onToggle: (v) => setState(() => _remind = v),
             ),
@@ -1381,38 +1458,39 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   bool _faithOn(String id) => _islam && _faith.contains(id);
 
-  Future<void> _finish() async {
-    setState(() => _generating = true);
-    final now = DateTime.now();
-    final today = Day.fromDateTime(now);
-    final co = _country!;
-    final ci = _city!;
-    final profile = UserProfile(
-      name: '',
-      country: co.code,
-      city: ci.name,
-      lat: ci.lat,
-      lng: ci.lng,
-      timezone: ci.tz,
-      religion: _islam ? Religion.islam : Religion.none,
-      calcMethod: co.method,
-      wake: _wake,
-      sleep: _sleep,
-      wakeFajr: _wakeFajr,
-      sleepPattern: _pattern,
-      joinedAt: now,
-      weekend: co.weekend,
-      currency: co.currency,
-      ageGroup: _age,
-      gender: _gender,
-      roles: {..._roles},
-    );
+  UserProfile _profile(Country co, City ci, DateTime now) => UserProfile(
+    name: '',
+    country: co.code,
+    city: ci.name,
+    lat: ci.lat,
+    lng: ci.lng,
+    timezone: ci.tz,
+    religion: _islam ? Religion.islam : Religion.none,
+    calcMethod: co.method,
+    wake: _wake,
+    sleep: _sleep,
+    wakeFajr: _wakeFajr,
+    sleepPattern: _pattern,
+    joinedAt: now,
+    weekend: co.weekend,
+    currency: co.currency,
+    ageGroup: _age,
+    gender: _gender,
+    roles: {..._roles},
+  );
+
+  List<Rule> _rules(Day today) {
     final keys = _ruleKeys;
     final work = _workCfg;
-    final rules = <Rule>[
+    return <Rule>[
       for (final e in libraryEntries)
         if (keys.contains(e.key) && (!e.islamOnly || _islam))
-          Rule(id: newId(), key: e.key, validFrom: today, config: e.build()),
+          Rule(
+            id: newId(),
+            key: e.key,
+            validFrom: today,
+            config: _cfg[e.key] ?? e.build(),
+          ),
       if (work != null)
         Rule(id: newId(), key: 'work', validFrom: today, config: work),
       for (final cm in _commitments)
@@ -1427,16 +1505,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (_picked.contains('mother') && _mother != null)
         Rule(id: newId(), key: 'mother', validFrom: today, config: _mother!),
     ];
-    final people = _wantsPeople;
+  }
+
+  Future<void> _finish() async {
+    setState(() => _generating = true);
+    final now = DateTime.now();
+    final today = Day.fromDateTime(now);
+    final co = _country!;
+    final ci = _city!;
+    final profile = _profile(co, ci, now);
+    final rules = _rules(today);
+    final people = _wantsPeople || _people.isNotEmpty;
     final family = _picked.contains('family');
-    await Future<void>.delayed(const Duration(milliseconds: 1400));
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
     if (!mounted) return;
-    if (_remind) {
-      try {
-        await NotificationService.instance.requestPermissions();
-      } catch (_) {
-        // بدون إذن يكمل التطبيق، ويُطلب لاحقًا من الإعدادات.
-      }
+    // إذن التنبيهات نطلبه في يومي بعد ما يشوف جدوله، مع جملة توضح ليش.
+    // «لا» هنا = ما نعرض بطاقة الطلب.
+    if (!_remind) {
+      await ref.read(appDataProvider.notifier).setMeta(notifAskedKey, 'off');
     }
     await ref
         .read(appDataProvider.notifier)
@@ -1469,8 +1555,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     for (final p in _people) {
       await ctrl.savePerson(p);
     }
-    if (_quitAsk) await ctrl.setMeta('quit.invite', 'show');
+    // «فيه عادة تبغى تتركها؟» تطلع كبطاقة في «يومي» بعد أول يوم.
+    await ctrl.setMeta('quit.invite', 'from:${today.add(1).key}');
     await ctrl.setMeta('snack.enabled', _meals.contains('snack') ? '1' : '0');
+    // ترحيب مرة وحدة أول ما يفتح يومي.
+    await ctrl.setMeta(welcomePendingKey, '1');
     if (mounted) context.go('/day');
   }
 }
@@ -1516,39 +1605,62 @@ class _GeneratingState extends State<_Generating> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('نحوّل روتينك إلى جدول', style: T.onboardTitle),
-          const SizedBox(height: 6),
-          Text(
-            'نجهز الأيام الجاية بالتفصيل، والأبعد يتولد تلقائيًا من روتينك.',
-            style: T.body.copyWith(color: c.muted),
-          ),
-          const SizedBox(height: 24),
-          for (var i = 0; i < _lines.length; i++)
-            AnimatedOpacity(
-              opacity: i < _shown ? 1 : .25,
-              duration: const Duration(milliseconds: 250),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      i < _shown ? Icons.check_circle : Icons.circle_outlined,
-                      size: 20,
-                      color: i < _shown ? c.good : c.line,
+    return Stack(
+      children: [
+        const Positioned.fill(child: AmbientBackground()),
+        Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(child: LogoLoader(size: 72)),
+              const SizedBox(height: 24),
+              const Text('نحوّل روتينك إلى جدول', style: T.onboardTitle),
+              const SizedBox(height: 6),
+              Text(
+                'نجهز الأيام الجاية بالتفصيل، والأبعد يتولد تلقائيًا من روتينك.',
+                style: T.body.copyWith(color: c.muted),
+              ),
+              const SizedBox(height: 24),
+              for (var i = 0; i < _lines.length; i++)
+                AnimatedOpacity(
+                  opacity: i < _shown ? 1 : .25,
+                  duration: const Duration(milliseconds: 250),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          i < _shown
+                              ? Icons.check_circle
+                              : Icons.circle_outlined,
+                          size: 20,
+                          color: i < _shown ? c.good : c.line,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(_lines[i], style: T.body),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Text(_lines[i], style: T.body),
-                  ],
+                  ),
+                ),
+              const SizedBox(height: 20),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 2100),
+                  builder: (_, v, _) => LinearProgressIndicator(
+                    value: v,
+                    minHeight: 6,
+                    color: c.accent,
+                    backgroundColor: c.sunk,
+                  ),
                 ),
               ),
-            ),
-        ],
-      ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1749,6 +1861,129 @@ class _RoleTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// «عندي حساب» في الترحيب، و«احفظ جدولك» في آخر صفحة: أزرار ظاهرة مو رابط.
+class _AccountCard extends ConsumerStatefulWidget {
+  const _AccountCard({this.restore = false});
+
+  /// الترحيب: نرجّع البيانات، ولو لقيناها يفتح «يومي» على طول.
+  final bool restore;
+
+  @override
+  ConsumerState<_AccountCard> createState() => _AccountCardState();
+}
+
+class _AccountCardState extends ConsumerState<_AccountCard> {
+  bool _later = false;
+  bool _busy = false;
+
+  Future<void> _go(
+    Future<void> Function(BuildContext, WidgetRef, {bool restore, bool pop})
+    signIn,
+  ) async {
+    setState(() => _busy = true);
+    try {
+      await signIn(context, ref, restore: widget.restore, pop: false);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final cloud = ref.watch(cloudProvider);
+    if (cloud.signedIn) {
+      return SettingsGroup(
+        children: [
+          SettingsRow(
+            icon: Icons.cloud_done_outlined,
+            title: widget.restore
+                ? 'دخلت بحسابك، كمّل الأسئلة'
+                : 'جدولك ينحفظ في حسابك',
+            subtitle: accountBadge(cloud),
+          ),
+        ],
+      );
+    }
+    if (_later) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(R.lg),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                widget.restore
+                    ? Icons.cloud_sync_outlined
+                    : Icons.cloud_upload_outlined,
+                size: 22,
+                color: c.accent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.restore
+                          ? 'عندي حساب، رجّع جدولي'
+                          : 'احفظ جدولك في حسابك',
+                      style: T.cardTitle.copyWith(fontSize: 15),
+                    ),
+                    if (!widget.restore)
+                      Text(
+                        'يرجع لك لو غيّرت جوالك. اختياري.',
+                        style: T.meta.copyWith(color: c.muted),
+                      ),
+                  ],
+                ),
+              ),
+              if (_busy) const LogoLoader(size: 20),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (Platform.isIOS) ...[
+            PillButton(
+              label: 'تابع مع Apple',
+              icon: Icons.apple,
+              soft: true,
+              expand: true,
+              onPressed: _busy ? null : () => _go(AccountPage.signInApple),
+            ),
+            const SizedBox(height: 8),
+          ],
+          PillButton(
+            label: 'تابع مع Google',
+            icon: Icons.g_mobiledata,
+            soft: true,
+            expand: true,
+            onPressed: _busy ? null : () => _go(AccountPage.signInGoogle),
+          ),
+          const SizedBox(height: 8),
+          PillButton(
+            label: 'تابع بالإيميل',
+            icon: Icons.mail_outline,
+            soft: true,
+            expand: true,
+            onPressed: _busy ? null : () => _go(AccountPage.signInEmail),
+          ),
+          if (!widget.restore)
+            TextButton(
+              onPressed: () => setState(() => _later = true),
+              child: Text('لاحقًا', style: T.label.copyWith(color: c.muted)),
+            ),
+        ],
       ),
     );
   }
