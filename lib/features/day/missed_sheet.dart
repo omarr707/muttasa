@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
-import 'amount_log.dart';
+import 'details_sheet.dart' show hasDetails, openDetails;
 
 import '../../core/icons.dart';
 import '../../core/art/scene.dart';
@@ -225,14 +225,10 @@ Future<void> showMissedSheet(
                                         onTap: () => ctrl.markDone(date, i),
                                       ),
                                       // القرآن والقراءة: «تمّ» تكفي، أو تسجّل كم.
-                                      if (amountKindOf(i) != null)
+                                      if (hasDetails(i))
                                         SmallButton(
-                                          label:
-                                              amountKindOf(i) ==
-                                                  AmountKind.minutes
-                                              ? 'تمّ وسجّل الدقايق'
-                                              : 'تمّ وسجّل الصفحات',
-                                          onTap: () => showAmountLogSheet(
+                                          label: 'تمّ وأضف تفاصيل',
+                                          onTap: () => openDetails(
                                             ctx,
                                             ref,
                                             i,

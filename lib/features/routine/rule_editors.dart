@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../meds/meds.dart' show MedsScreen;
 import '../../core/theme.dart';
@@ -851,11 +852,10 @@ class _FlexEditorState extends State<_FlexEditor> {
           ),
         ],
         const FieldLabel('مدة الجلسة'),
-        ChoiceChips<int>(
-          values: const [10, 15, 20, 30, 45, 60, 90],
-          label: fmtDuration,
-          selected: (v) => v == _duration,
-          onSelected: (v) => setState(() => _duration = v),
+        DurationPicker(
+          value: _duration,
+          options: const [15, 30, 45, 60, 90],
+          onChanged: (v) => setState(() => _duration = v),
         ),
         for (var i = 0; i < _perDay; i++) ...[
           FieldLabel(_perDay == 1 ? 'الفترة المفضلة' : 'فترة الجلسة ${i + 1}'),

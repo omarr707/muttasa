@@ -186,8 +186,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('جدولك جاهز'), findsOneWidget);
     // نطفئ طلب الإذن في الاختبار.
-    // يوم بكرة ينعرض قبلها.
-    expect(find.text('الدوام'), findsWidgets);
+    // يوم بكرة ينعرض قبلها (الدوام إلا لو بكرة جمعة أو سبت).
+    final tomorrow = DateTime.now().add(const Duration(days: 1)).weekday;
+    if (tomorrow != DateTime.friday && tomorrow != DateTime.saturday) {
+      expect(find.text('الدوام'), findsWidgets);
+    }
     await tester.scrollUntilVisible(
       find.text('ذكّرني بالمهام'),
       200,

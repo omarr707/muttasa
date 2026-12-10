@@ -1470,7 +1470,7 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_period.png'),
     );
-    await tester.tap(find.text('التالي').last);
+    await tester.tap(find.textContaining('اكتب').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'جلسة مع عميل');
     await tester.pumpAndSettle();
@@ -1488,7 +1488,7 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_sudden.png'),
     );
-    await tester.tap(find.text('دواء').last);
+    await tester.tap(find.text('أخذت دواء').last);
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -1695,20 +1695,34 @@ void main() {
     }
     await tester.pumpAndSettle();
     await shot(tester, 'r28_shop_list');
+    // وضع المتجر: نشطب ثم «تسوّقت» و«كم صرفت؟».
+    await tester.tap(find.text('ابدأ التسوّق'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حليب'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'r29_store');
     await tester.tap(find.text('تسوّقت').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('حليب').last);
+    await tester.enterText(find.byType(TextField).last, '10');
     await tester.pumpAndSettle();
     await shot(tester, 'r28_checkout');
-    await tester.enterText(find.byType(TextField).last, '10');
-    await tester.tap(find.text('سجّل'));
+    expect(find.textContaining('أقل من المتوقع'), findsWidgets);
+    await tester.tap(find.textContaining('سجّل').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('وفّرت'), findsWidgets);
-    await tester.tap(find.byType(BackButton).last);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    if (find.byType(BackButton).evaluate().isNotEmpty) {
+      await tester.tap(find.byType(BackButton).last);
+      await tester.pumpAndSettle();
+    }
     await shot(tester, 'r28_bag');
-    // «صار شي › تسوّقت»: يختار القائمة أو جديدة.
-    await tester.tap(find.text('تسوّقت').first);
+    // «تسوّقت من كذا قائمة»: يختار القائمة أو جديدة.
+    await tester.scrollUntilVisible(
+      find.text('تسوّقت من كذا قائمة'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('تسوّقت من كذا قائمة'));
     await tester.pumpAndSettle();
     await shot(tester, 'r28_trip_picker');
   });

@@ -144,7 +144,7 @@ class _WeekStats extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${nums(soFar.percent)}٪',
+                    soFar.total == 0 ? '—' : '${nums(soFar.percent)}٪',
                     style: const TextStyle(
                       fontFamily: fontDisplay,
                       fontWeight: FontWeight.w600,
@@ -182,7 +182,11 @@ class _WeekStats extends ConsumerWidget {
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             Text(
-                              future ? '' : '${nums(pr.percent)}٪',
+                              future
+                                  ? ''
+                                  : pr.total == 0
+                                  ? '—'
+                                  : '${nums(pr.percent)}٪',
                               style: TextStyle(fontSize: 11, color: c.muted),
                             ),
                             const SizedBox(height: 4),

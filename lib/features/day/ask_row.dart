@@ -75,14 +75,14 @@ class AskRow extends ConsumerWidget {
           ),
           SmallButton(
             label: isNap(item) && late
-                ? 'إيه، ${fmtDurShort(item.duration)}'
+                ? 'سجّل ${fmtDurShort(item.duration)}'
                 : 'تمّ',
             primary: true,
             onTap: done,
           ),
           if (isNap(item) && late)
             SmallButton(
-              label: 'كم نمت؟',
+              label: 'مدة ثانية',
               onTap: () => askNapAmount(context, ref, item, date),
             ),
           if (!late && !item.fixed)

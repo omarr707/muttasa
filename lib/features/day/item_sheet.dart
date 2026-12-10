@@ -5,12 +5,13 @@ import 'package:schedule_core/schedule_core.dart';
 import 'parent_frame.dart' show isContainer;
 import '../../core/icons.dart';
 import '../../core/theme.dart';
+import '../../core/pickers.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
-import 'amount_log.dart' show AmountKind, amountKindOf, showAmountLogSheet;
+import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
@@ -34,6 +35,7 @@ Future<void> showItemSheet(
   final ctrl = ref.read(appDataProvider.notifier);
   final today = ref.read(todayProvider);
   final isFuture = date.isAfter(today);
+  final nowM = ref.read(nowMinuteProvider);
   final actions = <_Action>[];
   final i = item;
 
@@ -219,15 +221,12 @@ Future<void> showItemSheet(
           () => ctrl.markDone(date, i),
         ),
       );
-      final amount = amountKindOf(i);
-      if (amount != null) {
+      if (hasDetails(i)) {
         actions.add(
           _Action(
             Icons.edit_note,
-            amount == AmountKind.minutes
-                ? 'تمّ وسجّل الدقائق'
-                : 'تمّ وسجّل الصفحات',
-            () => showAmountLogSheet(context, ref, i, date),
+            'تمّ وأضف تفاصيل',
+            () => openDetails(context, ref, i, date),
           ),
         );
       }
@@ -250,27 +249,23 @@ Future<void> showItemSheet(
           ),
         );
       }
-      actions.add(
-        _Action(
-          Icons.do_not_disturb_on_outlined,
-          'لم أنفّذها',
-          () => ctrl.setStatus(date, i, ItemStatus.notDone),
-        ),
-      );
+      // فات وقتها: «ما سوّيتها». قبل وقتها: «تخطَّ هذه المرة» تحت.
+      if (date.isBefore(today) || (date == today && nowM >= i.end)) {
+        actions.add(
+          _Action(
+            Icons.do_not_disturb_on_outlined,
+            'ما سوّيتها',
+            () => ctrl.setStatus(date, i, ItemStatus.notDone),
+          ),
+        );
+      }
     }
     if (!i.fixed || i.oneOffId != null) {
       actions.add(
         _Action(
           Icons.schedule_send_outlined,
-          'أجّل',
+          'أجّل أو انقل',
           () => showPostponeSheet(context, ref, i, date),
-        ),
-      );
-      actions.add(
-        _Action(
-          Icons.open_with,
-          'انقل إلى وقت آخر',
-          () => moveItemFlow(context, ref, i, date),
         ),
       );
     }
@@ -282,10 +277,11 @@ Future<void> showItemSheet(
           () => ctrl.skipFixedToday(date, i),
         ),
       );
-    } else if (i.track != TrackMode.auto) {
+    } else if (i.track != TrackMode.auto &&
+        !(date.isBefore(today) || (date == today && nowM >= i.end))) {
       actions.add(
         _Action(
-          Icons.remove_circle_outline,
+          Icons.event_busy_outlined,
           'تخطَّ هذه المرة',
           () => ctrl.setStatus(date, i, ItemStatus.skipped),
         ),
@@ -551,55 +547,6 @@ Future<void> showPostponeSheet(
     ),
   );
 }
-
-/// اختيار يوم من الأسبوعين القادمين.
-Future<Day?> pickDay(
-  BuildContext context, {
-  required Day from,
-  int days = 14,
-}) => showModalBottomSheet<Day>(
-  useRootNavigator: true,
-  context: context,
-  builder: (ctx) {
-    final c = ctx.c;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'اختر اليوم',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var k = 0; k < days; k++)
-                  ActionChip(
-                    backgroundColor: c.card,
-                    label: Text(
-                      k == 0
-                          ? 'اليوم'
-                          : (k == 1
-                                ? 'بكرة'
-                                : nums(
-                                    '${arabicWeekdays[from.add(k).weekday]} ${from.add(k).day}/${from.add(k).month}',
-                                  )),
-                    ),
-                    onPressed: () => Navigator.pop(ctx, from.add(k)),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  },
-);
 
 /// النقل: المدة ثابتة. ConflictChecker يرد بالسبب مع أقرب وقت فاضٍ.
 /// المتكرر: بعد النقل نسأل «هذه المرة فقط» أو «من اليوم فصاعدًا».

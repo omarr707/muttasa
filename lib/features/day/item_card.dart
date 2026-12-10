@@ -17,9 +17,9 @@ import 'breathe_sheet.dart';
 import 'fun.dart';
 import 'health_sheet.dart';
 import '../health/ranges.dart' show levelLabel;
-import 'amount_log.dart' show amountKindOf, showAmountLogSheet;
+import 'amount_log.dart' show showAmountLogSheet;
+import 'details_sheet.dart' show DetailsRow, hasDetails, openDetails;
 import 'item_sheet.dart';
-import 'meals.dart' show MealLogRow;
 import 'message_sheet.dart';
 import 'move_sheet.dart';
 import 'night.dart' show showJournalSheet;
@@ -92,13 +92,13 @@ class ItemCard extends ConsumerWidget {
       }
       await ctrl.markDone(date, i);
       if (context.mounted) {
-        final amount = amountKindOf(i);
+        final details = hasDetails(i);
         toast(
           context,
           'تمّت ✓ ${i.title}',
-          actionLabel: amount?.ask ?? 'تراجع',
-          onAction: amount != null
-              ? () => showAmountLogSheet(context, ref, i, date)
+          actionLabel: details ? 'أضف تفاصيل' : 'تراجع',
+          onAction: details
+              ? () => openDetails(context, ref, i, date)
               : () => ctrl.undo(date, i.key),
         );
       }
@@ -490,12 +490,9 @@ class ItemCard extends ConsumerWidget {
                     _PagesRow(item: i, date: date),
                   if (i.subs.isNotEmpty)
                     _Subs(item: i, date: date, enabled: !isFuture),
-                  if (i.kind == ItemKind.meal &&
-                      !remind &&
-                      !isFuture &&
-                      !off &&
-                      (!isToday || now >= i.start - 30))
-                    MealLogRow(item: i, date: date),
+                  // «تمّ» أولًا، والتفاصيل بعدين: «+ أضف تفاصيل» أو ملخصها.
+                  if (done && hasDetails(i) && !remind && !off)
+                    DetailsRow(item: i, date: date),
                   if (nested.isNotEmpty)
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(

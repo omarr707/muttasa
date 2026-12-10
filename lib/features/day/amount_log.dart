@@ -16,7 +16,10 @@ enum AmountKind {
   pages('كم قريت؟', 'صفحة'),
 
   /// اللغة/الدورة: كم دقيقة.
-  minutes('كم دقيقة؟', 'دقيقة');
+  minutes('كم دقيقة؟', 'دقيقة'),
+
+  /// المشي: المسافة (value2 بعُشر الكيلو) والمدة (value بالدقائق).
+  walk('كم مشيت؟', 'كم');
 
   const AmountKind(this.ask, this.unit);
   final String ask;
@@ -31,7 +34,8 @@ AmountKind? amountKindOf(PlanItem i) {
     return AmountKind.quran;
   }
   if (i.icon == 'book') return AmountKind.pages;
-  const minuteIcons = {'language', 'course', 'sport', 'walk', 'laptop'};
+  if (i.icon == 'walk') return AmountKind.walk;
+  const minuteIcons = {'language', 'course', 'sport', 'laptop'};
   if (minuteIcons.contains(i.icon)) return AmountKind.minutes;
   return null;
 }
@@ -58,7 +62,9 @@ Future<void> showAmountLogSheet(
   var to = i.log?.value2 ?? i.pagesTo ?? (from + 9).clamp(from, maxPage);
   var count =
       i.log?.value ??
-      (kind == AmountKind.minutes ? (i.end - i.start).clamp(5, 180) : 10);
+      (kind == AmountKind.minutes || kind == AmountKind.walk
+          ? (i.end - i.start).clamp(5, 180)
+          : 10);
   return showModalBottomSheet<void>(
     useRootNavigator: true,
     context: context,
@@ -137,10 +143,10 @@ Future<void> showAmountLogSheet(
                         ]
                       : [
                           stepper(
-                            kind == AmountKind.minutes ? 'دقائق' : 'صفحات',
+                            kind == AmountKind.pages ? 'صفحات' : 'دقائق',
                             count,
                             (v) => set(() => count = v),
-                            step: kind == AmountKind.minutes ? 5 : 1,
+                            step: kind == AmountKind.pages ? 1 : 5,
                           ),
                         ],
                 ),

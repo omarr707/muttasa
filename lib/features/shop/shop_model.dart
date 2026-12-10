@@ -78,10 +78,17 @@ class ShopItem {
     this.keep = false,
     this.carries = 0,
     this.price,
+    this.qty = 1,
   });
   final String id;
   final String title;
   final bool done;
+
+  /// الكمية (حليب × 2). السعر للحبة، والمجموع = السعر × الكمية.
+  final int qty;
+
+  /// سعر السطر: سعر الحبة × الكمية.
+  int? get lineTotal => price == null ? null : price! * qty;
 
   /// السعر المتوقع (اختياري). مجموعها = خطة المشوار.
   final int? price;
@@ -99,6 +106,7 @@ class ShopItem {
     int? carries,
     int? price,
     bool clearPrice = false,
+    int? qty,
   }) => ShopItem(
     id: id,
     title: title ?? this.title,
@@ -106,6 +114,7 @@ class ShopItem {
     keep: keep ?? this.keep,
     carries: carries ?? this.carries,
     price: clearPrice ? null : (price ?? this.price),
+    qty: qty ?? this.qty,
   );
 
   Map<String, Object?> toJson() => {
@@ -115,6 +124,7 @@ class ShopItem {
     if (keep) 'k': true,
     if (carries > 0) 'n': carries,
     if (price != null) 'p': price,
+    if (qty != 1) 'q': qty,
   };
 
   static ShopItem fromJson(Map<String, dynamic> j) => ShopItem(
@@ -124,6 +134,7 @@ class ShopItem {
     keep: j['k'] as bool? ?? false,
     carries: (j['n'] as num?)?.toInt() ?? 0,
     price: (j['p'] as num?)?.toInt(),
+    qty: (j['q'] as num?)?.toInt() ?? 1,
   );
 }
 
@@ -137,11 +148,15 @@ class ShopList {
     this.season,
     this.since,
     this.items = const [],
+    this.keepAll = true,
   });
   final String id;
   final String title;
   final String icon;
   final ShopRepeat repeat;
+
+  /// بعد «تسوّقت»: القائمة تبقى كاملة للمرة الجاية (قالب)، أو يبقى المتبقي بس.
+  final bool keepAll;
 
   /// الميزانية للفترة (أسبوع/شهر/موسم). null = بدون ميزانية ولا نسأل عن المبلغ.
   final int? budget;
@@ -176,6 +191,7 @@ class ShopList {
     ShopSeason? season,
     Day? since,
     List<ShopItem>? items,
+    bool? keepAll,
   }) => ShopList(
     id: id,
     title: title ?? this.title,
@@ -185,6 +201,7 @@ class ShopList {
     season: season ?? this.season,
     since: since ?? this.since,
     items: items ?? this.items,
+    keepAll: keepAll ?? this.keepAll,
   );
 
   Map<String, Object?> toJson() => {
@@ -195,6 +212,7 @@ class ShopList {
     if (budget != null) 'b': budget,
     if (season != null) 's': season!.name,
     if (since != null) 'since': since!.key,
+    if (!keepAll) 'ka': false,
     'items': [for (final i in items) i.toJson()],
   };
 
@@ -209,6 +227,7 @@ class ShopList {
     budget: (j['b'] as num?)?.toInt(),
     season: ShopSeason.values.where((s) => s.name == j['s']).firstOrNull,
     since: j['since'] == null ? null : Day.parse(j['since'] as String),
+    keepAll: j['ka'] as bool? ?? true,
     items: [
       for (final x in (j['items'] as List? ?? const []))
         ShopItem.fromJson((x as Map).cast<String, dynamic>()),
@@ -399,7 +418,10 @@ List<ShopList> dueLists(
 ShopList afterTrip(ShopList l) => l.copyWith(
   items: [
     for (final i in l.items)
-      if (!i.done)
+      if (l.keepAll)
+        // قالب: ترجع كاملة، واللي ما اشتريته يتعلّم «من المرة اللي فاتت».
+        i.copyWith(done: false, carries: i.done ? 0 : i.carries + 1)
+      else if (!i.done)
         i.copyWith(carries: i.carries + 1)
       else if (i.keep)
         i.copyWith(done: false, carries: 0),
@@ -421,24 +443,28 @@ String budgetText(int spent, int budget) => spent <= budget
 int? plannedOf(Iterable<ShopItem> items) {
   int? sum;
   for (final i in items) {
-    if (i.price != null) sum = (sum ?? 0) + i.price!;
+    if (i.lineTotal != null) sum = (sum ?? 0) + i.lineTotal!;
   }
   return sum;
 }
 
-/// نتيجة المشوار مقابل الخطة: «ضمن الخطة · وفّرت 20» أو «زاد 30 عن الخطة».
+/// كم غرض بلا سعر (عشان نقول «المجموع المعروف» بدل ما نوهم إنه كامل).
+int unpricedOf(Iterable<ShopItem> items) =>
+    items.where((i) => i.price == null).length;
+
+/// نتيجة المشوار مقابل المتوقع بالأرقام بدون حكم: «أقل من المتوقع بـ8 ر.س».
 /// بدون خطة نقارن بالباقي من الميزانية. null = ما فيه شي نقارن فيه.
 String? tripResult({required int amount, int? planned, int? budgetLeft}) {
   if (planned != null && planned > 0) {
-    if (amount == planned) return 'على الخطة بالضبط';
+    if (amount == planned) return 'نفس المتوقع بالضبط';
     return amount < planned
-        ? nums('ضمن الخطة · وفّرت ${fmtThousands(planned - amount)} ر.س')
-        : nums('زاد ${fmtThousands(amount - planned)} ر.س عن الخطة');
+        ? nums('أقل من المتوقع بـ${fmtThousands(planned - amount)} ر.س')
+        : nums('أكثر من المتوقع بـ${fmtThousands(amount - planned)} ر.س');
   }
   if (budgetLeft != null) {
     return amount <= budgetLeft
-        ? nums('ضمن الميزانية · باقي ${fmtThousands(budgetLeft - amount)} ر.س')
-        : nums('زاد ${fmtThousands(amount - budgetLeft)} ر.س عن الميزانية');
+        ? nums('باقي من الميزانية ${fmtThousands(budgetLeft - amount)} ر.س')
+        : nums('أكثر من الميزانية بـ${fmtThousands(amount - budgetLeft)} ر.س');
   }
   return null;
 }
@@ -474,3 +500,8 @@ List<String> usualItems(ShopList l, List<ShopSpend> spends, {int max = 8}) {
   if (m == null || m.group(1)!.trim().isEmpty) return (raw.trim(), null);
   return (m.group(1)!.trim(), int.parse(m.group(2)!));
 }
+
+
+/// مبلغ غريب مقارنة بالمتوقع (أكثر من 5 أضعاف): نتأكد قبل ما نسجّله.
+bool unusualAmount(int amount, int? planned) =>
+    planned != null && planned > 0 && amount > planned * 5;

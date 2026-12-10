@@ -12,10 +12,14 @@ import 'widgets.dart';
 
 /// معلومة ناقصة: مكانها في الصفحة، واسمها، وحقلها لو نص.
 class Need {
-  const Need(this.key, this.label, {this.focus});
+  const Need(this.key, this.label, {this.focus, this.action});
   final GlobalKey key;
   final String label;
   final FocusNode? focus;
+
+  /// اسم الخطوة على الزر: «اكتب العنوان»، «اختر الشخص».
+  final String? action;
+  String get step => action ?? (focus != null ? 'اكتب $label' : 'اختر $label');
 }
 
 /// يودّيك للناقص.
@@ -61,13 +65,11 @@ class SaveBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (need != null)
+            if (need != null && needs.length > 1)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  needs.length == 1
-                      ? 'باقي: ${need.label}'
-                      : 'باقي: ${needs.map((n) => n.label).join('، ')}',
+                  'باقي: ${needs.map((n) => n.label).join('، ')}',
                   textAlign: TextAlign.center,
                   style: T.micro.copyWith(
                     color: c.muted,
@@ -93,7 +95,7 @@ class SaveBar extends StatelessWidget {
                   need != null ? Icons.arrow_forward : (icon ?? Icons.check),
                   size: 19,
                 ),
-                label: Text(need != null ? 'التالي' : label),
+                label: Text(need != null ? need.step : label),
               ),
             ),
           ],

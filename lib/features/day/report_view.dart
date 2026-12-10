@@ -432,7 +432,7 @@ class _GroupBar extends StatelessWidget {
           SizedBox(
             width: 44,
             child: Text(
-              nums('${p.percent}٪'),
+              p.total == 0 ? '—' : nums('${p.percent}٪'),
               textAlign: TextAlign.end,
               style: TextStyle(color: c.ink2, fontSize: 12.5),
             ),

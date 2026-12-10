@@ -497,8 +497,7 @@ class TimeField extends StatelessWidget {
   }
 }
 
-/// شرائح اختيار من قائمة، في سطر واحد يتمرر أفقيًا مع تلاشي عند الطرف،
-/// بدل ما تنزل لصف ثاني وتزحم الشاشة.
+/// شرائح اختيار من قائمة. تلتف لسطر ثاني بدل ما تنقطع عند حافة الشاشة.
 class ChoiceChips<V> extends StatelessWidget {
   const ChoiceChips({
     super.key,
@@ -513,33 +512,18 @@ class ChoiceChips<V> extends StatelessWidget {
   final ValueChanged<V> onSelected;
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
-    // يتلاشى الطرف الأيسر (نهاية السطر في العربي) ليبيّن إن فيه المزيد.
-    shaderCallback: (r) => const LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: [Color(0x00000000), Color(0xFF000000)],
-      stops: [0, .08],
-    ).createShader(r),
-    blendMode: BlendMode.dstIn,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsetsDirectional.only(end: 24),
-      child: Row(
-        children: [
-          for (final v in values)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 6),
-              child: ChoiceChip(
-                label: Text(label(v)),
-                selected: selected(v),
-                showCheckmark: false,
-                onSelected: (_) => onSelected(v),
-              ),
-            ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (final v in values)
+        ChoiceChip(
+          label: Text(label(v)),
+          selected: selected(v),
+          showCheckmark: false,
+          onSelected: (_) => onSelected(v),
+        ),
+    ],
   );
 }
 

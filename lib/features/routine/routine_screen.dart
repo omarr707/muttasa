@@ -339,10 +339,12 @@ class _RuleTile extends ConsumerWidget {
     final paused = rule.pausedOn(today);
     final starts = rule.validFrom.isAfter(today);
     final track = switch (cfg) {
-      FlexConfig(:final track) => trackLabel(track),
-      PrayersConfig(:final track) => trackLabel(track),
-      AdhkarConfig() => trackLabel(TrackMode.confirm),
-      KidConfig() || ClassConfig() => 'تأكيد سريع',
+      // الافتراضي («تأكيد سريع») ما نكتبه: نعرض بس الطرق المختلفة.
+      FlexConfig(:final track) when track != TrackMode.confirm => trackLabel(
+        track,
+      ),
+      PrayersConfig(:final track) when track != TrackMode.confirm =>
+        trackLabel(track),
       _ => null,
     };
     return Padding(

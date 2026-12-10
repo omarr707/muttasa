@@ -3,6 +3,7 @@ import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
@@ -31,14 +32,21 @@ const suddenIcon = 'bolt';
 
 bool isSudden(PlanItem i) => i.icon == suddenIcon && i.oneOffId != null;
 
+/// دواء أو أكل من «صار شي»: لحظة، ما يحجز وقت ولا ياخذ «الحين».
+bool isInstantSudden(PlanItem i) =>
+    isSudden(i) && _instant.contains((i.subtitle ?? '').replaceFirst('sudden:', ''));
+
+/// الأكثر استعمالًا: مربعات أكبر فوق.
+const _common = {'med', 'food', 'nap'};
+
 const _types = [
+  ('med', 'أخذت دواء', Icons.medication_outlined),
+  ('food', 'أكلت شي', Icons.cookie_outlined),
   ('nap', 'قيلولة', Icons.bedtime_outlined),
   ('guests', 'ضيوف', Icons.groups_outlined),
   ('errand', 'مشوار', Icons.route_outlined),
   ('car', 'السيارة', Icons.directions_car_outlined),
   ('call', 'اتصال مهم', Icons.call_outlined),
-  ('med', 'دواء', Icons.medication_outlined),
-  ('food', 'أكلت شي', Icons.cookie_outlined),
   ('shop', 'تسوّقت', Icons.shopping_cart_outlined),
   ('tired', 'تعبان', Icons.sick_outlined),
   ('emergency', 'طارئ', Icons.emergency_outlined),
@@ -68,8 +76,8 @@ const _carKinds = [
   ('عطل أو ورشة', Icons.build_outlined, null),
 ];
 
-/// null = «ما أدري»: نحجز ساعة، وتنتهي لما تضغط «خلص».
-const _durations = [15, 30, 60, null];
+/// 0 = «ما أدري»: نحجز ساعة، وتنتهي لما تضغط «خلص».
+const _durations = [15, 30, 60];
 
 /// «الجرعة الجاية»: بعد كم ساعة نذكّرك (null = لا).
 const _nextDose = [null, 4, 6, 8, 12];
@@ -109,7 +117,10 @@ class _SuddenSheet extends ConsumerStatefulWidget {
 
 class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
   (String, String, IconData)? _type;
-  int? _dur = 30;
+  int _dur = 30;
+
+  /// متى بدأ؟ null = الحين، وإلا الدقيقة اللي اخترتها («قبل شوي…»).
+  int? _startAt;
   final _title = TextEditingController();
   final _titleFocus = FocusNode();
   final _typeKey = GlobalKey();
@@ -198,9 +209,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
 
     return FormSheet(
       title: 'وش صار؟',
-      subtitle: 'يبدأ الحين ${fmtTime(now)} وينحط في يومك',
-      saveLabel: _isMed ? 'أخذته الحين' : 'سجّل',
-      saveIcon: Icons.bolt,
+      subtitle: 'ينحط في يومك بوقته',
+      saveLabel: _isMed ? 'سجّل الجرعة' : 'سجّل',
+      saveIcon: _isMed ? Icons.check : Icons.bolt,
       needs: needs,
       onSave: _save,
       children: [
@@ -210,14 +221,35 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
         const SizedBox(height: 6),
         KeyedSubtree(
           key: _typeKey,
-          child: GridView.count(
-            crossAxisCount: 4,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 1.15,
-            children: [for (final x in _types) tile(x)],
+          // الأكثر استعمالًا كبار فوق، والباقي صفين متساويين.
+          child: Column(
+            children: [
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.5,
+                children: [
+                  for (final x in _types)
+                    if (_common.contains(x.$1)) tile(x),
+                ],
+              ),
+              const SizedBox(height: 8),
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.15,
+                children: [
+                  for (final x in _types)
+                    if (!_common.contains(x.$1)) tile(x),
+                ],
+              ),
+            ],
           ),
         ),
         if (t != null) const SizedBox(height: 16),
@@ -320,7 +352,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                       showCheckmark: false,
                       onSelected: (_) => setState(() {
                         _car = label;
-                        _dur = mins;
+                        _dur = mins ?? 0;
                       }),
                     ),
                 ],
@@ -328,19 +360,44 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             ),
             const SizedBox(height: 12),
           ],
-          Text('كم تتوقع ياخذ؟', style: T.label.copyWith(color: c.ink2)),
+          Text('متى بدأ؟', style: T.label.copyWith(color: c.ink2)),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+          OptionGrid(
+            columns: 2,
             children: [
-              for (final d in _durations)
-                chip(
-                  d == null ? 'ما أدري' : fmtDuration(d),
-                  _dur == d,
-                  () => setState(() => _dur = d),
-                ),
+              OptionTile(
+                label: 'الحين ${fmtTime(now)}',
+                selected: _startAt == null,
+                onTap: () => setState(() => _startAt = null),
+              ),
+              OptionTile(
+                label: _startAt == null
+                    ? 'قبل شوي…'
+                    : 'من ${fmtTime(_startAt!)}',
+                icon: _startAt == null ? Icons.history : null,
+                selected: _startAt != null,
+                onTap: () async {
+                  final at = await pickTime(
+                    context,
+                    initial: _startAt ?? (now - 15).clamp(0, now),
+                    title: 'متى بدأ؟',
+                  );
+                  if (at != null) setState(() => _startAt = at > now ? null : at);
+                },
+              ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _startAt == null ? 'كم تتوقع ياخذ؟' : 'كم أخذ أو بياخذ؟',
+            style: T.label.copyWith(color: c.ink2),
+          ),
+          const SizedBox(height: 6),
+          DurationPicker(
+            value: _dur,
+            options: _durations,
+            unknown: true,
+            onChanged: (d) => setState(() => _dur = d),
           ),
           const SizedBox(height: 12),
           KeyedSubtree(
@@ -513,6 +570,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       );
       return;
     }
+    final from = _startAt ?? now;
     final o = OneOff(
       id: newId(),
       kind: OneOffKind.event,
@@ -522,8 +580,8 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           ? [t.$2, ?_car, if (extra.isNotEmpty) extra].join(' · ')
           : (extra.isEmpty ? t.$2 : '${t.$2} · $extra'),
       date: today,
-      start: now,
-      duration: (_dur ?? 60).clamp(5, minutesPerDay - now),
+      start: from,
+      duration: (_dur == 0 ? 60 : _dur).clamp(5, minutesPerDay - from),
       icon: suddenIcon,
       note: 'sudden:${t.$1}',
     );
@@ -534,13 +592,17 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
         ref,
         [_car!, if (extra.isNotEmpty) extra].join(' · '),
         today,
-        now,
+        from,
       );
+    }
+    // بدأ قبل وخلص وقته: ينقفل على وقته.
+    if (from + o.duration <= now) {
+      await ctrl.setMeta(_endKey(o.id), '${from + o.duration}');
     }
     if (!mounted) return;
     _reveal(o);
     Navigator.pop(context);
-    toast(context, 'انسجّل «${o.title}» من ${fmtTime(now)}');
+    toast(context, 'انسجّل «${o.title}» من ${fmtTime(from)}');
   }
 
   /// ننقلك لمكانه في يومي ونبرزه.

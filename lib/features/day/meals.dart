@@ -11,14 +11,25 @@ import '../../state/providers.dart';
 /// تسجيل الوجبة: وين (بيتي/برّا)، وش أكلت، وكم (صغير/وسط/كبير)، وملاحظة.
 /// بدون سعرات.
 class MealLog {
-  const MealLog({this.tags = const {}, this.note, this.foods = const {}});
+  const MealLog({
+    this.tags = const {},
+    this.note,
+    this.foods = const {},
+    this.kcal,
+  });
   final Set<String> tags;
   final String? note;
+
+  /// السعرات: اختيارية وفاضية افتراضيًا (رقم يكتبه بنفسه).
+  final int? kcal;
 
   /// أنواع الأكل (رز، دجاج…).
   final Set<String> foods;
   bool get isEmpty =>
-      tags.isEmpty && foods.isEmpty && (note == null || note!.isEmpty);
+      tags.isEmpty &&
+      foods.isEmpty &&
+      kcal == null &&
+      (note == null || note!.isEmpty);
 
   /// الكمية: صغير/وسط/كبير (والقديم خفيف/ثقيل).
   String? get size => tags
@@ -32,18 +43,25 @@ class MealLog {
       .where(mealSizes.contains)
       .firstOrNull;
 
-  MealLog copyWith({Set<String>? tags, String? note, Set<String>? foods}) =>
-      MealLog(
-        tags: tags ?? this.tags,
-        note: note ?? this.note,
-        foods: foods ?? this.foods,
-      );
+  MealLog copyWith({
+    Set<String>? tags,
+    String? note,
+    Set<String>? foods,
+    int? kcal,
+    bool clearKcal = false,
+  }) => MealLog(
+    tags: tags ?? this.tags,
+    note: note ?? this.note,
+    foods: foods ?? this.foods,
+    kcal: clearKcal ? null : (kcal ?? this.kcal),
+  );
 
   /// نص قصير للسجل: «رز، دجاج · وسط · بيتي».
   String get summary => [
     if (foods.isNotEmpty) foods.join('، '),
     ?size,
     ...tags.where((t) => t == 'بيتي' || t == 'برّا'),
+    if (kcal != null) nums('$kcal سعرة'),
     if (note?.isNotEmpty == true) note!,
   ].join(' · ');
 
@@ -51,11 +69,13 @@ class MealLog {
     't': tags.toList(),
     if (foods.isNotEmpty) 'f': foods.toList(),
     if (note != null && note!.isNotEmpty) 'n': note,
+    if (kcal != null) 'k': kcal,
   };
   factory MealLog.fromJson(Map<String, Object?> j) => MealLog(
     tags: {for (final x in (j['t'] as List?) ?? const []) x as String},
     foods: {for (final x in (j['f'] as List?) ?? const []) x as String},
     note: j['n'] as String?,
+    kcal: (j['k'] as num?)?.toInt(),
   );
 }
 
@@ -80,10 +100,10 @@ const mealFoods = [
   'حلى',
 ];
 
-String _mealKey(Day d, String item) => 'meal.${d.key}.$item';
+String mealKey(Day d, String item) => 'meal.${d.key}.$item';
 
 MealLog mealLogOf(Map<String, String> meta, Day d, String item) {
-  final raw = meta[_mealKey(d, item)];
+  final raw = meta[mealKey(d, item)];
   if (raw == null || raw.isEmpty) return const MealLog();
   try {
     return MealLog.fromJson((jsonDecode(raw) as Map).cast<String, Object?>());
@@ -114,167 +134,6 @@ Future<void> _saveSnacks(WidgetRef ref, Day d, List<(int, String)> s) => ref
         for (final (m, t) in s) {'m': m, 't': t},
       ]),
     );
-
-/// سطر الشرائح تحت بطاقة الوجبة.
-class MealLogRow extends ConsumerWidget {
-  const MealLogRow({super.key, required this.item, required this.date});
-  final PlanItem item;
-  final Day date;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final log = ref.watch(
-      appDataProvider.select((d) => mealLogOf(d.meta, date, item.key)),
-    );
-    Future<void> save(MealLog l) async {
-      final n = ref.read(appDataProvider.notifier);
-      await n.setMeta(_mealKey(date, item.key), jsonEncode(l.toJson()));
-      // التسجيل يعني إنك أكلت.
-      if (!l.isEmpty && !item.isDoneLike) await n.markDone(date, item);
-    }
-
-    Widget chip(String label, bool on, VoidCallback onTap, {IconData? icon}) =>
-        Material(
-          color: on ? c.accentSoft : c.card,
-          shape: StadiumBorder(side: BorderSide(color: on ? c.accent : c.line)),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 14, color: on ? c.accent : c.ink2),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    style: T.label.copyWith(
-                      fontSize: 12,
-                      color: on ? c.accent : c.ink2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 10),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final t in mealTags)
-            chip(t, log.tags.contains(t), () {
-              final tags = {...log.tags};
-              if (!tags.remove(t)) {
-                tags
-                  ..remove(t == 'بيتي' ? 'برّا' : 'بيتي')
-                  ..add(t);
-              }
-              save(log.copyWith(tags: tags));
-            }),
-          for (final z in mealSizes)
-            chip(z, log.size == z, () {
-              final tags = {...log.tags}
-                ..removeAll([...mealSizes, 'خفيف', 'ثقيل']);
-              if (log.size != z) tags.add(z);
-              save(log.copyWith(tags: tags));
-            }),
-          chip(
-            log.foods.isEmpty ? 'وش أكلت؟' : log.foods.join('، '),
-            log.foods.isNotEmpty,
-            () async {
-              final f = await pickFoods(context, log.foods);
-              if (f != null) await save(log.copyWith(foods: f));
-            },
-            icon: Icons.restaurant_outlined,
-          ),
-          chip(
-            log.note?.isNotEmpty == true ? log.note! : 'ملاحظة',
-            log.note?.isNotEmpty == true,
-            () async {
-              final ctrl = TextEditingController(text: log.note);
-              final v = await showDialog<String>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('ملاحظة على ${item.title}'),
-                  content: TextField(
-                    controller: ctrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      hintText: 'مثلًا: كبسة مع الأهل',
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('إلغاء'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-                      child: const Text('احفظ'),
-                    ),
-                  ],
-                ),
-              );
-              ctrl.dispose();
-              if (v != null) await save(log.copyWith(note: v));
-            },
-            icon: Icons.edit_outlined,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// «وش أكلت؟»: اختيار متعدد من أنواع الأكل.
-Future<Set<String>?> pickFoods(BuildContext context, Set<String> initial) {
-  final sel = {...initial};
-  return showModalBottomSheet<Set<String>>(
-    context: context,
-    useRootNavigator: true,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SheetHeader('وش أكلت؟', subtitle: 'اختر واحد أو أكثر'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final f in mealFoods)
-                    FilterChip(
-                      label: Text(f),
-                      selected: sel.contains(f),
-                      onSelected: (_) => set(
-                        () => sel.contains(f) ? sel.remove(f) : sel.add(f),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              PrimaryButton(
-                label: 'تمّ',
-                onPressed: () => Navigator.pop(ctx, sel),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
 
 /// «+ سناك» أو «أكلت شي»: لمسة وحدة، مثل الماء، مع الكمية.
 Future<void> showSnackSheet(

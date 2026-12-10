@@ -87,7 +87,7 @@ String _duration(int minutes) {
   } else if (h == 2) {
     hs = 'ساعتين';
   } else {
-    hs = '$h ساعات';
+    hs = h >= 11 ? '$h ساعة' : '$h ساعات';
   }
   if (r == 0) return hs;
   if (r == 30) return '$hs ونص';

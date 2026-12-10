@@ -172,6 +172,9 @@ String fmtLogValue(LogSeries s, num? v, [num? v2]) {
     LogKind.pair when v2 != null && s.unit == 'صفحة' => nums(
       '${v.round()} إلى ${v2.round()}',
     ),
+    LogKind.pair when v2 != null && s.unit == 'كم' => nums(
+      '${(v2 / 10).toStringAsFixed(1)} كم · ${fmtDurShort(v.round())}',
+    ),
     LogKind.pair when v2 != null => nums('${v.round()}/${v2.round()}'),
     LogKind.minutes => fmtDurShort(v.round()),
     LogKind.count => nums('${v.round()}'),
@@ -405,7 +408,7 @@ LogSeries? _itemSeries(
       hk?.title ??
       latest.title ??
       logs.map((l) => l.title).whereType<String>().firstOrNull ??
-      keyTitle(id);
+      keyTitle(id, category: category);
   final hkKind = hkk;
   return LogSeries(
     id: id,
@@ -426,7 +429,7 @@ LogSeries? _itemSeries(
 }
 
 /// اسم مقروء لمفتاح عنصر ما وصلنا عنوانه (ما نعرض «quran:wird» أبدًا).
-String keyTitle(String id) {
+String keyTitle(String id, {String? category}) {
   const known = {
     'adhkar:morning': 'أذكار الصباح',
     'adhkar:evening': 'أذكار المساء',
@@ -434,7 +437,7 @@ String keyTitle(String id) {
   };
   final k = known[id];
   if (k != null) return k;
-  final head = id.split(':').first;
+  final head = id.split(RegExp('[:#]')).first;
   return switch (head) {
     'adhkar' => 'الأذكار',
     'quran' => 'تلاوة القرآن',
@@ -443,7 +446,25 @@ String keyTitle(String id) {
     'goal' => 'هدف',
     'reading' => 'القراءة',
     'sport' || 'gym' || 'walk' => 'الرياضة',
-    _ => id.contains(':') ? 'نشاط' : id,
+    'health' => 'متابعة صحية',
+    'med' => 'دواء',
+    'sudden' => 'شي صار',
+    'once' || 'task' => 'مهمة',
+    'contact' || 'call' => 'تواصل',
+    'water' => 'الماء',
+    'stand' => 'حركة',
+    'breathe' => 'تمرين تنفّس',
+    'move' => 'حركة',
+    _ => switch (category) {
+      'health' => 'متابعة صحية',
+      'quran' => 'تلاوة القرآن',
+      'contacts' => 'تواصل',
+      'money' => 'الادخار',
+      'family' => 'العائلة',
+      'self' || 'growth' => 'تطوير الذات',
+      'sport' => 'الرياضة',
+      _ => id.contains(':') ? 'مهمة' : id,
+    },
   };
 }
 
@@ -930,7 +951,10 @@ num? amountOf(LogSeries s, LogPoint p) {
   }
   if (s.id == 'mood') {
     final st = statsOf(s, ok, days);
-    return (fmtLogValue(s, st.avg), 'متوسط المزاج من 5');
+    final a = st.avg;
+    if (a == null) return ('—', 'المزاج');
+    const words = ['صعب', 'متعب', 'عادي', 'حلو', 'رائع'];
+    return (words[(a.round() - 1).clamp(0, 4)], 'متوسط مزاجك');
   }
   if (s.id == 'prayer') {
     return (nums('${ok.where((p) => p.text == '✓').length}'), 'صلاة في وقتها');

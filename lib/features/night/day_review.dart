@@ -40,6 +40,7 @@ Future<void> showDayReview(BuildContext context, Day date) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       backgroundColor: NightInk.bg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -77,19 +78,8 @@ class _Review extends ConsumerWidget {
 
     return ListView(
       controller: scroll,
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: [
-        Center(
-          child: Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: NightInk.line,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
         Text(
           'مراجعة اليوم',
           style: T.cardTitle.copyWith(color: NightInk.ink, fontSize: 20),
@@ -292,6 +282,7 @@ const moodFaces = [
   Icons.sentiment_very_satisfied,
 ];
 const energyLabels = ['تعبان', 'عادي', 'نشيط'];
+const moodLabels = ['صعب', 'متعب', 'عادي', 'حلو', 'رائع'];
 
 class _MoodBlock extends ConsumerWidget {
   const _MoodBlock({required this.date});
@@ -376,15 +367,30 @@ class _MoodBlock extends ConsumerWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           for (var k = 0; k < 5; k++)
-            IconButton(
-              tooltip: nums('${k + 1} من 5'),
-              iconSize: mood == k + 1 ? 40 : 34,
-              color: mood == k + 1 ? NightInk.accent : NightInk.muted,
-              onPressed: () {
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
                 Fx.tap();
                 ctrl.setMeta(moodKey(date), '${k + 1}');
               },
-              icon: Icon(moodFaces[k]),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Column(
+                  children: [
+                    Icon(
+                      moodFaces[k],
+                      size: mood == k + 1 ? 38 : 32,
+                      color: mood == k + 1 ? NightInk.accent : NightInk.muted,
+                    ),
+                    Text(
+                      moodLabels[k],
+                      style: T.micro.copyWith(
+                        color: mood == k + 1 ? NightInk.ink : NightInk.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
         ],
       ),

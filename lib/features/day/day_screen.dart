@@ -20,7 +20,7 @@ import '../goals/quit_screens.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'add_sheet.dart';
-import 'sudden.dart' show SuddenFab, showSuddenSheet;
+import 'sudden.dart' show SuddenFab, isSudden, showSuddenSheet;
 import 'breathe_sheet.dart';
 import 'flex_work.dart';
 import 'free_time_sheet.dart';
@@ -1080,6 +1080,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         !isContainer(o) &&
         !o.asFrame &&
         !framed.containsKey(o.key) &&
+        !isSudden(o) &&
         o.end > o.start;
     final grouped = <(int, Object)>[];
     for (var k = 0; k < entries.length; k++) {
