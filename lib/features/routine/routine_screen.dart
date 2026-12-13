@@ -13,6 +13,9 @@ import '../settings/settings_screen.dart' show pushPage;
 import '../settings/settings_gear.dart';
 import '../meds/meds.dart';
 import 'labels.dart';
+import 'home_plan.dart';
+import 'routine_cost.dart';
+import '../day/remind_before.dart' show setBeforeDays, beforeKeyForRule;
 import 'preview.dart';
 import 'rule_editors.dart';
 
@@ -114,6 +117,8 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         expand: true,
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
+      const SizedBox(height: 10),
+      const RoutineCostCard(),
       // صفحتين بسطر لكل وحدة (السيارة والتسوق صارت في «حقيبتي»).
       const SectionTitle('أدويتي وناسي'),
       SettingsGroup(children: [_MedsTile(), _PeopleTile()]),
@@ -218,20 +223,36 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
       'faith': 'الصلاة والقرآن',
       'meals': 'الوجبات',
       'habits': 'العادات',
+      'sport': 'الرياضة',
+      'care': 'العناية الشخصية',
+      'hobbies': 'الهوايات',
       'light': 'خفيفة',
       'home': 'البيت والعمل',
       'giving': 'العطاء',
       'money': 'المال',
     };
+    bool fits(LibraryEntry e) =>
+        (!e.islamOnly || profile.islam) &&
+        (e.gender == null ||
+            profile.gender == null ||
+            e.gender == profile.gender);
     return [
       const SizedBox(height: 8),
       for (final g in groups.entries) ...[
-        if (libraryEntries.any(
-          (e) => e.group == g.key && (!e.islamOnly || profile.islam),
-        ))
+        if (libraryEntries.any((e) => e.group == g.key && fits(e)))
           SectionTitle(g.value),
+        if (g.key == 'home')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: PillButton(
+              label: 'خطة البيت كاملة',
+              soft: true,
+              expand: true,
+              onPressed: () => pushPage(context, const HomePlanPage()),
+            ),
+          ),
         for (final e in libraryEntries.where(
-          (e) => e.group == g.key && (!e.islamOnly || profile.islam),
+          (e) => e.group == g.key && fits(e),
         ))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -277,13 +298,20 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                           weekend: profile.weekend,
                         );
                         if (cfg != null && context.mounted) {
-                          await saveWithPreview(
+                          final ok = await saveWithPreview(
                             context,
                             ref,
                             null,
                             cfg,
                             key: e.key,
                           );
+                          if (ok && e.before > 0) {
+                            await setBeforeDays(
+                              ref,
+                              beforeKeyForRule(e.key),
+                              e.before,
+                            );
+                          }
                         }
                       },
                     ),

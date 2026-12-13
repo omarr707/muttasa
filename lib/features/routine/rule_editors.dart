@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../meds/meds.dart' show MedsScreen;
+import 'sport_plan.dart' show SportSetupPage;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../settings/settings_screen.dart' show PrayerTimesPage, pushPage;
@@ -25,6 +27,10 @@ Future<RuleConfig?> editRuleConfig(
       listenFirst: true,
       lockMode: true,
     ),
+    FlexConfig(:final category, :final icon, :final title)
+        when category == 'sport' ||
+            (icon == 'sport' && title == 'الرياضة') =>
+      SportSetupPage(initial: initial),
     FlexConfig() => _FlexEditor(initial: initial),
     PrayersConfig() => _PrayersEditor(initial: initial),
     AdhkarConfig() => _AdhkarEditor(initial: initial),
@@ -665,7 +671,7 @@ class _ClassEditorState extends State<_ClassEditor> {
 // عادة أو ورد أو وجبة
 // ---------------------------------------------------------------------------
 
-enum _RecType { daily, weekdays, perWeek }
+enum _RecType { daily, weekdays, perWeek, everyWeeks }
 
 class _FlexEditor extends StatefulWidget {
   const _FlexEditor({required this.initial});
@@ -681,8 +687,24 @@ class _FlexEditorState extends State<_FlexEditor> {
   late _RecType _rec = switch (widget.initial.recurrence) {
     Weekdays() => _RecType.weekdays,
     TimesPerWeek() => _RecType.perWeek,
+    EveryWeeks() => _RecType.everyWeeks,
     _ => _RecType.daily,
   };
+  late int _everyN = switch (widget.initial.recurrence) {
+    EveryWeeks(:final n) => n,
+    _ => 2,
+  };
+  late int _everyWd = switch (widget.initial.recurrence) {
+    EveryWeeks(:final weekday) => weekday,
+    _ => DateTime.saturday,
+  };
+  late final _price = TextEditingController(
+    text: widget.initial.price == null ? '' : '${widget.initial.price}',
+  );
+  late final _project = TextEditingController(
+    text: widget.initial.subtitle ?? '',
+  );
+  bool get _isHobby => widget.initial.category == 'hobby';
   late Set<int> _days = switch (widget.initial.recurrence) {
     Weekdays(:final days) => days,
     _ => {...weekOrder},
@@ -712,7 +734,14 @@ class _FlexEditorState extends State<_FlexEditor> {
     _title.dispose();
     _titleFocus.dispose();
     _book.dispose();
+    _price.dispose();
+    _project.dispose();
     super.dispose();
+  }
+
+  int? get _priceValue {
+    final v = int.tryParse(toLatinDigits(_price.text.trim()));
+    return v == null || v <= 0 ? null : v;
   }
 
   Future<void> _addStep() async {
@@ -733,11 +762,9 @@ class _FlexEditorState extends State<_FlexEditor> {
                 decoration: const InputDecoration(hintText: 'مثل: تمدد'),
               ),
               const SizedBox(height: 12),
-              Segmented<int>(
-                values: const [5, 10, 15, 20, 30],
-                labels: const ['5 د', '10 د', '15 د', '20 د', '30 د'],
-                selected: mins,
-                small: true,
+              DurationPicker(
+                value: mins,
+                options: const [5, 10, 15, 20, 30, 45],
                 onChanged: (v) => set(() => mins = v),
               ),
             ],
@@ -762,6 +789,16 @@ class _FlexEditorState extends State<_FlexEditor> {
     }
   }
 
+  double _monthlyTimes() {
+    final perWeek = switch (_rec) {
+      _RecType.daily => 7.0,
+      _RecType.weekdays => _days.length.toDouble(),
+      _RecType.perWeek => _n.toDouble(),
+      _RecType.everyWeeks => 1 / _everyN,
+    };
+    return perWeek * _perDay * 30 / 7;
+  }
+
   Window _w(int i) =>
       _windows.isEmpty ? Window.any : _windows[i.clamp(0, _windows.length - 1)];
 
@@ -784,12 +821,24 @@ class _FlexEditorState extends State<_FlexEditor> {
         FlexConfig(
           kind: widget.initial.kind,
           title: _title.text.trim(),
-          subtitle: widget.initial.subtitle,
+          subtitle: _isHobby
+              ? (_project.text.trim().isEmpty ? null : _project.text.trim())
+              : widget.initial.subtitle,
           icon: _icon,
           recurrence: switch (_rec) {
             _RecType.daily => const Daily(),
             _RecType.weekdays => Weekdays(_days),
             _RecType.perWeek => TimesPerWeek(_n),
+            _RecType.everyWeeks => EveryWeeks(
+              _everyN,
+              weekday: _everyWd,
+              from: switch (widget.initial.recurrence) {
+                EveryWeeks(:final from, :final n, :final weekday)
+                    when n == _everyN && weekday == _everyWd =>
+                  from,
+                _ => Day.fromDateTime(DateTime.now()),
+              },
+            ),
           },
           duration: _duration,
           windows: [for (var i = 0; i < _perDay; i++) _w(i)],
@@ -809,6 +858,9 @@ class _FlexEditorState extends State<_FlexEditor> {
           quiet: _quiet,
           steps: _asFrame ? _steps : const [],
           companion: _companion && !_asFrame,
+          host: widget.initial.host,
+          price: _priceValue,
+          extra: widget.initial.extra,
         ),
       ),
       children: [
@@ -827,6 +879,7 @@ class _FlexEditorState extends State<_FlexEditor> {
             _RecType.daily => 'كل يوم',
             _RecType.weekdays => 'أيام محددة',
             _RecType.perWeek => 'عدد بالأسبوع',
+            _RecType.everyWeeks => 'كل كم أسبوع',
           },
           selected: (r) => r == _rec,
           onSelected: (r) => setState(() => _rec = r),
@@ -851,6 +904,38 @@ class _FlexEditorState extends State<_FlexEditor> {
             style: TextStyle(color: c.muted, fontSize: 12),
           ),
         ],
+        if (_rec == _RecType.everyWeeks) ...[
+          const SizedBox(height: 8),
+          ChoiceChips<int>(
+            values: const [1, 2, 3, 4, 6, 8, 13],
+            label: (n) => switch (n) {
+              1 => 'كل أسبوع',
+              2 => 'كل أسبوعين',
+              4 => 'كل شهر',
+              8 => 'كل شهرين',
+              13 => 'كل 3 شهور',
+              _ => nums('كل $n أسابيع'),
+            },
+            selected: (n) => n == _everyN,
+            onSelected: (n) => setState(() => _everyN = n),
+          ),
+          const FieldLabel('في يوم'),
+          ChoiceChips<int>(
+            values: weekOrder,
+            label: (d) => arabicWeekdays[d]!,
+            selected: (d) => d == _everyWd,
+            onSelected: (d) => setState(() => _everyWd = d),
+          ),
+        ],
+        if (_isHobby) ...[
+          const FieldLabel('مشروعك الصغير (اختياري)'),
+          TextField(
+            controller: _project,
+            decoration: const InputDecoration(
+              hintText: 'مثل: 30 صورة لحيّك في شهر',
+            ),
+          ),
+        ],
         const FieldLabel('مدة الجلسة'),
         DurationPicker(
           value: _duration,
@@ -872,8 +957,26 @@ class _FlexEditorState extends State<_FlexEditor> {
           ),
         ],
         MoreOptions(
-          summary: 'الأيقونة، عدد الجلسات، الوقت المفضل، التسجيل',
+          summary: 'السعر، الأيقونة، عدد الجلسات، الوقت المفضل، التسجيل',
           children: [
+            if (!isMeal && !isQuran) ...[
+              const FieldLabel('السعر للمرة (اختياري)'),
+              TextField(
+                controller: _price,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  suffixText: 'ر.س',
+                  hintText: 'مثل الحلاق أو غسيل السيارة',
+                  helperText: _priceValue == null
+                      ? 'نجمعه في «تكلفة روتيني» بالشهر'
+                      : nums(
+                          'تقريبًا ${(_priceValue! * _monthlyTimes()).round()} ر.س بالشهر',
+                        ),
+                ),
+              ),
+            ],
             if (!isMeal && !isQuran) ...[
               const FieldLabel('الأيقونة'),
               Wrap(

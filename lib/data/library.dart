@@ -10,7 +10,15 @@ class LibraryEntry {
     required this.build,
     this.islamOnly = false,
     this.group = 'habits',
+    this.gender,
+    this.before = 0,
   });
+
+  /// 'male' أو 'female' أو null للكل.
+  final String? gender;
+
+  /// «ذكّرني قبلها» الافتراضي بالأيام (0 = لا).
+  final int before;
   final String key;
   final String title;
   final String description;
@@ -170,20 +178,57 @@ final libraryEntries = <LibraryEntry>[
   ),
   LibraryEntry(
     key: 'habit:sport',
-    title: 'الرياضة',
-    description: '3 مرات بالأسبوع · 45 دقيقة',
+    title: 'النادي (الجيم)',
+    description: 'هدفك وأيامك ← تقسيم جاهز وتمارين كل يوم',
     icon: 'sport',
+    group: 'sport',
     build: () => const FlexConfig(
       kind: RuleKind.habit,
       title: 'الرياضة',
       icon: 'sport',
-      duration: 45,
+      duration: 60,
       recurrence: TimesPerWeek(3),
       windows: [Window.afternoon],
       track: TrackMode.start,
       optional: true,
+      category: 'sport',
+      extra: {'type': 'gym', 'goal': 'general'},
     ),
   ),
+  for (final t in const [
+    ('home', 'تمارين البيت', 'بدون أجهزة، بوزن جسمك', 'sport', 3, 30),
+    ('cardio', 'كارديو (جري ومشي سريع)', 'سهل طويل، فترات، ومتوسط', 'run', 3, 30),
+    ('swim', 'السباحة', 'تقنية، تحمّل، وفترات', 'swim', 2, 45),
+    ('outdoor', 'مغامرات برّا', 'هايكنق، جبال، طعس، تزلّج', 'hike', 0, 240),
+    ('team', 'رياضة جماعية', 'كورة، سلة، طائرة، بادل', 'team', 1, 90),
+    ('flex', 'مرونة وتوازن', 'تمدد ويوغا خفيفة', 'yoga', 3, 20),
+  ])
+    LibraryEntry(
+      key: 'sport:${t.$1}',
+      title: t.$2,
+      description: t.$3,
+      icon: t.$4,
+      group: 'sport',
+      before: t.$1 == 'outdoor' ? 1 : 0,
+      build: () => FlexConfig(
+        kind: RuleKind.habit,
+        title: t.$2,
+        icon: t.$4,
+        duration: t.$6,
+        recurrence: t.$5 == 0
+            ? EveryWeeks(
+                4,
+                weekday: DateTime.friday,
+                from: Day.fromDateTime(DateTime.now()),
+              )
+            : TimesPerWeek(t.$5),
+        windows: const [Window.afternoon],
+        track: TrackMode.start,
+        optional: true,
+        category: 'sport',
+        extra: {'type': t.$1, 'goal': 'general'},
+      ),
+    ),
   LibraryEntry(
     key: 'habit:freelance',
     title: 'العمل الحر',
@@ -490,6 +535,155 @@ final libraryEntries = <LibraryEntry>[
       recurrence: Weekdays({DateTime.friday}),
       windows: [Window.morning],
       track: TrackMode.quick,
+    ),
+  ),
+  // العناية الشخصية: مواعيد متباعدة («كل أسبوعين»، «كل شهر») مع سعر اختياري
+  // وتذكير قبلها بيوم.
+  for (final t in const [
+    ('barber', 'الحلاقة', 'كل أسبوعين · 45 دقيقة', 'barber', 2, 45, 'male', 1),
+    ('beard', 'تشذيب اللحية والتصفيف', 'مرة بالأسبوع · 15 دقيقة', 'barber', 1, 15, 'male', 0),
+    ('body', 'عناية الجسم', 'حمام مغربي أو مساج · كل شهر', 'care', 4, 60, null, 1),
+    ('hair', 'عناية الشعر', 'حمام زيت أو ماسك · كل أسبوعين', 'hair', 2, 45, 'female', 0),
+    ('salon', 'الصالون', 'قص أو صبغة أو تصفيف · كل شهر', 'hair', 4, 90, 'female', 1),
+    ('face', 'عناية البشرة', 'تنظيف وماسك · مرة بالأسبوع', 'face', 1, 30, null, 0),
+    ('laser', 'جلسة ليزر', 'كل 6 أسابيع · ساعة', 'care', 6, 60, 'female', 1),
+    ('halawa', 'الحلاوة', 'كل شهر · ساعة', 'care', 4, 60, 'female', 1),
+  ])
+    LibraryEntry(
+      key: 'care:${t.$1}',
+      title: t.$2,
+      description: t.$3,
+      icon: t.$4,
+      group: 'care',
+      gender: t.$7,
+      before: t.$8,
+      build: () => FlexConfig(
+        kind: RuleKind.habit,
+        title: t.$2,
+        icon: t.$4,
+        duration: t.$6,
+        recurrence: t.$5 == 1 && t.$6 <= 30
+            ? const TimesPerWeek(1)
+            : EveryWeeks(
+                t.$5,
+                weekday: DateTime.thursday,
+                from: Day.fromDateTime(DateTime.now()),
+              ),
+        windows: const [Window.afternoon],
+        optional: true,
+        category: 'care',
+      ),
+    ),
+  LibraryEntry(
+    key: 'care:morning',
+    title: 'عناية الصباح',
+    description: 'كل يوم · 10 دقائق: غسول، مرطّب، واقي شمس',
+    icon: 'face',
+    group: 'care',
+    build: () => const FlexConfig(
+      kind: RuleKind.habit,
+      title: 'عناية الصباح',
+      subtitle: 'غسول · مرطّب · واقي شمس',
+      icon: 'face',
+      duration: 10,
+      windows: [Window.morning],
+      category: 'care',
+    ),
+  ),
+  LibraryEntry(
+    key: 'care:night',
+    title: 'عناية قبل النوم',
+    description: 'كل يوم · 10 دقائق: غسول، مرطّب، تفريش',
+    icon: 'care',
+    group: 'care',
+    build: () => const FlexConfig(
+      kind: RuleKind.habit,
+      title: 'عناية قبل النوم',
+      subtitle: 'غسول · مرطّب · تفريش وخيط',
+      icon: 'care',
+      duration: 10,
+      windows: [Window.night],
+      preferred: 21 * 60 + 45,
+      category: 'care',
+    ),
+  ),
+  // الهوايات: جلسات بالأسبوع + مشروع صغير يعطيها هدف.
+  for (final t in const [
+    ('photo', 'التصوير', 'camera', 2, 60, 'مشروع: 30 صورة لحيّك في شهر'),
+    ('draw', 'الرسم', 'draw', 2, 45, 'مشروع: رسمة صغيرة كل أسبوع'),
+    ('write', 'الكتابة', 'pen', 3, 30, 'مشروع: قصة قصيرة ألف كلمة'),
+    ('callig', 'الخط العربي', 'pen', 3, 30, 'مشروع: تتقن حرف كل أسبوع'),
+    ('music', 'آلة موسيقية', 'music', 3, 30, 'مشروع: مقطوعة وحدة تتقنها'),
+    ('garden', 'الزراعة', 'garden', 2, 30, 'مشروع: 3 نباتات في البلكونة'),
+    ('craft', 'أشغال يدوية', 'craft', 1, 90, 'مشروع: قطعة وحدة تخلّصها'),
+    ('bake', 'الطبخ والخبز', 'cook', 1, 90, 'مشروع: وصفة جديدة كل أسبوع'),
+  ])
+    LibraryEntry(
+      key: 'hobby:${t.$1}',
+      title: t.$2,
+      description: nums(
+        '${t.$4 == 1 ? 'مرة' : (t.$4 == 2 ? 'مرتين' : '${t.$4} مرات')} بالأسبوع · ${t.$6.substring(7)}',
+      ),
+      icon: t.$3,
+      group: 'hobbies',
+      build: () => FlexConfig(
+        kind: RuleKind.habit,
+        title: t.$2,
+        subtitle: t.$6.substring(7),
+        icon: t.$3,
+        duration: t.$5,
+        recurrence: TimesPerWeek(t.$4),
+        windows: const [Window.afternoon, Window.night],
+        optional: true,
+        category: 'hobby',
+      ),
+    ),
+  LibraryEntry(
+    key: 'habit:dinnerprep',
+    title: 'تحضير العشاء',
+    description: 'كل يوم · 45 دقيقة · العصر والمغرب',
+    icon: 'dinner',
+    group: 'home',
+    build: () => const FlexConfig(
+      kind: RuleKind.habit,
+      title: 'تحضير العشاء',
+      icon: 'dinner',
+      duration: 45,
+      windows: [Window.afternoon],
+      preferred: 18 * 60 + 30,
+    ),
+  ),
+  LibraryEntry(
+    key: 'habit:ironing',
+    title: 'الكوي',
+    description: 'مرة بالأسبوع · 45 دقيقة',
+    icon: 'iron',
+    group: 'home',
+    build: () => const FlexConfig(
+      kind: RuleKind.habit,
+      title: 'الكوي',
+      icon: 'iron',
+      duration: 45,
+      recurrence: TimesPerWeek(1),
+      windows: [Window.night],
+      optional: true,
+    ),
+  ),
+  LibraryEntry(
+    key: 'car:wash',
+    title: 'غسيل السيارة',
+    description: 'مرة بالأسبوع · 30 دقيقة · حط سعره لو تبغى',
+    icon: 'carwash',
+    group: 'home',
+    build: () => const FlexConfig(
+      kind: RuleKind.habit,
+      title: 'غسيل السيارة',
+      icon: 'carwash',
+      duration: 30,
+      recurrence: TimesPerWeek(1),
+      windows: [Window.morning],
+      optional: true,
+      category: 'carwash',
     ),
   ),
 ];

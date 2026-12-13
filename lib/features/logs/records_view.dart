@@ -9,6 +9,7 @@ import '../../state/providers.dart';
 import '../car/car_page.dart' show openCarPage;
 import '../health/ranges.dart';
 import '../shop/shop_page.dart' show openShopPage;
+import '../routine/routine_cost.dart' show RoutineCostCard;
 import 'log_page.dart';
 import 'logs.dart';
 import '../settings/plus_page.dart' show requirePlus;
@@ -162,6 +163,7 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
           ),
           const SizedBox(height: 8),
         ],
+        const RoutineCostCard(),
         if (all.isEmpty)
           const EmptyHint(
             icon: Icons.history,

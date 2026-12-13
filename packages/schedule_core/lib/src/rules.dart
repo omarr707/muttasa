@@ -335,7 +335,32 @@ class FlexConfig extends RuleConfig {
     this.steps = const [],
     this.companion = false,
     this.host,
+    this.price,
+    this.extra,
   });
+
+  /// إعدادات إضافية حسب النوع (مثل خطة الرياضة: النوع والهدف والتقسيم).
+  final Map<String, Object?>? extra;
+
+  /// سعر المرة الواحدة (اختياري، بعملة المستخدم): الحلاق، غسيل السيارة،
+  /// اشتراك النادي بالجلسة. منه نحسب «تكلفة روتيني» بالشهر، بدون نصائح.
+  final int? price;
+
+  /// كم مرة تتكرر بالشهر تقريبًا (للتكلفة).
+  double get timesPerMonth {
+    final perWeek = switch (recurrence) {
+      Daily() => 7.0,
+      Weekdays(:final days) => days.length.toDouble(),
+      TimesPerWeek(:final n) => n.toDouble(),
+      Once() => 0.0,
+      EveryWeeks(:final n) => 1 / n,
+    };
+    return perWeek * perDay * 30 / 7;
+  }
+
+  /// التكلفة بالشهر تقريبًا، أو null إذا ما فيه سعر.
+  int? get monthlyCost =>
+      price == null || price! <= 0 ? null : (price! * timesPerMonth).round();
 
   /// للمصاحب: النشاط اللي يمشي معه: work (الدوام)، commute (الطريق)،
   /// walk (المشي)، أو null = أي وقت.
@@ -414,6 +439,9 @@ class FlexConfig extends RuleConfig {
     bool? companion,
     String? host,
     bool clearHost = false,
+    int? price,
+    bool clearPrice = false,
+    Map<String, Object?>? extra,
   }) => FlexConfig(
     kind: kind,
     title: title ?? this.title,
@@ -437,6 +465,8 @@ class FlexConfig extends RuleConfig {
     steps: steps ?? this.steps,
     companion: companion ?? this.companion,
     host: clearHost ? null : (host ?? this.host),
+    price: clearPrice ? null : (price ?? this.price),
+    extra: extra ?? this.extra,
   );
 
   @override
@@ -463,6 +493,8 @@ class FlexConfig extends RuleConfig {
     if (steps.isNotEmpty) 'steps': [for (final s in steps) s.toJson()],
     if (companion) 'companion': true,
     if (host != null) 'host': host,
+    if (price != null) 'price': price,
+    if (extra != null) 'extra': extra,
   };
 
   factory FlexConfig.fromJson(Map<String, Object?> j) => FlexConfig(
@@ -497,6 +529,8 @@ class FlexConfig extends RuleConfig {
     ],
     companion: (j['companion'] as bool?) ?? false,
     host: j['host'] as String?,
+    price: (j['price'] as num?)?.toInt(),
+    extra: (j['extra'] as Map?)?.cast<String, Object?>(),
   );
 }
 
