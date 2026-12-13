@@ -7,6 +7,7 @@ import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'exercise_art.dart';
 
 // ---------------------------------------------------------------------------
 // الرياضة: النوع ← الهدف والأيام ← تقسيم جاهز، ولكل يوم تركيزه وتمارينه.
@@ -422,8 +423,14 @@ class SportDayView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
               children: [
-                Icon(Icons.circle, size: 6, color: c.muted),
-                const SizedBox(width: 8),
+                if (poseOf(e.$1) case final pose?)
+                  ExerciseArt(pose, size: 34)
+                else
+                  SizedBox(
+                    width: 34,
+                    child: Icon(Icons.circle, size: 6, color: c.muted),
+                  ),
+                const SizedBox(width: 10),
                 Expanded(child: Text(e.$1, style: T.meta)),
                 Text(nums(e.$2), style: T.meta.copyWith(color: c.muted)),
               ],
