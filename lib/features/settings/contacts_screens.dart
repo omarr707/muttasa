@@ -458,143 +458,134 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
       return nums('${o.day}/${o.month}${o.year == null ? '' : '/${o.year}'}');
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.person == null ? 'أضف شخصًا' : 'تعديل'),
-        actions: [
-          if (widget.person != null)
-            IconButton(
-              tooltip: 'احذف',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () async {
-                await ref
-                    .read(appDataProvider.notifier)
-                    .deletePerson(widget.person!.id);
-                if (context.mounted) Navigator.pop(context);
-              },
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          children: [
-            Text(
-              'نحفظ الاسم والرقم فقط، على جهازك.',
-              style: T.meta.copyWith(color: c.muted),
-            ),
-            const SizedBox(height: 12),
-            PillButton(
-              label: 'اختر من جهات الاتصال',
-              icon: Icons.contacts_outlined,
-              soft: true,
-              expand: true,
-              onPressed: _pickFromPhone,
-            ),
-            label('الاسم'),
-            TextField(
-              controller: _name,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(hintText: 'مثل: خالد'),
-            ),
-            label('الجوال'),
-            TextField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              textDirection: TextDirection.ltr,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
+    return FormPage(
+      title: widget.person == null ? 'أضف شخصًا' : 'تعديل',
+      saveLabel: 'احفظ',
+      onSave: _save,
+      actions: [
+        if (widget.person != null)
+          IconButton(
+            tooltip: 'احذف',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () async {
+              await ref
+                  .read(appDataProvider.notifier)
+                  .deletePerson(widget.person!.id);
+              if (context.mounted) Navigator.pop(context);
+            },
+          ),
+      ],
+      children: [
+        Text(
+          'نحفظ الاسم والرقم فقط، على جهازك.',
+          style: T.meta.copyWith(color: c.muted),
+        ),
+        const SizedBox(height: 12),
+        PillButton(
+          label: 'اختر من جهات الاتصال',
+          icon: Icons.contacts_outlined,
+          soft: true,
+          expand: true,
+          onPressed: _pickFromPhone,
+        ),
+        label('الاسم'),
+        TextField(
+          controller: _name,
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(hintText: 'مثل: خالد'),
+        ),
+        label('الجوال'),
+        TextField(
+          controller: _phone,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
+          ],
+          decoration: const InputDecoration(hintText: '+966 5x xxx xxxx'),
+        ),
+        ContactPlanFields(
+          person: _plan.copyWith(
+            name: _name.text.trim(),
+            occasions: _occasions,
+          ),
+          onChanged: (v) => setState(() => _plan = v),
+          onPickDate: _addOccasion,
+        ),
+        const SizedBox(height: 8),
+        InkWell(
+          borderRadius: BorderRadius.circular(R.sm),
+          onTap: () => setState(() => _advanced = !_advanced),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Row(
+              children: [
+                Icon(Icons.tune, size: 18, color: c.accent),
+                const SizedBox(width: 6),
+                Text(
+                  'المناسبات والهدايا',
+                  style: T.label.copyWith(color: c.accent),
+                ),
+                Icon(
+                  _advanced ? Icons.expand_less : Icons.expand_more,
+                  color: c.accent,
+                ),
               ],
-              decoration: const InputDecoration(hintText: '+966 5x xxx xxxx'),
             ),
-            ContactPlanFields(
-              person: _plan.copyWith(
-                name: _name.text.trim(),
-                occasions: _occasions,
+          ),
+        ),
+        if (_advanced)
+          SettingsGroup(
+            title: 'مناسباته',
+            children: [
+              SettingsRow(
+                icon: Icons.cake_outlined,
+                title: 'عيد الميلاد',
+                value: occ(OccasionKind.birthday),
+                onTap: () => _addOccasion(OccasionKind.birthday),
               ),
-              onChanged: (v) => setState(() => _plan = v),
-              onPickDate: _addOccasion,
-            ),
-            const SizedBox(height: 8),
-            InkWell(
-              borderRadius: BorderRadius.circular(R.sm),
-              onTap: () => setState(() => _advanced = !_advanced),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              SettingsRow(
+                icon: Icons.celebration_outlined,
+                title: 'زواجه (تهنئة مرة وحدة)',
+                value: occ(OccasionKind.wedding),
+                onTap: () => _addOccasion(OccasionKind.wedding),
+              ),
+              if (_plan.relation.spouse)
+                SettingsRow(
+                  icon: Icons.favorite_outline,
+                  title: 'ذكرى زواجنا',
+                  value: occ(OccasionKind.anniversary),
+                  onTap: () => _addOccasion(OccasionKind.anniversary),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: Row(
                   children: [
-                    Icon(Icons.tune, size: 18, color: c.accent),
-                    const SizedBox(width: 6),
-                    Text(
-                      'المناسبات والهدايا',
-                      style: T.label.copyWith(color: c.accent),
+                    const IconSquare(Icons.redeem_outlined, size: 32),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'ميزانية الهدية',
+                        style: T.body.copyWith(fontWeight: FontWeight.w500),
+                      ),
                     ),
-                    Icon(
-                      _advanced ? Icons.expand_less : Icons.expand_more,
-                      color: c.accent,
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        controller: _budget,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(suffixText: 'ر.س'),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            if (_advanced)
-              SettingsGroup(
-                title: 'مناسباته',
-                children: [
-                  SettingsRow(
-                    icon: Icons.cake_outlined,
-                    title: 'عيد الميلاد',
-                    value: occ(OccasionKind.birthday),
-                    onTap: () => _addOccasion(OccasionKind.birthday),
-                  ),
-                  SettingsRow(
-                    icon: Icons.celebration_outlined,
-                    title: 'زواجه (تهنئة مرة وحدة)',
-                    value: occ(OccasionKind.wedding),
-                    onTap: () => _addOccasion(OccasionKind.wedding),
-                  ),
-                  if (_plan.relation.spouse)
-                    SettingsRow(
-                      icon: Icons.favorite_outline,
-                      title: 'ذكرى زواجنا',
-                      value: occ(OccasionKind.anniversary),
-                      onTap: () => _addOccasion(OccasionKind.anniversary),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    child: Row(
-                      children: [
-                        const IconSquare(Icons.redeem_outlined, size: 32),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'ميزانية الهدية',
-                            style: T.body.copyWith(fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 110,
-                          child: TextField(
-                            controller: _budget,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: const InputDecoration(
-                              suffixText: 'ر.س',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            const SizedBox(height: 20),
-            PrimaryButton(label: 'احفظ', onPressed: _save),
-          ],
-        ),
-      ),
+            ],
+          ),
+      ],
     );
   }
 }

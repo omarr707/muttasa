@@ -466,8 +466,10 @@ class _ModeEditorState extends ConsumerState<ModeEditor> {
     final p = ref.watch(appDataProvider.select((d) => d.profile))!;
     final days = _to.difference(_from) + 1;
     final c = context.c;
-    return SettingsPage(
+    return FormPage(
       title: widget.mode == null ? k.label : 'تعديل ${k.label}',
+      saveLabel: 'احفظ',
+      onSave: _save,
       children: [
         SettingsGroup(
           title: 'المدة',
@@ -523,7 +525,6 @@ class _ModeEditorState extends ConsumerState<ModeEditor> {
                   'العادات والورد والاقتراحات تختفي ولا تنحسب عليك.',
           }, style: T.meta.copyWith(color: c.muted)),
         ),
-        PrimaryButton(label: 'احفظ', onPressed: _save),
         if (widget.mode != null) ...[
           const SizedBox(height: 8),
           TextButton(
