@@ -11,6 +11,7 @@ import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
+import 'remind_before.dart';
 import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
 import 'sleep_now.dart' show showSleepNowSheet;
@@ -284,6 +285,17 @@ Future<void> showItemSheet(
           Icons.event_busy_outlined,
           'تخطَّ هذه المرة',
           () => ctrl.setStatus(date, i, ItemStatus.skipped),
+        ),
+      );
+    }
+    // «ذكّرني قبلها»: للي جاي بيوم أو أكثر (موعد، حلاقة، تجديد…).
+    if (date.isAfter(today) && i.kind != ItemKind.prayer) {
+      final b = beforeDaysOf(ref.read(appDataProvider).meta, beforeKeyOf(i));
+      actions.add(
+        _Action(
+          Icons.notification_add_outlined,
+          b == 0 ? 'ذكّرني قبلها' : 'ذكّرني ${beforeLabel(b)}',
+          () => showRemindBeforeSheet(context, ref, i),
         ),
       );
     }

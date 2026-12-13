@@ -1,5 +1,6 @@
 import '../features/progress/plus_offer.dart' show plusNotifications;
 import '../features/car/car_model.dart' show carNotifications;
+import '../features/day/remind_before.dart' show beforeNotifications;
 import '../features/day/sleep_now.dart' show sleepNowOf;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -67,6 +68,13 @@ Future<void> refreshNotificationsInBackground() async {
           alarms: alarmKeysOf(data.meta),
         )
         ..addAll(carNotifications(data.meta, c.read(todayProvider)))
+        ..addAll(
+          beforeNotifications(
+            c.read(engineProvider),
+            data.meta,
+            c.read(todayProvider),
+          ),
+        )
         ..addAll(plusNotifications(data.meta, c.read(todayProvider))),
     );
     await syncHomeWidget(

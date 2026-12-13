@@ -19,6 +19,7 @@ import 'reorder_sheet.dart' show showReorderSheet;
 import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'water_sheet.dart' show showWaterSheet;
+import '../car/car_model.dart' show carOf;
 import '../shop/shop_model.dart' show shopListsOf;
 import '../shop/shop_page.dart' show showShopTripPicker, showShopQuickAdd;
 
@@ -246,8 +247,10 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                 crossAxisSpacing: 8,
                 childAspectRatio: 1.15,
                 children: [
+                  // يعرض بس اللي فعّلته: السيارة لو أضفت سيارة، والتسوّق لو
+                  // عندك قوائم.
                   for (final x in _types)
-                    if (!_common.contains(x.$1)) tile(x),
+                    if (!_common.contains(x.$1) && _enabled(x.$1)) tile(x),
                 ],
               ),
             ],
@@ -518,6 +521,15 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
         ),
       ),
     );
+  }
+
+  bool _enabled(String type) {
+    final meta = ref.read(appDataProvider).meta;
+    return switch (type) {
+      'car' => carOf(meta) != null,
+      'shop' => shopListsOf(meta).isNotEmpty,
+      _ => true,
+    };
   }
 
   Future<void> _save() async {
