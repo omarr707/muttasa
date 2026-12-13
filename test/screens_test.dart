@@ -1494,6 +1494,10 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_sudden_med.png'),
     );
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ضيوف').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('سجّل'));
@@ -1512,6 +1516,16 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_sudden_day.png'),
+    );
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أكلت شي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فاكهة'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r31_food.png'),
     );
   });
 
