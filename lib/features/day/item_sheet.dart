@@ -13,6 +13,7 @@ import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
 import 'remind_before.dart';
 import '../routine/sport_plan.dart' show sportDayFor, SportDayView;
+import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
 import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
 import 'sleep_now.dart' show showSleepNowSheet;
@@ -428,7 +429,26 @@ Future<void> showItemSheet(
               if (sportDay != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: MCard(child: SportDayView(day: sportDay)),
+                  child: MCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SportDayView(day: sportDay),
+                        if (loggableExercises(sportDay).isNotEmpty && !isFuture)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              onPressed: () {
+                                Navigator.pop(ctx);
+                                showSportLogSheet(context, ref, sportDay, date);
+                              },
+                              icon: const Icon(Icons.edit_note),
+                              label: const Text('سجّل أوزانك (اختياري)'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               for (final a in actions)
                 ListTile(
