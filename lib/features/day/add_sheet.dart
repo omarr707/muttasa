@@ -16,6 +16,7 @@ import '../meds/meds.dart' show addMedFlow;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 import 'nap.dart';
+import 'remind_before.dart';
 import 'sleep_now.dart';
 import 'sudden.dart' show showSuddenSheet;
 
@@ -84,12 +85,6 @@ const _rows = [
     Icons.local_mall_outlined,
     'طلعة عائلية أو مع الربع',
     extra: _Extra.outings,
-  ),
-  _Tile(
-    'قيلولة',
-    Icons.hotel_outlined,
-    'نومة قصيرة بالنهار، تنجمع مع نومك',
-    extra: _Extra.nap,
   ),
   _Tile(
     'صيام أو استماع',
@@ -324,6 +319,9 @@ class _AddFormState extends ConsumerState<_AddForm> {
   // المناسبة: تذكير بالتهنئة قبلها.
   bool _congrats = false;
   Person? _congratsPerson;
+
+  // ذكّرني قبلها (بيوم/بيومين/بأسبوع).
+  int _before = 0;
 
   static const _methods = ['call', 'message', 'visit'];
   static const _methodLabels = {
@@ -609,6 +607,15 @@ class _AddFormState extends ConsumerState<_AddForm> {
               ],
             ],
           ),
+        if (widget.kind != OneOffKind.reminder &&
+            widget.kind != OneOffKind.contact &&
+            _date.isAfter(ref.read(todayProvider))) ...[
+          const FieldLabel('ذكّرني قبلها'),
+          RemindBeforeField(
+            value: _before,
+            onChanged: (v) => setState(() => _before = v),
+          ),
+        ],
       ],
     );
   }
@@ -671,6 +678,9 @@ class _AddFormState extends ConsumerState<_AddForm> {
       return;
     }
     await ctrl.addOneOff(o);
+    if (_before > 0) {
+      await setBeforeDays(ref, beforeKeyForOneOff(o.id), _before);
+    }
     if (widget.kind == OneOffKind.event && _congrats) {
       final cp = _congratsPerson;
       final at = (_start - 60).clamp(0, minutesPerDay - 5);

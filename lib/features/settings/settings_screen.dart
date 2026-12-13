@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import 'feedback_sheet.dart';
+import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
@@ -128,7 +129,7 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 SettingsRow(
                   icon: Icons.local_cafe_outlined,
-                  title: 'الطلعات والتسوق',
+                  title: 'الطلعات',
                   subtitle: outingsSummary(contacts),
                   onTap: () => pushPage(context, const OutingsPage()),
                 ),
@@ -1340,20 +1341,9 @@ Future<int?> _pickHours(BuildContext context, int current) =>
       ),
     );
 
-Future<int?> _pickMinutes(BuildContext context, int current) =>
-    showModalBottomSheet<int>(
-      useRootNavigator: true,
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Wrap(
-          children: [
-            for (final m in [20, 30, 45, 60, 90])
-              ListTile(
-                title: Text(fmtDurShort(m)),
-                trailing: current == m ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(ctx, m),
-              ),
-          ],
-        ),
-      ),
-    );
+Future<int?> _pickMinutes(BuildContext context, int current) => pickDuration(
+  context,
+  title: 'كم تجلس صاحي؟',
+  initial: current,
+  options: const [20, 30, 45, 60, 90],
+);

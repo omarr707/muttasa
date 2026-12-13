@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/undo.dart';
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -18,6 +19,7 @@ import 'reorder_sheet.dart' show showReorderSheet;
 import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'water_sheet.dart' show showWaterSheet;
+import '../car/car_model.dart' show carOf;
 import '../shop/shop_model.dart' show shopListsOf;
 import '../shop/shop_page.dart' show showShopTripPicker, showShopQuickAdd;
 
@@ -245,8 +247,10 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                 crossAxisSpacing: 8,
                 childAspectRatio: 1.15,
                 children: [
+                  // يعرض بس اللي فعّلته: السيارة لو أضفت سيارة، والتسوّق لو
+                  // عندك قوائم.
                   for (final x in _types)
-                    if (!_common.contains(x.$1)) tile(x),
+                    if (!_common.contains(x.$1) && _enabled(x.$1)) tile(x),
                 ],
               ),
             ],
@@ -476,6 +480,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           Fx.tap();
           final ctrl = ref.read(appDataProvider.notifier);
           final nav = Navigator.of(context);
+          final snap = UndoSnap.take(context);
           await ctrl.setOverride(
             DayOverride(
               date: today,
@@ -487,7 +492,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             ),
           );
           if (!context.mounted) return;
-          toast(context, '$label ${fmtTime(now)} · رتّبنا يومك');
+          undoToast(context, snap, '$label ${fmtTime(now)} · رتّبنا يومك');
           nav.pop();
         },
         child: Container(
@@ -518,6 +523,15 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     );
   }
 
+  bool _enabled(String type) {
+    final meta = ref.read(appDataProvider).meta;
+    return switch (type) {
+      'car' => carOf(meta) != null,
+      'shop' => shopListsOf(meta).isNotEmpty,
+      _ => true,
+    };
+  }
+
   Future<void> _save() async {
     final t = _type;
     if (t == null) return;
@@ -526,6 +540,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     final ctrl = ref.read(appDataProvider.notifier);
     final extra = _title.text.trim();
     Fx.tap();
+    final snap = UndoSnap.take(context);
     if (_isMed) {
       final m = _med;
       final name = m?.name ?? extra;
@@ -562,8 +577,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       if (!mounted) return;
       _reveal(o);
       Navigator.pop(context);
-      toast(
+      undoToast(
         context,
+        snap,
         h == null
             ? 'انسجّل «$name» ${fmtTime(now)}'
             : 'انسجّل «$name»، ونذكّرك بعد ${nums(h)} ساعات',
@@ -602,7 +618,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     if (!mounted) return;
     _reveal(o);
     Navigator.pop(context);
-    toast(context, 'انسجّل «${o.title}» من ${fmtTime(from)}');
+    undoToast(context, snap, 'انسجّل «${o.title}» من ${fmtTime(from)}');
   }
 
   /// ننقلك لمكانه في يومي ونبرزه.

@@ -435,16 +435,24 @@ class DayChooser extends StatelessWidget {
 }
 
 /// اختيار يوم: اختصارات فوق وتقويم شهري (الأسبوع يبدأ السبت).
-/// الأيام قبل [from] أو بعد [days] يوم ما تنختار.
+/// المدى الافتراضي من [from] (اليوم) لـ[days] يوم. [first]/[last] يغيّرونه
+/// (مثل «آخر مرة» في الماضي، أو تاريخ انتهاء بعد سنوات).
 Future<Day?> pickDay(
   BuildContext context, {
   required Day from,
   int days = 60,
   Day? initial,
+  Day? first,
+  Day? last,
   String title = 'أي يوم؟',
 }) {
-  final last = from.add(days - 1);
-  var month = Day((initial ?? from).year, (initial ?? from).month, 1);
+  final today = from;
+  final lo = first ?? from;
+  final hi = last ?? from.add(days - 1);
+  final start = initial ?? (today.isAfter(hi) ? hi : (today.isBefore(lo) ? lo : today));
+  var month = Day(start.year, start.month, 1);
+  final longRange = hi.difference(lo) > 400;
+  final pastOnly = !hi.isAfter(today);
   return showModalBottomSheet<Day>(
     useRootNavigator: true,
     isScrollControlled: true,
@@ -459,15 +467,36 @@ Future<Day?> pickDay(
         final cells = <Day>[
           for (var d = first; d.isBefore(nextMonth); d = d.next) d,
         ];
-        final canPrev = !Day(month.year, month.month, 1).isBefore(from) &&
-            month.isAfter(Day(from.year, from.month, 1));
-        final canNext = !nextMonth.isAfter(last);
-        final friday = from.add((DateTime.friday - from.weekday) % 7);
+        final canPrev = month.isAfter(Day(lo.year, lo.month, 1));
+        final canNext = !nextMonth.isAfter(hi);
+        Day shift(int months) {
+          final m = month.year * 12 + month.month - 1 + months;
+          var d = Day(m ~/ 12, m % 12 + 1, 1);
+          final loM = Day(lo.year, lo.month, 1);
+          final hiM = Day(hi.year, hi.month, 1);
+          if (d.isBefore(loM)) d = loM;
+          if (d.isAfter(hiM)) d = hiM;
+          return d;
+        }
+        bool inRange(Day d) => !d.isBefore(lo) && !d.isAfter(hi);
+        final friday = today.add((DateTime.friday - today.weekday) % 7);
+        final shortcuts = <(String, Day)>[
+          if (pastOnly) ...[
+            ('اليوم', today),
+            ('أمس', today.prev),
+            ('قبل أسبوع', today.add(-7)),
+          ] else ...[
+            ('اليوم', today),
+            ('بكرة', today.next),
+            (friday == today ? 'الجمعة الجاية' : 'الجمعة',
+                friday == today ? today.add(7) : friday),
+          ],
+        ].where((x) => inRange(x.$2)).toList();
         Widget dayCell(Day d) {
           final inMonth = d.month == month.month;
-          final ok = !d.isBefore(from) && !d.isAfter(last);
+          final ok = inRange(d);
           final sel = d == initial;
-          final isToday = d == from;
+          final isToday = d == today;
           if (!inMonth) return const SizedBox(height: 38);
           return Semantics(
             button: ok,
@@ -510,39 +539,32 @@ Future<Day?> pickDay(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SheetHeader(title),
-                OptionGrid(
-                  children: [
-                    OptionTile(
-                      label: 'اليوم',
-                      selected: initial == from,
-                      onTap: () => Navigator.pop(ctx, from),
-                    ),
-                    OptionTile(
-                      label: 'بكرة',
-                      selected: initial == from.next,
-                      onTap: () => Navigator.pop(ctx, from.next),
-                    ),
-                    OptionTile(
-                      label: friday == from ? 'الجمعة الجاية' : 'الجمعة',
-                      selected: false,
-                      onTap: () => Navigator.pop(
-                        ctx,
-                        friday == from ? from.add(7) : friday,
-                      ),
-                    ),
-                  ],
-                ),
+                if (shortcuts.isNotEmpty)
+                  OptionGrid(
+                    children: [
+                      for (final (label, d) in shortcuts)
+                        OptionTile(
+                          label: label,
+                          selected: initial == d,
+                          onTap: () => Navigator.pop(ctx, d),
+                        ),
+                    ],
+                  ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
+                    if (longRange)
+                      IconButton(
+                        tooltip: 'السنة اللي قبل',
+                        onPressed: canPrev
+                            ? () => set(() => month = shift(-12))
+                            : null,
+                        icon: const Icon(Icons.keyboard_double_arrow_right),
+                      ),
                     IconButton(
                       tooltip: 'الشهر اللي قبل',
                       onPressed: canPrev
-                          ? () => set(
-                              () => month = month.month == 1
-                                  ? Day(month.year - 1, 12, 1)
-                                  : Day(month.year, month.month - 1, 1),
-                            )
+                          ? () => set(() => month = shift(-1))
                           : null,
                       icon: const Icon(Icons.chevron_right),
                     ),
@@ -558,6 +580,14 @@ Future<Day?> pickDay(
                       onPressed: canNext ? () => set(() => month = nextMonth) : null,
                       icon: const Icon(Icons.chevron_left),
                     ),
+                    if (longRange)
+                      IconButton(
+                        tooltip: 'السنة الجاية',
+                        onPressed: canNext
+                            ? () => set(() => month = shift(12))
+                            : null,
+                        icon: const Icon(Icons.keyboard_double_arrow_left),
+                      ),
                   ],
                 ),
                 Row(

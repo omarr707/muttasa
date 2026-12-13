@@ -4,6 +4,7 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -404,13 +405,13 @@ class _PersonEditPageState extends ConsumerState<PersonEditPage> {
   }
 
   Future<void> _addOccasion(OccasionKind kind) async {
-    final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      firstDate: DateTime(now.year - 100),
-      lastDate: DateTime(now.year + 5),
-      initialDate: now,
-      helpText: kind.label,
+    final today = Day.fromDateTime(DateTime.now());
+    final d = await pickDay(
+      context,
+      from: today,
+      first: today.add(-365 * 100),
+      last: today.add(365 * 5),
+      title: kind.label,
     );
     if (d == null) return;
     setState(() {

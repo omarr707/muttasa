@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -12,6 +13,10 @@ import '../../services/fx.dart';
 import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import 'car_model.dart';
+import '../../data/library.dart' show libraryEntries;
+import '../routine/labels.dart' show recurrenceLabel;
+import '../routine/preview.dart' show saveWithPreview;
+import '../routine/rule_editors.dart' show editRuleConfig;
 
 // ---------------------------------------------------------------------------
 // «سيارتي»: الصفحة، وأوراق الإدخال، وبطاقة يومي.
@@ -267,14 +272,15 @@ Future<void> showCarDoneSheet(
             icon: Icons.event_outlined,
             label: date == today ? 'اليوم' : fmtDayLong(date),
             onTap: () async {
-              final d = await showDatePicker(
-                context: ctx,
-                firstDate: today.add(-730).at(0),
-                lastDate: today.at(0),
-                initialDate: date.at(0),
-                helpText: 'متى؟',
+              final d = await pickDay(
+                ctx,
+                from: today,
+                first: today.add(-730),
+                last: today,
+                initial: date,
+                title: 'متى؟',
               );
-              if (d != null) set(() => date = Day.fromDateTime(d));
+              if (d != null) set(() => date = d);
             },
           ),
           const SizedBox(height: 10),
@@ -345,14 +351,15 @@ Future<void> showCarTaskSheet(
               icon: Icons.event_outlined,
               label: expires == null ? 'اختر التاريخ' : fmtDayLong(expires!),
               onTap: () async {
-                final d = await showDatePicker(
-                  context: ctx,
-                  firstDate: today.add(-365).at(0),
-                  lastDate: today.add(3650).at(0),
-                  initialDate: (expires ?? today.add(30)).at(0),
-                  helpText: 'تاريخ الانتهاء',
+                final d = await pickDay(
+                  ctx,
+                  from: today,
+                  first: today.add(-365),
+                  last: today.add(3650),
+                  initial: expires ?? today.add(30),
+                  title: 'تاريخ الانتهاء',
                 );
-                if (d != null) set(() => expires = Day.fromDateTime(d));
+                if (d != null) set(() => expires = d);
               },
             ),
           ] else ...[
@@ -377,14 +384,15 @@ Future<void> showCarTaskSheet(
                         ? 'التاريخ'
                         : fmtDayShort(lastDate!),
                     onTap: () async {
-                      final d = await showDatePicker(
-                        context: ctx,
-                        firstDate: today.add(-1825).at(0),
-                        lastDate: today.at(0),
-                        initialDate: (lastDate ?? today).at(0),
-                        helpText: 'آخر مرة',
+                      final d = await pickDay(
+                        ctx,
+                        from: today,
+                        first: today.add(-1825),
+                        last: today,
+                        initial: lastDate ?? today,
+                        title: 'آخر مرة',
                       );
-                      if (d != null) set(() => lastDate = Day.fromDateTime(d));
+                      if (d != null) set(() => lastDate = d);
                     },
                   ),
                 ),
@@ -547,6 +555,9 @@ class CarPage extends ConsumerWidget {
           const SizedBox(height: 8),
           Text('الأوراق', style: T.label.copyWith(color: c.muted)),
           for (final t in tasks.where((t) => t.paper)) taskRow(t),
+          const SizedBox(height: 8),
+          Text('الغسيل', style: T.label.copyWith(color: c.muted)),
+          const _WashRow(),
           const SizedBox(height: 12),
           PillButton(
             label: 'سجّل شي ثاني (بنزين، غسيل…)',
@@ -559,6 +570,55 @@ class CarPage extends ConsumerWidget {
           _LogLink(count: log.length),
         ],
       ),
+    );
+  }
+}
+
+/// غسيل السيارة: موعد متكرر في جدولك مع سعر اختياري يدخل «تكلفة روتيني».
+class _WashRow extends ConsumerWidget {
+  const _WashRow();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    if (ref.watch(appDataProvider.select((d) => d.profile)) == null) {
+      return const SizedBox.shrink();
+    }
+    final today = ref.watch(todayProvider);
+    final rule = ref
+        .watch(engineProvider)
+        .rulesOn(today, includePaused: true)
+        .where((r) => r.key == 'car:wash')
+        .firstOrNull;
+    final cfg = rule?.config;
+    Future<void> edit() async {
+      final initial = cfg ??
+          libraryEntries.firstWhere((e) => e.key == 'car:wash').build();
+      final next = await editRuleConfig(
+        context,
+        initial,
+        weekend: ref.read(appDataProvider).profile!.weekend,
+      );
+      if (next != null && context.mounted) {
+        await saveWithPreview(context, ref, rule, next, key: 'car:wash');
+      }
+    }
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: IconSquare(iconFor('carwash')),
+      title: const Text('غسيل السيارة', style: T.body),
+      subtitle: Text(
+        cfg is FlexConfig
+            ? nums(
+                '${recurrenceLabel(cfg.recurrence)}${cfg.price == null ? '' : ' · ${cfg.price} ر.س'}',
+              )
+            : 'حط له موعد بالأسبوع أو بالشهر، وسعره لو تبغى',
+        style: T.meta.copyWith(color: c.muted),
+      ),
+      trailing: cfg == null
+          ? TextButton(onPressed: edit, child: const Text('أضف'))
+          : EnterChevron(color: c.muted),
+      onTap: edit,
     );
   }
 }

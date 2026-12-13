@@ -11,6 +11,8 @@ import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import '../../services/notifications.dart' show alarmMetaKey;
+import 'remind_before.dart';
+import '../routine/sport_plan.dart' show sportDayFor, SportDayView;
 import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
 import 'sleep_now.dart' show showSleepNowSheet;
@@ -287,6 +289,17 @@ Future<void> showItemSheet(
         ),
       );
     }
+    // «ذكّرني قبلها»: للي جاي بيوم أو أكثر (موعد، حلاقة، تجديد…).
+    if (date.isAfter(today) && i.kind != ItemKind.prayer) {
+      final b = beforeDaysOf(ref.read(appDataProvider).meta, beforeKeyOf(i));
+      actions.add(
+        _Action(
+          Icons.notification_add_outlined,
+          b == 0 ? 'ذكّرني قبلها' : 'ذكّرني ${beforeLabel(b)}',
+          () => showRemindBeforeSheet(context, ref, i),
+        ),
+      );
+    }
     if (i.manual) {
       actions.add(
         _Action(
@@ -353,6 +366,13 @@ Future<void> showItemSheet(
     );
   }
 
+  final sportDay = sportDayFor(
+    ref.read(engineProvider),
+    i,
+    date,
+    age: ref.read(appDataProvider).profile?.ageGroup,
+  );
+
   return showModalBottomSheet<void>(
     useRootNavigator: true,
     context: context,
@@ -360,7 +380,7 @@ Future<void> showItemSheet(
     builder: (ctx) {
       final c = ctx.c;
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -404,6 +424,11 @@ Future<void> showItemSheet(
                     'خارج نسبة الإنجاز',
                     style: TextStyle(color: c.muted, fontSize: 12),
                   ),
+                ),
+              if (sportDay != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: MCard(child: SportDayView(day: sportDay)),
                 ),
               for (final a in actions)
                 ListTile(

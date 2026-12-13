@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/undo.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -1410,6 +1411,7 @@ Future<void> recordShopTrip(
   Map<String, ShopList> byId,
   Map<String, int> amounts,
 ) async {
+  final snap = UndoSnap.take(context);
   final today = ref.read(todayProvider);
   final now = ref.read(nowMinuteProvider);
   final spends = shopSpendsOf(ref.read(appDataProvider).meta);
@@ -1458,7 +1460,7 @@ Future<void> recordShopTrip(
   ]);
   // مشوار التسوق في الجدول (روتين «المقاضي») يصير منجز.
   if (ref.read(appDataProvider).profile == null) {
-    if (context.mounted) _done(context, newSpends, results);
+    if (context.mounted) _done(context, snap, newSpends, results);
     return;
   }
   final plan = ref.read(dayPlanProvider(today));
@@ -1469,18 +1471,20 @@ Future<void> recordShopTrip(
       .where((i) => logs[recordKey(today, i.key)]?.status != ItemStatus.done)
       .firstOrNull;
   if (trip != null) await ctrl.markDone(today, trip, at: now);
-  if (context.mounted) _done(context, newSpends, results);
+  if (context.mounted) _done(context, snap, newSpends, results);
 }
 
 void _done(
   BuildContext context,
+  UndoSnap snap,
   List<ShopSpend> spends, [
   List<String> results = const [],
 ]) {
   if (!context.mounted) return;
   final total = spends.fold<int>(0, (a, s) => a + (s.amount ?? 0));
-  toast(
+  undoToast(
     context,
+    snap,
     total > 0
         ? ['تسوّقت · ${money(total)}', ...results].join('\n')
         : 'تسوّقت، والباقي للمرة الجاية',

@@ -7,6 +7,7 @@ import '../shop/shop_page.dart' show syncLowMedsToShop;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -903,24 +904,15 @@ class _MedEditorState extends State<MedEditor> {
                 small: true,
                 onChanged: (v) async {
                   if (v == _Dur.until) {
-                    final d = await showDatePicker(
-                      context: context,
-                      firstDate: DateTime(
-                        m.start.year,
-                        m.start.month,
-                        m.start.day,
-                      ),
-                      lastDate: DateTime(m.start.year + 2),
-                      initialDate: m.end == null
-                          ? DateTime(
-                              m.start.year,
-                              m.start.month,
-                              m.start.day,
-                            ).add(const Duration(days: 6))
-                          : DateTime(m.end!.year, m.end!.month, m.end!.day),
+                    final d = await pickDay(
+                      context,
+                      from: m.start,
+                      last: m.start.add(730),
+                      initial: m.end ?? m.start.add(6),
+                      title: 'لين متى؟',
                     );
                     if (d == null) return;
-                    _set(m.copyWith(end: Day.fromDateTime(d)));
+                    _set(m.copyWith(end: d));
                   }
                   setState(() => _dur = v);
                 },

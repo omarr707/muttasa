@@ -837,12 +837,12 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, 'settings_dark');
     await tester.scrollUntilVisible(
-      find.text('الطلعات والتسوق'),
+      find.text('الطلعات'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الطلعات والتسوق'));
+    await tester.tap(find.text('الطلعات'));
     await tester.pumpAndSettle();
     await shot(tester, 'outings_dark');
     await tester.tap(find.text('طلعة العائلة').first);

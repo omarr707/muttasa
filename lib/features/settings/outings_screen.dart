@@ -58,7 +58,7 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
     );
 
     return SettingsPage(
-      title: 'الطلعات والتسوق',
+      title: 'الطلعات',
       children: [
         Text(
           'اقتراحات تدخل وقتك الفاضي، وأنت تعتمدها أو تأجلها.',
@@ -152,19 +152,6 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
             ),
           ),
           if (_tab == OutingKind.shopping) ...[
-            const SizedBox(height: 12),
-            const Opacity(
-              opacity: .55,
-              child: SettingsGroup(
-                children: [
-                  SettingsRow(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'ميزانية التسوق',
-                    subtitle: 'تذكير بالمبلغ قبل تطلع · لاحقًا مع ميزة المال',
-                  ),
-                ],
-              ),
-            ),
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),
               child: Row(
@@ -174,7 +161,7 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'مقاضي البيت مو اقتراح: أضفها كروتين ثابت من «روتيني» لأنها لازم تصير.',
+                      'هذي طلعة للسوق. قوائم المقاضي وميزانيتها في «حقيبتي › التسوّق».',
                       style: T.meta.copyWith(color: c.muted),
                     ),
                   ),

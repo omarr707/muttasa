@@ -1,5 +1,6 @@
 import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
+import 'features/day/remind_before.dart' show beforeNotifications;
 import 'features/day/sleep_now.dart' show sleepNowOf;
 import 'features/day/parent_frame.dart' show isContainer;
 import 'dart:async';
@@ -145,6 +146,9 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
             alarms: alarmKeysOf(ref.read(appDataProvider).meta),
           )
           ..addAll(carNotifications(ref.read(appDataProvider).meta, today))
+          ..addAll(
+            beforeNotifications(engine, ref.read(appDataProvider).meta, today),
+          )
           ..addAll(plusNotifications(ref.read(appDataProvider).meta, today)),
       );
       unawaited(syncHomeWidget(engine.day(today), now));

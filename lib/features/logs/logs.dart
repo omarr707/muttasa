@@ -701,6 +701,7 @@ List<LogSeries> quitSeries(AppData data) => [
             if (l.itemKey == q.checkKey && l.status != ItemStatus.pending)
               LogPoint(
                 date: l.date,
+                itemKey: l.itemKey,
                 col: '',
                 text: l.status == ItemStatus.done ? 'بدون ✓' : 'زلّة',
                 missed: l.status != ItemStatus.done,
@@ -723,6 +724,7 @@ LogSeries prayerSeries(AppData data) {
     pts.add(
       LogPoint(
         date: l.date,
+        itemKey: l.itemKey,
         col: name,
         at: l.doneAt,
         text: l.value == 1 ? 'ق' : '✓',
@@ -749,7 +751,8 @@ Day? _tryDay(String s) {
   }
 }
 
-const moodWords = ['صعب', 'مو زين', 'عادي', 'زين', 'ممتاز'];
+/// نفس كلمات وجوه «راجع يومي».
+const moodWords = ['صعب', 'متعب', 'عادي', 'حلو', 'رائع'];
 const energyWords = ['تعبان', 'عادي', 'نشيط'];
 
 /// المزاج والطاقة من «راجع يومي» (1–5).
@@ -831,7 +834,13 @@ LogSeries contactsSeries(AppData data) {
   final pts = <LogPoint>[
     for (final l in data.logs.values)
       if (l.category == 'contacts' && l.status == ItemStatus.done)
-        LogPoint(date: l.date, col: '', at: l.doneAt, text: l.title ?? '✓'),
+        LogPoint(
+          date: l.date,
+          itemKey: l.itemKey,
+          col: '',
+          at: l.doneAt,
+          text: l.title ?? '✓',
+        ),
   ]..sort((a, b) => b.date.compareTo(a.date));
   return LogSeries(
     id: 'contacts',
@@ -953,8 +962,7 @@ num? amountOf(LogSeries s, LogPoint p) {
     final st = statsOf(s, ok, days);
     final a = st.avg;
     if (a == null) return ('—', 'المزاج');
-    const words = ['صعب', 'متعب', 'عادي', 'حلو', 'رائع'];
-    return (words[(a.round() - 1).clamp(0, 4)], 'متوسط مزاجك');
+    return (moodWords[(a.round() - 1).clamp(0, 4)], 'متوسط مزاجك');
   }
   if (s.id == 'prayer') {
     return (nums('${ok.where((p) => p.text == '✓').length}'), 'صلاة في وقتها');

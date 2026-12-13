@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/undo.dart';
 import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -178,10 +179,12 @@ Future<void> showMealDetails(
             note: log.note,
             kcal: k != null && k > 0 ? k : null,
           );
+          final snap = UndoSnap.take(ctx);
           final n = ref.read(appDataProvider.notifier);
           await n.setMeta(mealKey(date, i.key), jsonEncode(next.toJson()));
           if (!i.isDoneLike) await n.markDone(date, i);
           if (ctx.mounted) Navigator.pop(ctx);
+          if (context.mounted) undoToast(context, snap, 'انحفظت تفاصيل الأكل');
         },
         children: [
           TextField(
@@ -270,6 +273,7 @@ Future<void> showWalkDetails(
           subtitle: 'كل شي اختياري، ويظهر في «سجلّاتي»',
           saveLabel: 'احفظ التفاصيل',
           onSave: () async {
+            final snap = UndoSnap.take(ctx);
             final n = ref.read(appDataProvider.notifier);
             await n.markDone(
               date,
@@ -282,6 +286,7 @@ Future<void> showWalkDetails(
             final st = toLatinDigits(steps.text.trim());
             await n.setMeta(stepsKey, int.tryParse(st) == null ? '' : st);
             if (ctx.mounted) Navigator.pop(ctx);
+            if (context.mounted) undoToast(context, snap, 'انحفظ مشيك');
           },
           children: [
             const FieldLabel('المسافة'),
