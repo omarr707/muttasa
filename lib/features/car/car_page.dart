@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -267,14 +268,15 @@ Future<void> showCarDoneSheet(
             icon: Icons.event_outlined,
             label: date == today ? 'اليوم' : fmtDayLong(date),
             onTap: () async {
-              final d = await showDatePicker(
-                context: ctx,
-                firstDate: today.add(-730).at(0),
-                lastDate: today.at(0),
-                initialDate: date.at(0),
-                helpText: 'متى؟',
+              final d = await pickDay(
+                ctx,
+                from: today,
+                first: today.add(-730),
+                last: today,
+                initial: date,
+                title: 'متى؟',
               );
-              if (d != null) set(() => date = Day.fromDateTime(d));
+              if (d != null) set(() => date = d);
             },
           ),
           const SizedBox(height: 10),
@@ -345,14 +347,15 @@ Future<void> showCarTaskSheet(
               icon: Icons.event_outlined,
               label: expires == null ? 'اختر التاريخ' : fmtDayLong(expires!),
               onTap: () async {
-                final d = await showDatePicker(
-                  context: ctx,
-                  firstDate: today.add(-365).at(0),
-                  lastDate: today.add(3650).at(0),
-                  initialDate: (expires ?? today.add(30)).at(0),
-                  helpText: 'تاريخ الانتهاء',
+                final d = await pickDay(
+                  ctx,
+                  from: today,
+                  first: today.add(-365),
+                  last: today.add(3650),
+                  initial: expires ?? today.add(30),
+                  title: 'تاريخ الانتهاء',
                 );
-                if (d != null) set(() => expires = Day.fromDateTime(d));
+                if (d != null) set(() => expires = d);
               },
             ),
           ] else ...[
@@ -377,14 +380,15 @@ Future<void> showCarTaskSheet(
                         ? 'التاريخ'
                         : fmtDayShort(lastDate!),
                     onTap: () async {
-                      final d = await showDatePicker(
-                        context: ctx,
-                        firstDate: today.add(-1825).at(0),
-                        lastDate: today.at(0),
-                        initialDate: (lastDate ?? today).at(0),
-                        helpText: 'آخر مرة',
+                      final d = await pickDay(
+                        ctx,
+                        from: today,
+                        first: today.add(-1825),
+                        last: today,
+                        initial: lastDate ?? today,
+                        title: 'آخر مرة',
                       );
-                      if (d != null) set(() => lastDate = Day.fromDateTime(d));
+                      if (d != null) set(() => lastDate = d);
                     },
                   ),
                 ),

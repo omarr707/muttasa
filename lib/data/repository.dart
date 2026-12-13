@@ -222,6 +222,8 @@ class Repository {
   Future<void> saveSettings(AppSettings s) =>
       setKv('settings', jsonEncode(s.toJson()));
   Future<void> setMeta(String key, String value) => setKv('meta.$key', value);
+  Future<void> deleteMeta(String key) =>
+      (db.delete(db.kvEntries)..where((t) => t.key.equals('meta.$key'))).go();
 
   Future<void> upsertRule(Rule r) => db
       .into(db.ruleRows)

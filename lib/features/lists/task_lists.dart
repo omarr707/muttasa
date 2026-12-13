@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/line_art.dart';
 import '../../core/theme.dart';
@@ -646,11 +647,11 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
     }
     if (!mounted) return;
     final today = ref.read(todayProvider);
-    final d = await showDatePicker(
-      context: context,
-      firstDate: today.at(0),
-      lastDate: today.add(365).at(0),
-      initialDate: (e.date ?? today).at(0),
+    final d = await pickDay(
+      context,
+      from: today,
+      days: 365,
+      initial: e.date ?? today,
     );
     if (d == null || !mounted) return;
     final t = await pickTime(
@@ -659,7 +660,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
       title: 'متى؟',
     );
     if (t == null) return;
-    final day = Day.fromDateTime(d);
+    final day = d;
     await n.addOneOff(
       OneOff(
         id: e.oneOffId,
@@ -1333,19 +1334,17 @@ class _LinkedListsBlockState extends ConsumerState<LinkedListsBlock> {
                   SmallButton(
                     label: 'أجّلها لتاريخ',
                     onTap: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        firstDate: DateTime.now().add(const Duration(days: 1)),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                        initialDate: DateTime.now().add(
-                          const Duration(days: 7),
-                        ),
+                      final today = Day.fromDateTime(DateTime.now());
+                      final d = await pickDay(
+                        context,
+                        from: today,
+                        first: today.next,
+                        last: today.add(365),
+                        initial: today.add(7),
+                        title: 'أجّلها لين',
                       );
                       if (d == null) return;
-                      await put(
-                        l,
-                        e.copyWith(until: Day.fromDateTime(d), carries: 0),
-                      );
+                      await put(l, e.copyWith(until: d, carries: 0));
                     },
                   ),
                   SmallButton(

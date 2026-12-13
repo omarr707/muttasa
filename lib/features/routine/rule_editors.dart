@@ -196,7 +196,7 @@ class _WorkEditorState extends State<_WorkEditor> {
     );
   }
 
-  static const _commuteMinutes = [10, 15, 20, 30, 45, 60, 90];
+  static const _commuteMinutes = [10, 15, 20, 30, 45, 60];
 
   List<Widget> _commuteFields(MColors c) => [
     const FieldLabel('كيف تروح؟'),
@@ -219,21 +219,21 @@ class _WorkEditorState extends State<_WorkEditor> {
     ),
     if (_commute != CommuteMode.none) ...[
       const FieldLabel('كم ياخذ الطريق للدوام؟'),
-      ChoiceChips<int>(
-        values: _commuteMinutes,
-        label: (m) => fmtDuration(m),
-        selected: (m) => m == _commuteTo,
-        onSelected: (m) => setState(() {
+      DurationPicker(
+        value: _commuteTo,
+        options: _commuteMinutes,
+        maxMinutes: 4 * 60,
+        onChanged: (m) => setState(() {
           if (_commuteBack == _commuteTo) _commuteBack = m;
           _commuteTo = m;
         }),
       ),
       const FieldLabel('والرجعة؟'),
-      ChoiceChips<int>(
-        values: _commuteMinutes,
-        label: (m) => fmtDuration(m),
-        selected: (m) => m == _commuteBack,
-        onSelected: (m) => setState(() => _commuteBack = m),
+      DurationPicker(
+        value: _commuteBack,
+        options: _commuteMinutes,
+        maxMinutes: 4 * 60,
+        onChanged: (m) => setState(() => _commuteBack = m),
       ),
       Padding(
         padding: const EdgeInsets.only(top: 8),
@@ -478,11 +478,11 @@ class _KidEditorState extends State<_KidEditor> {
           onChanged: (v) => setState(() => _pick = v),
         ),
       const FieldLabel('مدة المشوار'),
-      ChoiceChips<int>(
-        values: const [10, 15, 20, 30, 45],
-        label: fmtDuration,
-        selected: (v) => v == _trip,
-        onSelected: (v) => setState(() => _trip = v),
+      DurationPicker(
+        value: _trip,
+        options: const [10, 15, 20, 30, 45, 60],
+        maxMinutes: 3 * 60,
+        onChanged: (v) => setState(() => _trip = v),
       ),
     ],
   );
@@ -1058,16 +1058,15 @@ class _FlexEditorState extends State<_FlexEditor> {
                       label: fmtDayLong(_khatmaBy!),
                       onTap: () async {
                         final today = Day.fromDateTime(DateTime.now());
-                        final d = await showDatePicker(
-                          context: context,
-                          firstDate: today.next.at(0),
-                          lastDate: today.add(800).at(0),
-                          initialDate: _khatmaBy!.at(0),
-                          helpText: 'موعد الختمة',
+                        final d = await pickDay(
+                          context,
+                          from: today,
+                          first: today.next,
+                          last: today.add(800),
+                          initial: _khatmaBy,
+                          title: 'موعد الختمة',
                         );
-                        if (d != null) {
-                          setState(() => _khatmaBy = Day.fromDateTime(d));
-                        }
+                        if (d != null) setState(() => _khatmaBy = d);
                       },
                     ),
                   ),
@@ -1401,11 +1400,11 @@ class _AdhkarEditorState extends State<_AdhkarEditor> {
         onChanged: (v) => setState(() => _e = v),
       ),
       const FieldLabel('المدة'),
-      ChoiceChips<int>(
-        values: const [5, 10, 15, 20],
-        label: fmtDuration,
-        selected: (v) => v == _min,
-        onSelected: (v) => setState(() => _min = v),
+      DurationPicker(
+        value: _min,
+        options: const [5, 10, 15, 20, 30, 45],
+        maxMinutes: 2 * 60,
+        onChanged: (v) => setState(() => _min = v),
       ),
     ],
   );
@@ -1614,14 +1613,15 @@ class _SavingsEditorState extends State<_SavingsEditor> {
                 icon: Icons.event_outlined,
                 label: fmtDayLong(_by!),
                 onTap: () async {
-                  final now = DateTime.now();
-                  final d = await showDatePicker(
-                    context: context,
-                    firstDate: now,
-                    lastDate: DateTime(now.year + 10),
-                    initialDate: _by!.at(0),
+                  final today = Day.fromDateTime(DateTime.now());
+                  final d = await pickDay(
+                    context,
+                    from: today,
+                    last: today.add(3650),
+                    initial: _by,
+                    title: 'لين متى؟',
                   );
-                  if (d != null) setState(() => _by = Day.fromDateTime(d));
+                  if (d != null) setState(() => _by = d);
                 },
               ),
             ),
@@ -1903,11 +1903,11 @@ class _MotherEditorState extends State<_MotherEditor> {
             onChanged: (v) => setState(() => _m = _m.copyWith(walk: v)),
           ),
           if (_m.walk)
-            ChoiceChips<int>(
-              values: const [10, 15, 20, 30],
-              label: fmtDuration,
-              selected: (v) => v == _m.walkMinutes,
-              onSelected: (v) =>
+            DurationPicker(
+              value: _m.walkMinutes,
+              options: const [10, 15, 20, 30, 45, 60],
+              maxMinutes: 2 * 60,
+              onChanged: (v) =>
                   setState(() => _m = _m.copyWith(walkMinutes: v)),
             ),
         ] else ...[
@@ -1918,16 +1918,16 @@ class _MotherEditorState extends State<_MotherEditor> {
                 ? 'اختر'
                 : nums('${born.day}/${born.month}/${born.year}'),
             onTap: () async {
-              final now = DateTime.now();
-              final d = await showDatePicker(
-                context: context,
-                firstDate: now.subtract(const Duration(days: 365 * 2)),
-                lastDate: now,
-                initialDate: now.subtract(const Duration(days: 30)),
+              final today = Day.fromDateTime(DateTime.now());
+              final d = await pickDay(
+                context,
+                from: today,
+                first: today.add(-730),
+                last: today,
+                initial: _m.babyBorn ?? today.add(-30),
+                title: 'متى انولد؟',
               );
-              if (d != null) {
-                setState(() => _m = _m.copyWith(babyBorn: Day.fromDateTime(d)));
-              }
+              if (d != null) setState(() => _m = _m.copyWith(babyBorn: d));
             },
           ),
           if (months != null)
@@ -2176,11 +2176,11 @@ class _FastListenPageState extends State<FastListenPage> {
       onSelected: (h) => setState(() => _host = h),
     ),
     const FieldLabel('المدة'),
-    ChoiceChips<int>(
-      values: const [20, 45, 60],
-      label: fmtDuration,
-      selected: (m) => m == _minutes,
-      onSelected: (m) => setState(() => _minutes = m),
+    DurationPicker(
+      value: _minutes,
+      options: const [20, 30, 45, 60, 90, 120],
+      maxMinutes: 4 * 60,
+      onChanged: (m) => setState(() => _minutes = m),
     ),
     Padding(
       padding: const EdgeInsets.only(top: 10),

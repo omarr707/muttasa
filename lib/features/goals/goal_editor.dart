@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -195,14 +196,14 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
               icon: Icons.event_outlined,
               label: fmtDayLong(_due!),
               onTap: () async {
-                final d = await showDatePicker(
-                  context: context,
-                  firstDate: today.at(0),
-                  lastDate: today.add(365 * 5).at(0),
-                  initialDate: _due!.at(0),
-                  helpText: 'موعد الهدف',
+                final d = await pickDay(
+                  context,
+                  from: today,
+                  last: today.add(365 * 5),
+                  initial: _due,
+                  title: 'موعد الهدف',
                 );
-                if (d != null) setState(() => _due = Day.fromDateTime(d));
+                if (d != null) setState(() => _due = d);
               },
             ),
           ),

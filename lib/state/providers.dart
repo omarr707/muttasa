@@ -444,6 +444,12 @@ class AppController extends Notifier<AppData> {
     state = state.copyWith(meta: {...state.meta, key: value});
   }
 
+  /// يشيل مفتاح (لـ«تراجع» عن شي انضاف للتو).
+  Future<void> deleteMeta(String key) async {
+    await _repo.deleteMeta(key);
+    state = state.copyWith(meta: {...state.meta}..remove(key));
+  }
+
   // --------------------------------------------------------------------------
   // الأهداف والادخار
   // --------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import '../../data/repository.dart';
 import '../../state/providers.dart';
 import '../health/limits_sheet.dart';
 import '../health/ranges.dart';
+import 'log_edit.dart';
 import 'logs.dart';
 import '../settings/plus_page.dart' show requirePlus;
 import 'report_pdf.dart';
@@ -413,13 +414,13 @@ class _BarsPainter extends CustomPainter {
 }
 
 /// الجدول: الأيام صفوف، وأوقات جدولك المعتمدة أعمدة.
-class _Table extends StatelessWidget {
+class _Table extends ConsumerWidget {
   const _Table({required this.series, required this.points});
   final LogSeries series;
   final List<LogPoint> points;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
     final s = series;
     final byDay = <Day, Map<String, List<LogPoint>>>{};
@@ -474,7 +475,7 @@ class _Table extends StatelessWidget {
           for (final p in l)
             if (p.itemKey != null) p.itemKey!,
       };
-      if (keys.isEmpty) return null;
+      if (keys.isEmpty) return metaEditOf(context, ref, series, d);
       return () => showLogEditSheet(context, series, d, keys.toList());
     }
 

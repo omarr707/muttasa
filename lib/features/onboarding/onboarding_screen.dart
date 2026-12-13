@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/art/logo.dart';
 import '../../core/art/scene.dart';
@@ -1101,12 +1102,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: 12),
         Text('كم ياخذ الطريق؟', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 8),
-        Segmented<int>(
-          values: const [15, 20, 30, 45],
-          labels: [
-            for (final m in const [15, 20, 30, 45]) '${nums(m)} د',
-          ],
-          selected: _commuteMins,
+        DurationPicker(
+          value: _commuteMins,
+          options: const [10, 15, 20, 30, 45, 60],
+          maxMinutes: 4 * 60,
           onChanged: (v) => setState(() => _commuteMins = v),
         ),
         Padding(

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/undo.dart';
 import '../../core/pickers.dart';
-import '../../core/widgets.dart';
 import '../../state/providers.dart';
 
 // ---------------------------------------------------------------------------
@@ -67,11 +67,14 @@ Future<void> askNapAmount(
     startAt: i.start % minutesPerDay,
     button: (v) => 'سجّل ${fmtDuration(v)}',
   );
-  if (m == null) return;
+  if (m == null || !context.mounted) return;
+  final snap = UndoSnap.take(context);
   final ctrl = ref.read(appDataProvider.notifier);
   await ctrl.setMeta(_napKey(date, i.key), '$m');
   await ctrl.markDone(date, i);
-  if (context.mounted) toast(context, 'انحسبت القيلولة ${fmtDuration(m)}');
+  if (context.mounted) {
+    undoToast(context, snap, 'انحسبت القيلولة ${fmtDuration(m)}');
+  }
 }
 
 /// سطر صغير في «صباح الخير»: نوم الليل + قيلولة أمس.

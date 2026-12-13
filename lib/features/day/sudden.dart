@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/undo.dart';
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -476,6 +477,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           Fx.tap();
           final ctrl = ref.read(appDataProvider.notifier);
           final nav = Navigator.of(context);
+          final snap = UndoSnap.take(context);
           await ctrl.setOverride(
             DayOverride(
               date: today,
@@ -487,7 +489,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             ),
           );
           if (!context.mounted) return;
-          toast(context, '$label ${fmtTime(now)} · رتّبنا يومك');
+          undoToast(context, snap, '$label ${fmtTime(now)} · رتّبنا يومك');
           nav.pop();
         },
         child: Container(
@@ -526,6 +528,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     final ctrl = ref.read(appDataProvider.notifier);
     final extra = _title.text.trim();
     Fx.tap();
+    final snap = UndoSnap.take(context);
     if (_isMed) {
       final m = _med;
       final name = m?.name ?? extra;
@@ -562,8 +565,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       if (!mounted) return;
       _reveal(o);
       Navigator.pop(context);
-      toast(
+      undoToast(
         context,
+        snap,
         h == null
             ? 'انسجّل «$name» ${fmtTime(now)}'
             : 'انسجّل «$name»، ونذكّرك بعد ${nums(h)} ساعات',
@@ -602,7 +606,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     if (!mounted) return;
     _reveal(o);
     Navigator.pop(context);
-    toast(context, 'انسجّل «${o.title}» من ${fmtTime(from)}');
+    undoToast(context, snap, 'انسجّل «${o.title}» من ${fmtTime(from)}');
   }
 
   /// ننقلك لمكانه في يومي ونبرزه.
