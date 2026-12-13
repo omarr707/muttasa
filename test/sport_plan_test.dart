@@ -34,9 +34,9 @@ void main() {
     expect(loggableExercises(gym), isNot(contains('إحماء')));
     final swim = sportSplit(type: 'swim', goal: 'general', days: 1).first;
     expect(loggableExercises(swim), isEmpty);
-    final d1 = Day(2026, 12, 1);
+    final d1 = const Day(2026, 12, 1);
     final meta = {sportLogKey(d1): '{"بنش برس":[3,10,425]}'};
-    final l = lastSet(meta, 'بنش برس', Day(2026, 12, 3))!;
+    final l = lastSet(meta, 'بنش برس', const Day(2026, 12, 3))!;
     expect(l.kg, 42.5);
     expect(lastSet(meta, 'بنش برس', d1), isNull);
     expect(sportHistory(meta).single.$1, d1);
