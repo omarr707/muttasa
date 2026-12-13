@@ -712,7 +712,7 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/add_sheet.png'),
     );
-    await tester.tapAt(const Offset(200, 60));
+    Navigator.of(tester.element(find.text('وش تبغى تضيف؟'))).pop();
     await tester.pumpAndSettle();
     await tester.tap(find.text('روتيني').last);
     await tester.pumpAndSettle();

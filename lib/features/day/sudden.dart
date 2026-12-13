@@ -4,7 +4,10 @@ import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/icons.dart';
 import '../../core/pickers.dart';
+import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
+import '../routine/sport_plan.dart' show sportDayFor;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
@@ -36,7 +39,8 @@ bool isSudden(PlanItem i) => i.icon == suddenIcon && i.oneOffId != null;
 
 /// دواء أو أكل من «صار شي»: لحظة، ما يحجز وقت ولا ياخذ «الحين».
 bool isInstantSudden(PlanItem i) =>
-    isSudden(i) && _instant.contains((i.subtitle ?? '').replaceFirst('sudden:', ''));
+    isSudden(i) &&
+    _instant.contains((i.subtitle ?? '').replaceFirst('sudden:', ''));
 
 /// الأكثر استعمالًا: مربعات أكبر فوق.
 const _common = {'med', 'food', 'nap'};
@@ -218,8 +222,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       onSave: _save,
       children: [
         ?_workTile(context),
+        const _FromRoutine(),
         const _QuickLog(),
-        Text('صار شي في يومي', style: T.label.copyWith(color: c.muted)),
+        Text('صار شي ما كان في جدولك', style: T.label.copyWith(color: c.muted)),
         const SizedBox(height: 6),
         KeyedSubtree(
           key: _typeKey,
@@ -386,7 +391,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                     initial: _startAt ?? (now - 15).clamp(0, now),
                     title: 'متى بدأ؟',
                   );
-                  if (at != null) setState(() => _startAt = at > now ? null : at);
+                  if (at != null) {
+                    setState(() => _startAt = at > now ? null : at);
+                  }
                 },
               ),
             ],
@@ -1115,6 +1122,74 @@ class SuddenFab extends StatelessWidget {
 
 /// «سجّل سريع»: الماء والتنفّس والحركة بعدّادها. تسجّل على طول وتغطي أقرب
 /// تذكير جاي، بدون بطاقة «صار شي» ولا إعادة ترتيب اليوم.
+/// «من روتينك اليوم»: اللي باقي من عاداتك اليوم (رياضة، عناية، هواية،
+/// قراءة…) تسجّله بلمسة. «+» يضيف ويخطط، وهنا تسجّل اللي سوّيته.
+class _FromRoutine extends ConsumerWidget {
+  const _FromRoutine();
+
+  static bool _fits(PlanItem i) =>
+      i.ruleKey != null &&
+      i.oneOffId == null &&
+      !i.isDoneLike &&
+      (i.kind == ItemKind.habit || i.kind == ItemKind.quran) &&
+      i.icon != 'nap' &&
+      i.category != 'health' &&
+      !(i.ruleKey ?? '').startsWith('med');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final today = ref.watch(todayProvider);
+    final seen = <String>{};
+    final items = [
+      for (final i in ref.watch(dayPlanProvider(today)).items)
+        if (_fits(i) && seen.add(i.ruleKey!)) i,
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('من روتينك اليوم', style: T.label.copyWith(color: c.muted)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final i in items)
+                ActionChip(
+                  avatar: Icon(iconFor(i.icon), size: 18, color: c.ink2),
+                  label: Text(i.title),
+                  onPressed: () async {
+                    final snap = UndoSnap.take(context);
+                    final nav = Navigator.of(context);
+                    final rootCtx = nav.context;
+                    await ref
+                        .read(appDataProvider.notifier)
+                        .markDone(today, i, at: ref.read(nowMinuteProvider));
+                    nav.pop();
+                    if (!rootCtx.mounted) return;
+                    undoToast(rootCtx, snap, 'سجّلنا ${i.title} ✓');
+                    final day = sportDayFor(
+                      ref.read(engineProvider),
+                      i,
+                      today,
+                      age: ref.read(appDataProvider).profile?.ageGroup,
+                    );
+                    if (day != null && loggableExercises(day).isNotEmpty) {
+                      await showSportLogSheet(rootCtx, ref, day, today);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _QuickLog extends ConsumerWidget {
   const _QuickLog();
 
