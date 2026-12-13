@@ -130,54 +130,39 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
     var goal = s.waterGoalMl;
     final v = await showModalBottomSheet<int>(
       useRootNavigator: true,
+      isScrollControlled: true,
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+        builder: (ctx, set) => FormSheet(
+          title: 'هدف الماء اليومي',
+          subtitle: 'التذكيرات تتوزع على يومك حسب الهدف',
+          saveLabel: 'احفظ',
+          onSave: () => Navigator.pop(ctx, goal),
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const SheetHeader(
-                  'هدف الماء اليومي',
-                  subtitle: 'التذكيرات تتوزع على يومك حسب الهدف',
+                IconButton(
+                  tooltip: 'أقل',
+                  onPressed: goal > 500 ? () => set(() => goal -= 250) : null,
+                  icon: const Icon(Icons.remove),
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'أقل',
-                      onPressed: goal > 500
-                          ? () => set(() => goal -= 250)
-                          : null,
-                      icon: const Icon(Icons.remove),
-                    ),
-                    SizedBox(
-                      width: 120,
-                      child: Text(
-                        '${fmtLiters(goal)} لتر',
-                        textAlign: TextAlign.center,
-                        style: T.stat.copyWith(color: ctx.c.water),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'أكثر',
-                      onPressed: goal < 5000
-                          ? () => set(() => goal += 250)
-                          : null,
-                      icon: const Icon(Icons.add),
-                    ),
-                  ],
+                SizedBox(
+                  width: 120,
+                  child: Text(
+                    '${fmtLiters(goal)} لتر',
+                    textAlign: TextAlign.center,
+                    style: T.stat.copyWith(color: ctx.c.water),
+                  ),
                 ),
-                const SizedBox(height: 12),
-                PrimaryButton(
-                  label: 'احفظ',
-                  onPressed: () => Navigator.pop(ctx, goal),
+                IconButton(
+                  tooltip: 'أكثر',
+                  onPressed: goal < 5000 ? () => set(() => goal += 250) : null,
+                  icon: const Icon(Icons.add),
                 ),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );

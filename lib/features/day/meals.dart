@@ -152,72 +152,29 @@ Future<void> showSnackSheet(
     'زبادي',
     'مشروب غازي',
   ];
-  String? size;
-  final v = await showModalBottomSheet<String>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          16 + MediaQuery.viewInsetsOf(ctx).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader('أكلت شي', subtitle: 'تسجيل بس، بدون سعرات'),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final z in mealSizes)
-                  ChoiceChip(
-                    label: Text(z),
-                    selected: size == z,
-                    onSelected: (_) => set(() => size = size == z ? null : z),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final q in quick)
-                  SmallButton(
-                    label: q,
-                    onTap: () =>
-                        Navigator.pop(ctx, size == null ? q : '$q · $size'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              decoration: const InputDecoration(hintText: 'أو اكتب وش أكلت'),
-              onSubmitted: (t) => Navigator.pop(ctx, t.trim()),
-            ),
-            const SizedBox(height: 12),
-            PrimaryButton(
-              label: 'سجّل',
-              onPressed: () {
-                final t = ctrl.text.trim();
-                Navigator.pop(
-                  ctx,
-                  t.isEmpty || size == null ? t : '$t · $size',
-                );
-              },
-            ),
-          ],
-        ),
-      ),
+  // اللي أكلته قبل (آخر 60 يوم)، الأكثر أول، وبعده الاقتراحات.
+  final meta = ref.read(appDataProvider).meta;
+  final count = <String, int>{};
+  for (var k = 1; k <= 60; k++) {
+    for (final (_, t) in snacksOf(meta, date.add(-k))) {
+      final name = t.split(' · ').first.trim();
+      if (name.isNotEmpty) count[name] = (count[name] ?? 0) + 1;
+    }
+  }
+  final past = count.keys.toList()
+    ..sort((a, b) => count[b]!.compareTo(count[a]!));
+  final ideas = [
+    for (final q in quick)
+      if (!count.containsKey(q)) q,
+  ];
+  final v = await Navigator.of(context, rootNavigator: true).push<String>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) =>
+          _SnackPage(ctrl: ctrl, past: past.take(8).toList(), ideas: ideas),
     ),
   );
-  ctrl.dispose();
+  Future<void>.delayed(const Duration(seconds: 1), ctrl.dispose);
   if (v == null || v.isEmpty) return;
   final now = ref.read(nowMinuteProvider);
   final today = ref.read(todayProvider);
@@ -231,6 +188,140 @@ Future<void> showSnackSheet(
       'سجّلنا «$v» ✓',
       actionLabel: 'تراجع',
       onAction: () => _saveSnacks(ref, date, before),
+    );
+  }
+}
+
+/// صفحة «أكلت شي»: شي جديد من فوق، واللي أكلته قبل والاقتراحات بطاقات
+/// تختارها، والحجم اختياري.
+class _SnackPage extends StatefulWidget {
+  const _SnackPage({
+    required this.ctrl,
+    required this.past,
+    required this.ideas,
+  });
+  final TextEditingController ctrl;
+  final List<String> past;
+  final List<String> ideas;
+  @override
+  State<_SnackPage> createState() => _SnackPageState();
+}
+
+class _SnackPageState extends State<_SnackPage> {
+  String? _picked;
+  String? _size;
+
+  String get _what => widget.ctrl.text.trim().isNotEmpty
+      ? widget.ctrl.text.trim()
+      : (_picked ?? '');
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    Widget card(String t, IconData icon) {
+      final on = _picked == t && widget.ctrl.text.trim().isEmpty;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Material(
+          color: on ? c.nowSoft : c.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: on ? c.now : c.line, width: on ? 1.6 : 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => setState(() {
+              widget.ctrl.clear();
+              _picked = on ? null : t;
+              FocusScope.of(context).unfocus();
+            }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(icon, color: c.ink2),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(t, style: T.body)),
+                  Icon(
+                    on ? Icons.check_circle : Icons.circle_outlined,
+                    color: on ? c.now : c.line,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return FormPage(
+      title: 'أكلت شي',
+      saveLabel: 'سجّل',
+      onSave: _what.isEmpty
+          ? null
+          : () => Navigator.pop(
+              context,
+              _size == null ? _what : '$_what · $_size',
+            ),
+      children: [
+        Text('تسجيل بس، بدون سعرات', style: T.meta.copyWith(color: c.muted)),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: c.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: c.line),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.add, color: c.ink2),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: widget.ctrl,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    hintText: 'شي ثاني؟ اكتب وش أكلت',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (widget.past.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text('أكلته قبل', style: T.label.copyWith(color: c.muted)),
+          const SizedBox(height: 6),
+          for (final t in widget.past) card(t, Icons.history),
+        ],
+        if (widget.ideas.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Text('أفكار', style: T.label.copyWith(color: c.muted)),
+          const SizedBox(height: 6),
+          for (final t in widget.ideas) card(t, Icons.cookie_outlined),
+        ],
+        const SizedBox(height: 10),
+        Text('الكمية (اختياري)', style: T.label.copyWith(color: c.ink2)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final z in mealSizes)
+              ChoiceChip(
+                label: Text(z),
+                selected: _size == z,
+                onSelected: (_) =>
+                    setState(() => _size = _size == z ? null : z),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

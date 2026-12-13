@@ -7,6 +7,7 @@ import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'exercise_art.dart';
 
 // ---------------------------------------------------------------------------
 // الرياضة: النوع ← الهدف والأيام ← تقسيم جاهز، ولكل يوم تركيزه وتمارينه.
@@ -141,23 +142,11 @@ const _gym = {
     'شد للوجه',
     'باي بالبار',
   ],
-  'legs': [
-    'سكوات',
-    'رفعة رومانية',
-    'ليق برس',
-    'ثني الأرجل',
-    'رفع سمانة',
-  ],
+  'legs': ['سكوات', 'رفعة رومانية', 'ليق برس', 'ثني الأرجل', 'رفع سمانة'],
 };
 
 const _home = {
-  'fullA': [
-    'سكوات',
-    'ضغط (بوش أب)',
-    'تجديف بالشنطة',
-    'جسر الأرداف',
-    'بلانك',
-  ],
+  'fullA': ['سكوات', 'ضغط (بوش أب)', 'تجديف بالشنطة', 'جسر الأرداف', 'بلانك'],
   'fullB': [
     'طعنات',
     'ضغط مائل على الكنب',
@@ -296,9 +285,9 @@ List<SportDay> sportSplit({
       ];
       return [for (var i = 0; i < n; i++) plan[i % 3]];
     case 'outdoor':
-      final what = sportTypeOf('outdoor').goals
-          .firstWhere((g) => g.$1 == goal, orElse: () => ('', 'طلعة'))
-          .$2;
+      final what = sportTypeOf(
+        'outdoor',
+      ).goals.firstWhere((g) => g.$1 == goal, orElse: () => ('', 'طلعة')).$2;
       return [
         SportDay(what, const [
           ('ماء يكفي ووجبة خفيفة', 'قبل الطلعة'),
@@ -398,6 +387,8 @@ SportDay? sportDayFor(
     age: age,
   );
   if (plan.isEmpty) return null;
+  final type = (c.extra?['type'] as String?) ?? 'gym';
+  final weights = c.extra?['weights'] == true;
   // أول يوم في الأسبوع حسب ترتيب الأسبوع (السبت).
   final back = (d.weekday - weekOrder.first + 7) % 7;
   var idx = 0;
@@ -406,7 +397,13 @@ SportDay? sportDayFor(
   }
   final today = engine.day(d).items.where((i) => i.ruleKey == rk).toList();
   idx += today.indexWhere((i) => i.key == item.key).clamp(0, 6);
-  return plan[idx % plan.length];
+  final day = plan[idx % plan.length];
+  if ((type == 'gym' || type == 'home') && !weights) {
+    return SportDay(day.focus, [
+      for (final e in day.items) (e.$1, e.$2.contains('×') ? '' : e.$2),
+    ]);
+  }
+  return day;
 }
 
 /// قسم «تمرين اليوم» داخل ورقة البطاقة.
@@ -426,8 +423,14 @@ class SportDayView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
               children: [
-                Icon(Icons.circle, size: 6, color: c.muted),
-                const SizedBox(width: 8),
+                if (poseOf(e.$1) case final pose?)
+                  ExerciseArt(pose, size: 34)
+                else
+                  SizedBox(
+                    width: 34,
+                    child: Icon(Icons.circle, size: 6, color: c.muted),
+                  ),
+                const SizedBox(width: 10),
                 Expanded(child: Text(e.$1, style: T.meta)),
                 Text(nums(e.$2), style: T.meta.copyWith(color: c.muted)),
               ],
@@ -481,10 +484,9 @@ class _SportSetupPageState extends ConsumerState<SportSetupPage> {
       days: _outdoor ? 1 : _days,
       age: age,
     );
-    final weekly = _outdoor
-        ? (_duration / _every).round()
-        : _days * _duration;
-    final title = widget.initial.title.trim().isEmpty ||
+    final weekly = _outdoor ? (_duration / _every).round() : _days * _duration;
+    final title =
+        widget.initial.title.trim().isEmpty ||
             sportTypes.any((t) => widget.initial.title == t.label) ||
             widget.initial.title == 'الرياضة'
         ? (_type == 'gym' ? 'الرياضة' : _t.label)
@@ -510,11 +512,7 @@ class _SportSetupPageState extends ConsumerState<SportSetupPage> {
                   },
                 )
               : TimesPerWeek(_days),
-          extra: {
-            'type': _type,
-            'goal': _goal,
-            if (_weights) 'weights': true,
-          },
+          extra: {'type': _type, 'goal': _goal, if (_weights) 'weights': true},
         ),
       ),
       children: [
@@ -582,8 +580,10 @@ class _SportSetupPageState extends ConsumerState<SportSetupPage> {
         if (_type == 'gym' || _type == 'home')
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('أبغى أشوف الجولات والتكرار'),
-            subtitle: const Text('مثل 3×10 جنب كل تمرين (اختياري)'),
+            title: const Text('أتابع الجولات والأوزان'),
+            subtitle: const Text(
+              '3×10 جنب كل تمرين، وتسجّل وزنك من البطاقة (اختياري)',
+            ),
             value: _weights,
             onChanged: (v) => setState(() => _weights = v),
           ),

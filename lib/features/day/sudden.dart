@@ -4,7 +4,10 @@ import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/icons.dart';
 import '../../core/pickers.dart';
+import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
+import '../routine/sport_plan.dart' show sportDayFor;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
@@ -36,7 +39,8 @@ bool isSudden(PlanItem i) => i.icon == suddenIcon && i.oneOffId != null;
 
 /// دواء أو أكل من «صار شي»: لحظة، ما يحجز وقت ولا ياخذ «الحين».
 bool isInstantSudden(PlanItem i) =>
-    isSudden(i) && _instant.contains((i.subtitle ?? '').replaceFirst('sudden:', ''));
+    isSudden(i) &&
+    _instant.contains((i.subtitle ?? '').replaceFirst('sudden:', ''));
 
 /// الأكثر استعمالًا: مربعات أكبر فوق.
 const _common = {'med', 'food', 'nap'};
@@ -101,6 +105,18 @@ Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
     isScrollControlled: true,
     builder: (_) => const _SuddenSheet(),
   );
+  // كل نوع له صفحته: الدواء بقائمة أدويتك، والضيوف والمشوار بتفاصيلها.
+  if (next != null &&
+      !{'nap', 'food', 'shop'}.contains(next) &&
+      context.mounted) {
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => _SuddenSheet(type: next),
+      ),
+    );
+    return;
+  }
   // «غفوة»: نفس «بنام الحين»، والتطبيق كله يدخل وضع النوم.
   if (next == 'nap' && context.mounted) await showSleepNowSheet(context, ref);
   // «أكلت شي»: سناك بالنوع والكمية، بدون بطاقة ولا إعادة ترتيب.
@@ -112,13 +128,18 @@ Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
 }
 
 class _SuddenSheet extends ConsumerStatefulWidget {
-  const _SuddenSheet();
+  const _SuddenSheet({this.type});
+
+  /// null = قائمة «وش صار؟»، وإلا صفحة النوع نفسه.
+  final String? type;
   @override
   ConsumerState<_SuddenSheet> createState() => _SuddenSheetState();
 }
 
 class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
-  (String, String, IconData)? _type;
+  late final (String, String, IconData)? _type = widget.type == null
+      ? null
+      : _types.firstWhere((x) => x.$1 == widget.type);
   int _dur = 30;
 
   /// متى بدأ؟ null = الحين، وإلا الدقيقة اللي اخترتها («قبل شوي…»).
@@ -155,26 +176,23 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     final past = _pastMeds(meds);
     final t = _type;
     final needs = <Need>[
-      if (t == null) Need(_typeKey, 'وش صار'),
       if (t?.$1 == 'other' && _title.text.trim().isEmpty)
         Need(_titleKey, 'وش هو', focus: _titleFocus),
       if (_isCar && _car == null) Need(_carKey, 'وش صار في السيارة'),
       if (_isMed && _med == null && _title.text.trim().isEmpty)
-        Need(_medKey, 'اسم الدواء', focus: _titleFocus),
+        Need(
+          _medKey,
+          'الدواء',
+          focus: meds.isEmpty && past.isEmpty ? _titleFocus : null,
+          action: 'اختر الدواء',
+        ),
     ];
 
     Widget tile((String, String, IconData) x) {
       final on = t == x;
       return InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => x.$1 == 'nap' || x.$1 == 'food' || x.$1 == 'shop'
-            ? Navigator.pop(context, x.$1)
-            : setState(() {
-                _type = x;
-                if (x.$1 == 'other' || (x.$1 == 'med' && meds.isEmpty)) {
-                  _titleFocus.requestFocus();
-                }
-              }),
+        onTap: () => Navigator.pop(context, x.$1),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -209,108 +227,128 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       onSelected: (_) => tap(),
     );
 
-    return FormSheet(
-      title: 'وش صار؟',
-      subtitle: 'ينحط في يومك بوقته',
-      saveLabel: _isMed ? 'سجّل الجرعة' : 'سجّل',
-      saveIcon: _isMed ? Icons.check : Icons.bolt,
-      needs: needs,
-      onSave: _save,
-      children: [
-        ?_workTile(context),
-        const _QuickLog(),
-        Text('صار شي في يومي', style: T.label.copyWith(color: c.muted)),
-        const SizedBox(height: 6),
-        KeyedSubtree(
-          key: _typeKey,
-          // الأكثر استعمالًا كبار فوق، والباقي صفين متساويين.
+    if (t == null) {
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              GridView.count(
-                crossAxisCount: 3,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 1.5,
-                children: [
-                  for (final x in _types)
-                    if (_common.contains(x.$1)) tile(x),
-                ],
+              const SheetHeader('وش صار؟', subtitle: 'ينحط في يومك بوقته'),
+              ?_workTile(context),
+              const _FromRoutine(),
+              const _QuickLog(),
+              Text(
+                'صار شي ما كان في جدولك',
+                style: T.label.copyWith(color: c.muted),
               ),
-              const SizedBox(height: 8),
-              GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 1.15,
-                children: [
-                  // يعرض بس اللي فعّلته: السيارة لو أضفت سيارة، والتسوّق لو
-                  // عندك قوائم.
-                  for (final x in _types)
-                    if (!_common.contains(x.$1) && _enabled(x.$1)) tile(x),
-                ],
+              const SizedBox(height: 6),
+              KeyedSubtree(
+                key: _typeKey,
+                // الأكثر استعمالًا كبار فوق، والباقي صفين متساويين.
+                child: Column(
+                  children: [
+                    GridView.count(
+                      crossAxisCount: 3,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 1.5,
+                      children: [
+                        for (final x in _types)
+                          if (_common.contains(x.$1)) tile(x),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    GridView.count(
+                      crossAxisCount: 4,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 1.15,
+                      children: [
+                        // يعرض بس اللي فعّلته: السيارة لو أضفت سيارة، والتسوّق لو
+                        // عندك قوائم.
+                        for (final x in _types)
+                          if (!_common.contains(x.$1) && _enabled(x.$1))
+                            tile(x),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        if (t != null) const SizedBox(height: 16),
+      );
+    }
+    return FormPage(
+      title: t.$2,
+      saveLabel: _isMed ? 'سجّل الجرعة' : 'سجّل',
+      needs: needs,
+      onSave: _save,
+      children: [
         if (_isMed) ...[
           KeyedSubtree(
             key: _medKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (meds.isNotEmpty) ...[
-                  Text('أي دواء؟', style: T.label.copyWith(color: c.ink2)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final m in meds)
-                        chip(m.name, _med?.id == m.id, () {
-                          setState(() => _med = _med?.id == m.id ? null : m);
-                        }),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (past.isNotEmpty) ...[
-                  Text(
-                    meds.isEmpty ? 'أي دواء؟' : 'أخذته قبل',
-                    style: T.label.copyWith(color: c.ink2),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final n in past)
-                        chip(n, _med == null && _title.text.trim() == n, () {
-                          setState(() {
-                            _med = null;
-                            _title.text = _title.text.trim() == n ? '' : n;
-                          });
-                        }),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (_med == null)
-                  TextField(
+                // دواء جديد من فوق: حقل كبير بزر «+».
+                _MedRow(
+                  icon: Icons.add,
+                  selected: _med == null && _title.text.trim().isNotEmpty,
+                  child: TextField(
                     controller: _title,
                     focusNode: _titleFocus,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: meds.isEmpty && past.isEmpty
-                          ? 'اسم الدواء: مسكّن، دواء حرارة…'
-                          : 'دواء جديد؟ اكتب اسمه',
+                    autofocus: meds.isEmpty && past.isEmpty,
+                    onChanged: (_) => setState(() => _med = null),
+                    decoration: const InputDecoration(
+                      hintText: 'دواء جديد؟ اكتب اسمه',
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: EdgeInsets.zero,
                       isDense: true,
                     ),
                   ),
+                ),
+                if (meds.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text('أدويتي', style: T.label.copyWith(color: c.muted)),
+                  const SizedBox(height: 6),
+                  for (final m in meds)
+                    _MedRow(
+                      icon: Icons.medication_outlined,
+                      selected: _med?.id == m.id,
+                      title: m.name,
+                      subtitle: _medLine(m),
+                      onTap: () => setState(() {
+                        _med = _med?.id == m.id ? null : m;
+                        _title.clear();
+                        FocusScope.of(context).unfocus();
+                      }),
+                    ),
+                ],
+                if (past.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text('أخذته قبل', style: T.label.copyWith(color: c.muted)),
+                  const SizedBox(height: 6),
+                  for (final n in past)
+                    _MedRow(
+                      icon: Icons.history,
+                      selected: _med == null && _title.text.trim() == n,
+                      title: n,
+                      onTap: () => setState(() {
+                        _med = null;
+                        _title.text = _title.text.trim() == n ? '' : n;
+                        FocusScope.of(context).unfocus();
+                      }),
+                    ),
+                ],
               ],
             ),
           ),
@@ -340,7 +378,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
               fontWeight: FontWeight.w400,
             ),
           ),
-        ] else if (t != null) ...[
+        ] else ...[
           if (_isCar) ...[
             KeyedSubtree(
               key: _carKey,
@@ -386,7 +424,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                     initial: _startAt ?? (now - 15).clamp(0, now),
                     title: 'متى بدأ؟',
                   );
-                  if (at != null) setState(() => _startAt = at > now ? null : at);
+                  if (at != null) {
+                    setState(() => _startAt = at > now ? null : at);
+                  }
                 },
               ),
             ],
@@ -404,6 +444,26 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             onChanged: (d) => setState(() => _dur = d),
           ),
           const SizedBox(height: 12),
+          // الضيوف والاتصال: ناسك من «التواصل» بلمسة بدل الكتابة.
+          if ((t.$1 == 'guests' || t.$1 == 'call') &&
+              ref.read(appDataProvider).people.isNotEmpty) ...[
+            Text(
+              t.$1 == 'guests' ? 'مين جاك؟' : 'مع مين؟',
+              style: T.label.copyWith(color: c.ink2),
+            ),
+            const SizedBox(height: 6),
+            for (final p in ref.read(appDataProvider).people.take(8))
+              _MedRow(
+                icon: Icons.person_outline,
+                selected: _title.text.trim() == p.name,
+                title: p.name,
+                onTap: () => setState(() {
+                  _title.text = _title.text.trim() == p.name ? '' : p.name;
+                  FocusScope.of(context).unfocus();
+                }),
+              ),
+            const SizedBox(height: 6),
+          ],
           KeyedSubtree(
             key: _titleKey,
             child: TextField(
@@ -621,6 +681,31 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     undoToast(context, snap, 'انسجّل «${o.title}» من ${fmtTime(from)}');
   }
 
+  /// سطر تحت اسم الدواء: الجرعة وموعدها الجاي اليوم.
+  String _medLine(Med m) {
+    final today = ref.read(todayProvider);
+    final now = ref.read(nowMinuteProvider);
+    final lines = ref
+        .read(dayPlanProvider(today))
+        .lines
+        .where((l) => l.kind == LineKind.med && medIdOf(l.key) == m.id)
+        .toList();
+    final next = lines
+        .where((l) => !l.done && !l.skipped && l.minute >= now - 120)
+        .map((l) => l.minute)
+        .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    final done = lines.where((l) => l.done).length;
+    return [
+      if (m.dose.isNotEmpty) m.dose,
+      if (next != null)
+        'جرعتها ${fmtTime(next)}'
+      else if (lines.isNotEmpty)
+        nums('أخذت $done من ${lines.length} اليوم')
+      else
+        'عند الحاجة',
+    ].join(' · ');
+  }
+
   /// ننقلك لمكانه في يومي ونبرزه.
   void _reveal(OneOff o) {
     ref.read(selectedDayProvider.notifier).set(o.date);
@@ -677,6 +762,75 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     } else {
       await takePrn(ref, m);
     }
+  }
+}
+
+/// صف دواء في صفحة «أخذت دواء»: بطاقة كاملة تختارها بلمسة.
+class _MedRow extends StatelessWidget {
+  const _MedRow({
+    required this.icon,
+    required this.selected,
+    this.title,
+    this.subtitle,
+    this.child,
+    this.onTap,
+  });
+  final IconData icon;
+  final bool selected;
+  final String? title;
+  final String? subtitle;
+  final Widget? child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: selected ? c.nowSoft : c.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: selected ? c.now : c.line,
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                IconSquare(icon),
+                const SizedBox(width: 12),
+                Expanded(
+                  child:
+                      child ??
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title ?? '', style: T.cardTitle),
+                          if (subtitle != null && subtitle!.isNotEmpty)
+                            Text(
+                              nums(subtitle!),
+                              style: T.meta.copyWith(color: c.muted),
+                            ),
+                        ],
+                      ),
+                ),
+                if (child == null)
+                  Icon(
+                    selected ? Icons.check_circle : Icons.circle_outlined,
+                    color: selected ? c.now : c.line,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -1115,6 +1269,74 @@ class SuddenFab extends StatelessWidget {
 
 /// «سجّل سريع»: الماء والتنفّس والحركة بعدّادها. تسجّل على طول وتغطي أقرب
 /// تذكير جاي، بدون بطاقة «صار شي» ولا إعادة ترتيب اليوم.
+/// «من روتينك اليوم»: اللي باقي من عاداتك اليوم (رياضة، عناية، هواية،
+/// قراءة…) تسجّله بلمسة. «+» يضيف ويخطط، وهنا تسجّل اللي سوّيته.
+class _FromRoutine extends ConsumerWidget {
+  const _FromRoutine();
+
+  static bool _fits(PlanItem i) =>
+      i.ruleKey != null &&
+      i.oneOffId == null &&
+      !i.isDoneLike &&
+      (i.kind == ItemKind.habit || i.kind == ItemKind.quran) &&
+      i.icon != 'nap' &&
+      i.category != 'health' &&
+      !(i.ruleKey ?? '').startsWith('med');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final today = ref.watch(todayProvider);
+    final seen = <String>{};
+    final items = [
+      for (final i in ref.watch(dayPlanProvider(today)).items)
+        if (_fits(i) && seen.add(i.ruleKey!)) i,
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('من روتينك اليوم', style: T.label.copyWith(color: c.muted)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final i in items)
+                ActionChip(
+                  avatar: Icon(iconFor(i.icon), size: 18, color: c.ink2),
+                  label: Text(i.title),
+                  onPressed: () async {
+                    final snap = UndoSnap.take(context);
+                    final nav = Navigator.of(context);
+                    final rootCtx = nav.context;
+                    await ref
+                        .read(appDataProvider.notifier)
+                        .markDone(today, i, at: ref.read(nowMinuteProvider));
+                    nav.pop();
+                    if (!rootCtx.mounted) return;
+                    undoToast(rootCtx, snap, 'سجّلنا ${i.title} ✓');
+                    final day = sportDayFor(
+                      ref.read(engineProvider),
+                      i,
+                      today,
+                      age: ref.read(appDataProvider).profile?.ageGroup,
+                    );
+                    if (day != null && loggableExercises(day).isNotEmpty) {
+                      await showSportLogSheet(rootCtx, ref, day, today);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _QuickLog extends ConsumerWidget {
   const _QuickLog();
 

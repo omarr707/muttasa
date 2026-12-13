@@ -88,149 +88,130 @@ Future<void> logReading(
             kind == HealthCheckKind.weight &&
             range.bmiAllowed &&
             range.heightCm == null;
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        return FormSheet(
+          title: item.title,
+          saveLabel: 'احفظ',
+          onSave: v == null
+              ? null
+              : () async {
+                  final ctrl = ref.read(appDataProvider.notifier);
+                  if (askHeight && heightNow != null) {
+                    await ctrl.setMeta(heightMetaKey, '$heightNow');
+                  }
+                  await ctrl.markDone(
+                    date,
+                    item,
+                    value: (v * kind.scale).round(),
+                    value2: kind == HealthCheckKind.glucose ? g.code : v2,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (context.mounted) {
+                    toast(
+                      context,
+                      nums('سجّلنا ${item.title} ✓'),
+                      actionLabel: 'تراجع',
+                      onAction: () => ctrl.undo(date, item.key),
+                    );
+                  }
+                },
+          children: [
+            if (kind == HealthCheckKind.glucose) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  SheetHeader(item.title),
-                  if (kind == HealthCheckKind.glucose) ...[
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final x in GlucoseContext.values)
-                          ChoiceChip(
-                            label: Text(x.label),
-                            selected: g == x,
-                            onSelected: (_) => set(() => g = x),
-                          ),
-                      ],
+                  for (final x in GlucoseContext.values)
+                    ChoiceChip(
+                      label: Text(x.label),
+                      selected: g == x,
+                      onSelected: (_) => set(() => g = x),
                     ),
-                    const SizedBox(height: 8),
-                  ],
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: a,
-                          autofocus: true,
-                          onChanged: (_) => set(() {}),
-                          keyboardType: TextInputType.numberWithOptions(
-                            decimal: decimal,
-                          ),
-                          inputFormatters: [
-                            decimal
-                                ? FilteringTextInputFormatter.allow(
-                                    RegExp(r'[0-9.٫]'),
-                                  )
-                                : FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: InputDecoration(
-                            labelText: kind == HealthCheckKind.pressure
-                                ? 'الانقباضي (العالي)'
-                                : 'القراءة',
-                            suffixText: kind == HealthCheckKind.pressure
-                                ? null
-                                : kind.unit,
-                          ),
-                        ),
-                      ),
-                      if (kind == HealthCheckKind.pressure) ...[
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: b,
-                            onChanged: (_) => set(() {}),
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'الانبساطي (النازل)',
-                            ),
-                          ),
-                        ),
-                      ],
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: a,
+                    autofocus: true,
+                    onChanged: (_) => set(() {}),
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: decimal,
+                    ),
+                    inputFormatters: [
+                      decimal
+                          ? FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.٫]'),
+                            )
+                          : FilteringTextInputFormatter.digitsOnly,
                     ],
+                    decoration: InputDecoration(
+                      labelText: kind == HealthCheckKind.pressure
+                          ? 'الانقباضي (العالي)'
+                          : 'القراءة',
+                      suffixText: kind == HealthCheckKind.pressure
+                          ? null
+                          : kind.unit,
+                    ),
                   ),
-                  if (askHeight) ...[
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: h,
+                ),
+                if (kind == HealthCheckKind.pressure) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: b,
                       onChanged: (_) => set(() {}),
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(
-                        labelText: 'طولك (مرة وحدة لمؤشر الكتلة)',
-                        suffixText: 'سم',
+                        labelText: 'الانبساطي (النازل)',
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 10),
-                  if (level != null)
-                    Row(
-                      children: [
-                        LevelChip(kind, level),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            [
-                              if (bmi != null)
-                                nums(
-                                  'مؤشر الكتلة ${bmi.toStringAsFixed(1)} (تقديري)',
-                                ),
-                              rc.source(kind),
-                            ].join(' · '),
-                            style: T.micro.copyWith(color: c.muted),
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    Text(
-                      'سجّل الرقم كما يطلع في جهازك. للمتابعة فقط، وتقدر تعرضه على طبيبك.',
-                      style: T.meta.copyWith(color: c.muted),
-                    ),
-                  const SizedBox(height: 16),
-                  PrimaryButton(
-                    label: 'احفظ',
-                    onPressed: v == null
-                        ? null
-                        : () async {
-                            final ctrl = ref.read(appDataProvider.notifier);
-                            if (askHeight && heightNow != null) {
-                              await ctrl.setMeta(heightMetaKey, '$heightNow');
-                            }
-                            await ctrl.markDone(
-                              date,
-                              item,
-                              value: (v * kind.scale).round(),
-                              value2: kind == HealthCheckKind.glucose
-                                  ? g.code
-                                  : v2,
-                            );
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            if (context.mounted) {
-                              toast(
-                                context,
-                                nums('سجّلنا ${item.title} ✓'),
-                                actionLabel: 'تراجع',
-                                onAction: () => ctrl.undo(date, item.key),
-                              );
-                            }
-                          },
                   ),
                 ],
-              ),
+              ],
             ),
-          ),
+            if (askHeight) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: h,
+                onChanged: (_) => set(() {}),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'طولك (مرة وحدة لمؤشر الكتلة)',
+                  suffixText: 'سم',
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            if (level != null)
+              Row(
+                children: [
+                  LevelChip(kind, level),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      [
+                        if (bmi != null)
+                          nums(
+                            'مؤشر الكتلة ${bmi.toStringAsFixed(1)} (تقديري)',
+                          ),
+                        rc.source(kind),
+                      ].join(' · '),
+                      style: T.micro.copyWith(color: c.muted),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                'سجّل الرقم كما يطلع في جهازك. للمتابعة فقط، وتقدر تعرضه على طبيبك.',
+                style: T.meta.copyWith(color: c.muted),
+              ),
+          ],
         );
       },
     ),

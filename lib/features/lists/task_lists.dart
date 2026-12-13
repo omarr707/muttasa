@@ -437,52 +437,39 @@ Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
     useRootNavigator: true,
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          16 + MediaQuery.viewInsetsOf(ctx).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader('قائمة جديدة'),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'مثلًا: يوم الراتب، مقاضي البيت',
-              ),
+      builder: (ctx, set) => FormSheet(
+        title: 'قائمة جديدة',
+        saveLabel: 'أنشئ القائمة',
+        onSave: () => Navigator.pop(ctx, true),
+        children: [
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'مثلًا: يوم الراتب، مقاضي البيت',
             ),
-            const FieldLabel('الرمز'),
-            ChoiceChips<String>(
-              values: const ['list', 'bills', 'cart', 'gift', 'check'],
-              label: (i) => switch (i) {
-                'bills' => 'فواتير',
-                'cart' => 'مقاضي',
-                'gift' => 'هدايا',
-                'check' => 'مهام',
-                _ => 'قائمة',
-              },
-              selected: (i) => i == icon,
-              onSelected: (i) => set(() => icon = i),
-            ),
-            const FieldLabel('التكرار'),
-            ChoiceChips<ListRepeat>(
-              values: ListRepeat.values,
-              label: (r) => r.label,
-              selected: (r) => r == repeat,
-              onSelected: (r) => set(() => repeat = r),
-            ),
-            const SizedBox(height: 16),
-            PrimaryButton(
-              label: 'أنشئ القائمة',
-              onPressed: () => Navigator.pop(ctx, true),
-            ),
-          ],
-        ),
+          ),
+          const FieldLabel('الرمز'),
+          ChoiceChips<String>(
+            values: const ['list', 'bills', 'cart', 'gift', 'check'],
+            label: (i) => switch (i) {
+              'bills' => 'فواتير',
+              'cart' => 'مقاضي',
+              'gift' => 'هدايا',
+              'check' => 'مهام',
+              _ => 'قائمة',
+            },
+            selected: (i) => i == icon,
+            onSelected: (i) => set(() => icon = i),
+          ),
+          const FieldLabel('التكرار'),
+          ChoiceChips<ListRepeat>(
+            values: ListRepeat.values,
+            label: (r) => r.label,
+            selected: (r) => r == repeat,
+            onSelected: (r) => set(() => repeat = r),
+          ),
+        ],
       ),
     ),
   );
@@ -685,63 +672,50 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
       useRootNavigator: true,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            16 + MediaQuery.viewInsetsOf(ctx).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SheetHeader('القائمة'),
-              if (!_l.isMisc)
-                TextField(
-                  controller: ctrl,
-                  decoration: const InputDecoration(labelText: 'الاسم'),
-                ),
-              if (!_l.isMisc) ...[
-                const FieldLabel('التكرار'),
-                ChoiceChips<ListRepeat>(
-                  values: ListRepeat.values,
-                  label: (r) => r.label,
-                  selected: (r) => r == repeat,
-                  onSelected: (r) => set(() => repeat = r),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  repeat.linked
-                      ? 'تطلع لك في ${repeat == ListRepeat.work ? 'إطار الدوام' : 'يومي'}، واللي ما خلص ينتقل لليوم الجاي.'
-                      : 'المتكررة تنمسح علاماتها في يومها كل شهر، والمهام تبقى.',
-                  style: T.meta.copyWith(color: ctx.c.muted),
-                ),
-              ],
-              const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.remove_done),
-                title: const Text('امسح العلامات'),
-                onTap: () => Navigator.pop(ctx, 'clear'),
+        builder: (ctx, set) => FormSheet(
+          title: 'القائمة',
+          saveLabel: 'احفظ',
+          onSave: () => Navigator.pop(ctx, 'save'),
+          children: [
+            if (!_l.isMisc)
+              TextField(
+                controller: ctrl,
+                decoration: const InputDecoration(labelText: 'الاسم'),
               ),
-              if (!_l.isMisc)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.delete_outline, color: ctx.c.amber),
-                  title: Text(
-                    'احذف القائمة',
-                    style: TextStyle(color: ctx.c.amber),
-                  ),
-                  onTap: () => Navigator.pop(ctx, 'delete'),
-                ),
-              const SizedBox(height: 8),
-              PrimaryButton(
-                label: 'احفظ',
-                onPressed: () => Navigator.pop(ctx, 'save'),
+            if (!_l.isMisc) ...[
+              const FieldLabel('التكرار'),
+              ChoiceChips<ListRepeat>(
+                values: ListRepeat.values,
+                label: (r) => r.label,
+                selected: (r) => r == repeat,
+                onSelected: (r) => set(() => repeat = r),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                repeat.linked
+                    ? 'تطلع لك في ${repeat == ListRepeat.work ? 'إطار الدوام' : 'يومي'}، واللي ما خلص ينتقل لليوم الجاي.'
+                    : 'المتكررة تنمسح علاماتها في يومها كل شهر، والمهام تبقى.',
+                style: T.meta.copyWith(color: ctx.c.muted),
               ),
             ],
-          ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.remove_done),
+              title: const Text('امسح العلامات'),
+              onTap: () => Navigator.pop(ctx, 'clear'),
+            ),
+            if (!_l.isMisc)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.delete_outline, color: ctx.c.amber),
+                title: Text(
+                  'احذف القائمة',
+                  style: TextStyle(color: ctx.c.amber),
+                ),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+          ],
         ),
       ),
     );

@@ -712,7 +712,7 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/add_sheet.png'),
     );
-    await tester.tapAt(const Offset(200, 60));
+    Navigator.of(tester.element(find.text('وش تبغى تضيف؟'))).pop();
     await tester.pumpAndSettle();
     await tester.tap(find.text('روتيني').last);
     await tester.pumpAndSettle();
@@ -1494,6 +1494,10 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_sudden_med.png'),
     );
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ضيوف').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('سجّل'));
@@ -1512,6 +1516,16 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_sudden_day.png'),
+    );
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أكلت شي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فاكهة'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r31_food.png'),
     );
   });
 

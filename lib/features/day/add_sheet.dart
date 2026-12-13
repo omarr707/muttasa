@@ -13,6 +13,11 @@ import '../lists/task_lists.dart' show createTaskList;
 import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
 import '../meds/meds.dart' show addMedFlow;
+import '../car/car_model.dart' show carOf;
+import '../routine/home_plan.dart' show HomePlanPage;
+import '../routine/library_add.dart'
+    show addOrEditLibraryEntry, pickFromLibraryGroup;
+import '../settings/settings_screen.dart' show pushPage;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 import 'nap.dart';
@@ -20,7 +25,22 @@ import 'remind_before.dart';
 import 'sleep_now.dart';
 import 'sudden.dart' show showSuddenSheet;
 
-enum _Extra { list, fun, outings, habit, fasting, nap, sudden, sleepNow, med }
+enum _Extra {
+  list,
+  fun,
+  outings,
+  habit,
+  fasting,
+  nap,
+  sudden,
+  sleepNow,
+  med,
+  sport,
+  care,
+  hobby,
+  home,
+  carwash,
+}
 
 class _Tile {
   const _Tile(this.title, this.icon, this.desc, {this.kind, this.extra});
@@ -42,13 +62,27 @@ const _big = [
 
 /// الباقي صفوف بوصف قصير. «+» للي جاي بس؛ اللي صار الحين (غفوة، مفاجئ)
 /// بابه «صار شي» (المنهجية: المداخل).
-const _rows = [
+/// «أضف لروتينك»: إعداد الأشياء المتكررة (التسجيل نفسه في «صار شي»).
+const _setup = [
+  _Tile('رياضة', Icons.fitness_center, 'خطة وتمارين', extra: _Extra.sport),
+  _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
+  _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
+  _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
   _Tile(
-    'دواء',
-    Icons.medication_outlined,
-    'دواء أو مكمّل بوقته وصوت خاص له',
-    extra: _Extra.med,
+    'خطة البيت',
+    Icons.home_work_outlined,
+    'أعمال البيت',
+    extra: _Extra.home,
   ),
+  _Tile(
+    'غسيل السيارة',
+    Icons.local_car_wash_outlined,
+    'موعد وسعر',
+    extra: _Extra.carwash,
+  ),
+];
+
+const _rows = [
   _Tile(
     'قائمة مهام',
     Icons.checklist,
@@ -102,6 +136,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     isScrollControlled: true,
     builder: (ctx) {
       final c = ctx.c;
+      final hasCar = carOf(ref.read(appDataProvider).meta) != null;
       Widget big(_Tile t) => Expanded(
         child: Material(
           color: c.card,
@@ -184,7 +219,56 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                   ],
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
+              Text('أضف لروتينك', style: T.label.copyWith(color: c.muted)),
+              const SizedBox(height: 6),
+              OptionGrid(
+                columns: 3,
+                children: [
+                  for (final t in _setup)
+                    if (t.extra != _Extra.carwash || hasCar)
+                      Material(
+                        color: c.card,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: c.line),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => Navigator.pop(ctx, t),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 4,
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(t.icon, size: 22, color: c.ink2),
+                                const SizedBox(height: 4),
+                                Text(
+                                  t.title,
+                                  maxLines: 1,
+                                  style: T.label.copyWith(color: c.ink),
+                                ),
+                                Text(
+                                  t.desc,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.micro.copyWith(
+                                    color: c.muted,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text('لمرة وحدة', style: T.label.copyWith(color: c.muted)),
+              const SizedBox(height: 4),
               for (final (k, t) in _rows.indexed) ...[
                 if (k > 0) Divider(height: 1, color: c.line),
                 row(t),
@@ -229,6 +313,16 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return showSleepNowSheet(context, ref);
     case _Extra.med:
       return addMedFlow(context, ref);
+    case _Extra.sport:
+      return pickFromLibraryGroup(context, ref, 'sport', 'وش رياضتك؟');
+    case _Extra.care:
+      return pickFromLibraryGroup(context, ref, 'care', 'العناية الشخصية');
+    case _Extra.hobby:
+      return pickFromLibraryGroup(context, ref, 'hobbies', 'وش هوايتك؟');
+    case _Extra.home:
+      return pushPage(context, const HomePlanPage());
+    case _Extra.carwash:
+      return addOrEditLibraryEntry(context, ref, 'car:wash');
     case _Extra.nap:
       final cfg = await editRuleConfig(context, napDefaults);
       if (cfg != null && context.mounted) {
