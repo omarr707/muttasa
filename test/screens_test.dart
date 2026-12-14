@@ -1527,6 +1527,18 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r31_food.png'),
     );
+    await tester.tap(find.byType(CloseButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ضيوف').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r31_guests.png'),
+    );
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('الجولة 19: الدواء المبسّط', (tester) async {
