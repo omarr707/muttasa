@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../data/library.dart';
 import '../../data/repository.dart';
 import '../car/car_model.dart';
 import '../shop/shop_model.dart';
@@ -191,7 +192,7 @@ String cellText(LogSeries s, LogPoint p) {
   if (p.missed) return 'فاتت';
   if (p.text != null) return p.text!;
   return switch (s.kind) {
-    LogKind.done || LogKind.count => p.at == null ? '✓' : fmtTime(p.at!),
+    LogKind.done || LogKind.count => p.at == null ? 'تمّ' : fmtTime(p.at!),
     _ => [
       fmtLogValue(s, p.v, p.v2),
       if (p.level != null) levelLabel(s.health!, p.level!),
@@ -238,6 +239,16 @@ bool _skipKey(String k) =>
 String _groupOf(String id, String? category) {
   if (id.startsWith('med:')) return 'meds';
   if (category == 'health' || id.startsWith('health:')) return 'health';
+  // الإضافات الجديدة لها قسمها في «سجلّاتي» بدل ما تذوب في «عاداتي».
+  if (category == 'sport' ||
+      id.startsWith('sport:') ||
+      id == 'habit:sport' ||
+      id == 'habit:walk') {
+    return 'sport';
+  }
+  if (category == 'care' || id.startsWith('care:')) return 'care';
+  if (category == 'hobby' || id.startsWith('hobby:')) return 'hobby';
+  if (category == 'carwash' || id == 'car:wash') return 'car';
   return 'habits';
 }
 
@@ -291,13 +302,31 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   if (food.points.isNotEmpty) out.add(food);
   final mood = moodSeries(data.meta);
   if (mood.points.isNotEmpty) out.add(mood);
+  final naps = napsSeries(data.meta);
+  if (naps.points.isNotEmpty) out.add(naps);
+  final drinks = drinksSeries(data.meta);
+  if (drinks.points.isNotEmpty) out.add(drinks);
+  final sudden = suddenSeries(data);
+  if (sudden.points.isNotEmpty) out.add(sudden);
   // 4) السيارة.
   final car = carSeries(data.meta);
   if (car.points.isNotEmpty) out.add(car);
   // 5) التسوق والمصروف.
   final shop = shopSeries(data.meta);
   if (shop.points.isNotEmpty) out.add(shop);
-  const order = ['health', 'meds', 'sleep', 'habits', 'work', 'car', 'shop'];
+  const order = [
+    'health',
+    'meds',
+    'sleep',
+    'sport',
+    'habits',
+    'care',
+    'hobby',
+    'day',
+    'work',
+    'car',
+    'shop',
+  ];
   out.sort((a, b) {
     final c = order.indexOf(a.group).compareTo(order.indexOf(b.group));
     return c != 0 ? c : a.title.compareTo(b.title);
@@ -435,7 +464,7 @@ String keyTitle(String id, {String? category}) {
     'adhkar:evening': 'أذكار المساء',
     'adhkar:sleep': 'أذكار النوم',
   };
-  final k = known[id];
+  final k = known[id] ?? _libraryOf(id)?.title;
   if (k != null) return k;
   final head = id.split(RegExp('[:#]')).first;
   return switch (head) {
@@ -468,8 +497,19 @@ String keyTitle(String id, {String? category}) {
   };
 }
 
+/// عنصر المكتبة اللي جا منه السجل (عشان اسمه وأيقونته الصح).
+LibraryEntry? _libraryOf(String id) {
+  for (final e in libraryEntries) {
+    if (e.key == id) return e;
+  }
+  return null;
+}
+
 String _iconGuess(String id, String? category) {
   if (id.startsWith('med:')) return 'pill';
+  if (id == 'savings') return 'coin';
+  final lib = _libraryOf(id);
+  if (lib != null) return lib.icon;
   return switch (category) {
     'quran' => 'book',
     'mother' => 'walk',
@@ -984,4 +1024,120 @@ num? amountOf(LogSeries s, LogPoint p) {
     default:
       return (nums('$dayCount من $days'), 'يوم سجّلت فيه');
   }
+}
+
+/// القيلولات اللي سجّلتها بـ«قيلولة» أو «بنام الحين» في النهار.
+LogSeries napsSeries(Map<String, String> meta) {
+  final pts = <LogPoint>[];
+  for (final e in meta.entries) {
+    if (!e.key.startsWith('naps.') || e.value.isEmpty) continue;
+    final day = _tryDay(e.key.substring('naps.'.length));
+    if (day == null) continue;
+    try {
+      for (final x in jsonDecode(e.value) as List) {
+        final m = ((x as Map)['m'] as num).toInt();
+        final s = DateTime.tryParse(x['s'] as String? ?? '');
+        final at = s == null ? null : s.hour * 60 + s.minute;
+        pts.add(
+          LogPoint(
+            date: day,
+            col: 'nap',
+            at: at,
+            v: m,
+            text: at == null
+                ? fmtDurShort(m)
+                : '${fmtDurShort(m)} · ${fmtRange(at, (at + m) % minutesPerDay)}',
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+  pts.sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'naps',
+    title: 'القيلولة',
+    icon: 'nap',
+    kind: LogKind.minutes,
+    group: 'sleep',
+    cols: const [LogCol('nap', 'القيلولة')],
+    points: pts,
+  );
+}
+
+/// المشروبات غير الماء (قهوة، شاي، عصير…): كل كوب بوقته.
+LogSeries drinksSeries(Map<String, String> meta) {
+  const names = {
+    'coffee': 'قهوة',
+    'tea': 'شاي',
+    'juice': 'عصير',
+    'milk': 'حليب',
+    'other': 'غيره',
+  };
+  final pts = <LogPoint>[];
+  for (final e in meta.entries) {
+    if (!e.key.startsWith('drink.') || e.value.isEmpty) continue;
+    final day = _tryDay(e.key.substring('drink.'.length));
+    if (day == null) continue;
+    try {
+      for (final x in jsonDecode(e.value) as List) {
+        final t = (x as Map)['t'] as String;
+        final col = names.containsKey(t) ? t : 'other';
+        pts.add(
+          LogPoint(
+            date: day,
+            col: col,
+            at: (x['m'] as num).toInt(),
+            v: (x['ml'] as num).toInt(),
+            text: nums('${names[col]} ${(x['ml'] as num).toInt()} مل'),
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+  pts.sort((a, b) => b.date.compareTo(a.date));
+  return LogSeries(
+    id: 'drinks',
+    title: 'المشروبات',
+    icon: 'coffee',
+    kind: LogKind.done,
+    group: 'habits',
+    cols: [for (final e in names.entries) LogCol(e.key, e.value)],
+    points: pts,
+  );
+}
+
+/// اللي صار فجأة من «صار شي» (ضيوف، مشوار، اتصال…): وش ومتى وكم أخذ.
+LogSeries suddenSeries(AppData data) {
+  const cols = [
+    ('guests', 'ضيوف'),
+    ('errand', 'مشوار'),
+    ('call', 'اتصال مهم'),
+    ('car', 'السيارة'),
+    ('tired', 'تعبان'),
+    ('emergency', 'طارئ'),
+    ('other', 'غيره'),
+  ];
+  final pts = <LogPoint>[];
+  for (final o in data.oneOffs) {
+    final note = o.note ?? '';
+    if (!note.startsWith('sudden:')) continue;
+    final t = note.substring('sudden:'.length);
+    if (!cols.any((c) => c.$1 == t)) continue;
+    pts.add(
+      LogPoint(date: o.date, col: t, at: o.start, v: o.duration, text: o.title),
+    );
+  }
+  pts.sort((a, b) {
+    final c = b.date.compareTo(a.date);
+    return c != 0 ? c : (b.at ?? 0).compareTo(a.at ?? 0);
+  });
+  return LogSeries(
+    id: 'sudden',
+    title: 'اللي صار فجأة',
+    icon: 'bolt',
+    kind: LogKind.done,
+    group: 'day',
+    cols: [for (final c in cols) LogCol(c.$1, c.$2)],
+    points: pts,
+  );
 }

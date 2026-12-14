@@ -126,4 +126,58 @@ void main() {
     expect(bytes.length, greaterThan(1000));
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
   });
+
+  test(
+    'سجلّاتي: القيلولة والمشروبات واللي صار فجأة، والرياضة والعناية بقسمها',
+    () {
+      final data = AppData(
+        meta: {
+          'naps.${d1.key}': jsonEncode([
+            {'s': '2026-12-01T14:00:00.000', 'm': 40},
+          ]),
+          'drink.${d1.key}': jsonEncode([
+            {'m': 600, 't': 'coffee', 'ml': 200},
+          ]),
+        },
+        oneOffs: const [
+          OneOff(
+            id: 'o1',
+            kind: OneOffKind.event,
+            title: 'ضيوف · أبو خالد',
+            date: d2,
+            start: 1200,
+            duration: 60,
+            note: 'sudden:guests',
+          ),
+        ],
+        logs: {
+          for (final l in [
+            const ItemLog(
+              date: d1,
+              itemKey: 'care:barber',
+              status: ItemStatus.done,
+              category: 'care',
+              title: 'الحلاق',
+            ),
+            const ItemLog(
+              date: d1,
+              itemKey: 'habit:sport',
+              status: ItemStatus.done,
+              category: 'sport',
+              title: 'الرياضة',
+            ),
+          ])
+            recordKey(l.date, l.itemKey): l,
+        },
+      );
+      final all = {for (final s in allSeries(data)) s.id: s};
+      expect(all['naps']!.points.single.v, 40);
+      expect(all['naps']!.group, 'sleep');
+      expect(all['drinks']!.points.single.text, contains('قهوة'));
+      expect(all['sudden']!.points.single.col, 'guests');
+      expect(all['sudden']!.group, 'day');
+      expect(all['care:barber']!.group, 'care');
+      expect(all['habit:sport']!.group, 'sport');
+    },
+  );
 }
