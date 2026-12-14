@@ -18,6 +18,9 @@ import 'breathe_sheet.dart' show showBreatheDialog;
 import 'day_screen.dart' show waterLabel;
 import 'move_sheet.dart' show showMoveDialog;
 import 'meals.dart' show showSnackSheet;
+import 'health_sheet.dart' show healthKindOf, logReading;
+import 'item_card.dart' show logSavingFromCard;
+import '../goals/quit_screens.dart' show urgeFor;
 import 'reorder_sheet.dart' show showReorderSheet;
 import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
@@ -1388,10 +1391,16 @@ class _FromRoutine extends ConsumerWidget {
       i.ruleKey != null &&
       i.oneOffId == null &&
       !i.isDoneLike &&
-      (i.kind == ItemKind.habit || i.kind == ItemKind.quran) &&
+      (i.kind == ItemKind.habit ||
+          i.kind == ItemKind.quran ||
+          i.kind == ItemKind.savings ||
+          _isReading(i)) &&
       i.icon != 'nap' &&
-      i.category != 'health' &&
+      (i.category != 'health' || _isReading(i)) &&
       !(i.ruleKey ?? '').startsWith('med');
+
+  /// قراءة من «صحتي» (سكر، ضغط، وزن…): تفتح صفحة القراءة بدل «تمّ».
+  static bool _isReading(PlanItem i) => healthKindOf(i)?.hasReading ?? false;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1402,7 +1411,13 @@ class _FromRoutine extends ConsumerWidget {
       for (final i in ref.watch(dayPlanProvider(today)).items)
         if (_fits(i) && seen.add(i.ruleKey!)) i,
     ];
-    if (items.isEmpty) return const SizedBox.shrink();
+    // «ترك عادة» المفعّلة: «جاتني رغبة» من هنا بعد (الخاصة تبقى في مكانها).
+    final quits = ref
+        .watch(appDataProvider)
+        .quits
+        .where((q) => q.active && !q.isPrivate)
+        .toList();
+    if (items.isEmpty && quits.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -1422,6 +1437,17 @@ class _FromRoutine extends ConsumerWidget {
                     final snap = UndoSnap.take(context);
                     final nav = Navigator.of(context);
                     final rootCtx = nav.context;
+                    // القراءة والادخار لهم صفحتهم: رقم القراءة أو المبلغ.
+                    if (_isReading(i) || i.kind == ItemKind.savings) {
+                      nav.pop();
+                      if (!rootCtx.mounted) return;
+                      if (_isReading(i)) {
+                        await logReading(rootCtx, ref, i, today);
+                      } else {
+                        await logSavingFromCard(rootCtx, ref, i, today);
+                      }
+                      return;
+                    }
                     await ref
                         .read(appDataProvider.notifier)
                         .markDone(today, i, at: ref.read(nowMinuteProvider));
@@ -1437,6 +1463,17 @@ class _FromRoutine extends ConsumerWidget {
                     if (day != null && loggableExercises(day).isNotEmpty) {
                       await showSportLogSheet(rootCtx, ref, day, today);
                     }
+                  },
+                ),
+              if (quits.isNotEmpty)
+                ActionChip(
+                  avatar: Icon(Icons.waves_outlined, size: 18, color: c.ink2),
+                  label: const Text('جاتني رغبة'),
+                  onPressed: () async {
+                    final nav = Navigator.of(context);
+                    final rootCtx = nav.context;
+                    nav.pop();
+                    if (rootCtx.mounted) await urgeFor(rootCtx, ref, today);
                   },
                 ),
             ],

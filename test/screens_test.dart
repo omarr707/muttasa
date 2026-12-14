@@ -1541,6 +1541,47 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('الجولة 31: «صار شي» يعرض الإضافات المفعّلة', (tester) async {
+    final base = withQuit(sample());
+    await pumpApp(
+      tester,
+      data: base.copyWith(
+        rules: [
+          ...base.rules,
+          const Rule(
+            id: 'health',
+            key: 'health',
+            validFrom: Day(2026, 11, 1),
+            config: HealthConfig(
+              checks: [
+                HealthCheck(
+                  id: 'g',
+                  kind: HealthCheckKind.glucose,
+                  title: 'السكر',
+                  times: [480],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    expect(find.text('جاتني رغبة'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'السكر'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r31_sudden_addons.png'),
+    );
+    await tester.tap(find.widgetWithText(ActionChip, 'السكر'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/r31_sudden_reading.png'),
+    );
+  });
+
   testWidgets('الجولة 19: الدواء المبسّط', (tester) async {
     await pumpApp(tester, data: withMeds());
     await tester.tap(find.byTooltip('إضافة'));
