@@ -18,11 +18,17 @@ import 'breathe_sheet.dart' show showBreatheDialog;
 import 'day_screen.dart' show waterLabel;
 import 'move_sheet.dart' show showMoveDialog;
 import 'meals.dart' show showSnackSheet;
+import 'health_sheet.dart' show healthKindOf, logReading;
+import 'item_card.dart' show logSavingFromCard;
+import '../goals/quit_screens.dart' show urgeFor;
 import 'reorder_sheet.dart' show showReorderSheet;
 import 'wake_reflow.dart' show hasRealArrive;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'water_sheet.dart' show showWaterSheet;
 import '../car/car_model.dart' show carOf;
+import '../lists/task_lists.dart'
+    show TaskList, ListEntry, saveList, taskListsProvider;
+import 'commute_sheet.dart' show errandCandidates;
 import '../shop/shop_model.dart' show shopListsOf;
 import '../shop/shop_page.dart' show showShopTripPicker, showShopQuickAdd;
 
@@ -379,20 +385,22 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             ),
           ),
         ] else ...[
+          // نفس ترتيب صفحة الدواء: الجديد فوق، وبعده اللي عندك واللي سويته قبل.
           if (_isCar) ...[
             KeyedSubtree(
               key: _carKey,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final (label, icon, mins) in _carKinds)
-                    ChoiceChip(
-                      avatar: Icon(icon, size: 18),
-                      label: Text(label),
+                    _MedRow(
+                      icon: icon,
                       selected: _car == label,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() {
+                      title: label,
+                      subtitle: mins == null
+                          ? 'ما ندري كم ياخذ'
+                          : 'تقريبًا ${nums('$mins')} د',
+                      onTap: () => setState(() {
                         _car = label;
                         _dur = mins ?? 0;
                       }),
@@ -400,8 +408,42 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
           ],
+          KeyedSubtree(
+            key: _titleKey,
+            child: _MedRow(
+              icon: t.$1 == 'other' ? Icons.edit_outlined : Icons.add,
+              selected:
+                  _title.text.trim().isNotEmpty &&
+                  !_picks(t.$1).contains(_title.text.trim()),
+              child: TextField(
+                controller: _title,
+                focusNode: _titleFocus,
+                autofocus: t.$1 == 'other',
+                onChanged: (_) => setState(() => _errand = null),
+                decoration: InputDecoration(
+                  hintText: switch (t.$1) {
+                    'guests' => 'مين جاك؟ اكتب اسم',
+                    'call' => 'مع مين؟ اكتب اسم',
+                    'errand' => 'وين رايح؟ اكتب المشوار',
+                    'car' => 'المحطة أو الورشة (اختياري)',
+                    'tired' => 'وش فيك؟ (اختياري)',
+                    'emergency' => 'وش صار؟ (اختياري)',
+                    _ => 'وش صار؟',
+                  },
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  isDense: true,
+                ),
+              ),
+            ),
+          ),
+          ..._pickSections(t.$1),
+          const SizedBox(height: 14),
           Text('متى بدأ؟', style: T.label.copyWith(color: c.ink2)),
           const SizedBox(height: 6),
           OptionGrid(
@@ -443,50 +485,107 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             unknown: true,
             onChanged: (d) => setState(() => _dur = d),
           ),
-          const SizedBox(height: 12),
-          // الضيوف والاتصال: ناسك من «التواصل» بلمسة بدل الكتابة.
-          if ((t.$1 == 'guests' || t.$1 == 'call') &&
-              ref.read(appDataProvider).people.isNotEmpty) ...[
-            Text(
-              t.$1 == 'guests' ? 'مين جاك؟' : 'مع مين؟',
-              style: T.label.copyWith(color: c.ink2),
-            ),
-            const SizedBox(height: 6),
-            for (final p in ref.read(appDataProvider).people.take(8))
-              _MedRow(
-                icon: Icons.person_outline,
-                selected: _title.text.trim() == p.name,
-                title: p.name,
-                onTap: () => setState(() {
-                  _title.text = _title.text.trim() == p.name ? '' : p.name;
-                  FocusScope.of(context).unfocus();
-                }),
-              ),
-            const SizedBox(height: 6),
-          ],
-          KeyedSubtree(
-            key: _titleKey,
-            child: TextField(
-              controller: _title,
-              focusNode: _titleFocus,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: t.$1 == 'other'
-                    ? 'وش صار؟'
-                    : 'تفصيل (اختياري): ${switch (t.$1) {
-                        'guests' => 'أبو خالد',
-                        'call' => 'المدير',
-                        'errand' => 'الصيدلية',
-                        'car' => 'المحطة أو الورشة',
-                        _ => 'كلمة توضّح',
-                      }}',
-                isDense: true,
-              ),
-            ),
-          ),
         ],
       ],
     );
+  }
+
+  /// المشوار المختار من «مهامي»: ينشطب لما تسجّل.
+  (TaskList, ListEntry)? _errand;
+
+  /// كل الأسماء اللي تطلع كبطاقات تحت الحقل (عشان نعرف الحقل «جديد» ولا لا).
+  Set<String> _picks(String type) => {
+    for (final s in _sections(type)) ...s.$3.map((x) => x.$1),
+  };
+
+  /// أقسام البطاقات لكل نوع: (العنوان، الأيقونة، [(الاسم، سطر تحت، مهمة)]).
+  List<(String, IconData, List<(String, String?, (TaskList, ListEntry)?)>)>
+  _sections(String type) {
+    final data = ref.read(appDataProvider);
+    final out =
+        <(String, IconData, List<(String, String?, (TaskList, ListEntry)?)>)>[];
+    final shown = <String>{};
+    if (type == 'guests' || type == 'call') {
+      final people = [
+        for (final p in data.people.take(12))
+          if (shown.add(p.name)) (p.name, null, null),
+      ];
+      if (people.isNotEmpty) out.add(('ناسك', Icons.person_outline, people));
+    }
+    if (type == 'errand') {
+      final tasks = [
+        for (final e in errandCandidates(ref.read(taskListsProvider)).take(8))
+          if (shown.add(e.$2.title)) (e.$2.title, e.$1.title, e),
+      ];
+      if (tasks.isNotEmpty) {
+        out.add(('من مهامك', Icons.checklist_outlined, tasks));
+      }
+    }
+    final past = [
+      for (final n in _pastTitles(type))
+        if (shown.add(n)) (n, null, null),
+    ];
+    if (past.isNotEmpty) {
+      out.add((
+        switch (type) {
+          'guests' => 'جوك قبل',
+          'call' => 'كلمتهم قبل',
+          'errand' => 'رحته قبل',
+          _ => 'سجّلته قبل',
+        },
+        Icons.history,
+        past,
+      ));
+    }
+    return out;
+  }
+
+  List<Widget> _pickSections(String type) {
+    final c = context.c;
+    return [
+      for (final (label, icon, rows) in _sections(type)) ...[
+        const SizedBox(height: 14),
+        Text(label, style: T.label.copyWith(color: c.muted)),
+        const SizedBox(height: 6),
+        for (final (name, sub, task) in rows)
+          _MedRow(
+            icon: icon,
+            selected: _title.text.trim() == name,
+            title: name,
+            subtitle: sub,
+            onTap: () => setState(() {
+              final on = _title.text.trim() == name;
+              _title.text = on ? '' : name;
+              _errand = on ? null : task;
+              FocusScope.of(context).unfocus();
+            }),
+          ),
+      ],
+    ];
+  }
+
+  /// تفاصيل سجّلتها قبل في «صار شي» لنفس النوع: الأكثر أول.
+  List<String> _pastTitles(String type) {
+    final t = _types.firstWhere((x) => x.$1 == type);
+    final count = <String, int>{};
+    for (final o in ref.read(appDataProvider).oneOffs) {
+      if (o.note != 'sudden:$type') continue;
+      var n = o.title;
+      if (type != 'other') {
+        if (!n.startsWith('${t.$2} · ')) continue;
+        n = n.substring('${t.$2} · '.length);
+        if (type == 'car') {
+          final parts = n.split(' · ');
+          if (parts.length < 2) continue;
+          n = parts.sublist(1).join(' · ');
+        }
+      }
+      n = n.trim();
+      if (n.isNotEmpty) count[n] = (count[n] ?? 0) + 1;
+    }
+    final list = count.keys.toList()
+      ..sort((a, b) => count[b]!.compareTo(count[a]!));
+    return list.take(6).toList();
   }
 
   /// «داومت / طلعت من الدوام»: أول خيار في «صار شي» لما يكون الدوام قريب.
@@ -662,6 +761,20 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       note: 'sudden:${t.$1}',
     );
     await ctrl.addOneOff(o);
+    // مشوار من «مهامي»: ينشطب من قائمته.
+    final er = _errand;
+    if (er != null && extra == er.$2.title) {
+      final (l, e) = er;
+      await saveList(
+        ref,
+        l.copyWith(
+          entries: [
+            for (final x in l.entries)
+              x.id == e.id ? x.copyWith(done: true) : x,
+          ],
+        ),
+      );
+    }
     // «السيارة»: يدخل سجل السيارة في «سجلّاتي» بعد.
     if (_isCar && _car != null) {
       await logCarFromSudden(
@@ -1278,10 +1391,16 @@ class _FromRoutine extends ConsumerWidget {
       i.ruleKey != null &&
       i.oneOffId == null &&
       !i.isDoneLike &&
-      (i.kind == ItemKind.habit || i.kind == ItemKind.quran) &&
+      (i.kind == ItemKind.habit ||
+          i.kind == ItemKind.quran ||
+          i.kind == ItemKind.savings ||
+          _isReading(i)) &&
       i.icon != 'nap' &&
-      i.category != 'health' &&
+      (i.category != 'health' || _isReading(i)) &&
       !(i.ruleKey ?? '').startsWith('med');
+
+  /// قراءة من «صحتي» (سكر، ضغط، وزن…): تفتح صفحة القراءة بدل «تمّ».
+  static bool _isReading(PlanItem i) => healthKindOf(i)?.hasReading ?? false;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1292,7 +1411,13 @@ class _FromRoutine extends ConsumerWidget {
       for (final i in ref.watch(dayPlanProvider(today)).items)
         if (_fits(i) && seen.add(i.ruleKey!)) i,
     ];
-    if (items.isEmpty) return const SizedBox.shrink();
+    // «ترك عادة» المفعّلة: «جاتني رغبة» من هنا بعد (الخاصة تبقى في مكانها).
+    final quits = ref
+        .watch(appDataProvider)
+        .quits
+        .where((q) => q.active && !q.isPrivate)
+        .toList();
+    if (items.isEmpty && quits.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -1312,6 +1437,17 @@ class _FromRoutine extends ConsumerWidget {
                     final snap = UndoSnap.take(context);
                     final nav = Navigator.of(context);
                     final rootCtx = nav.context;
+                    // القراءة والادخار لهم صفحتهم: رقم القراءة أو المبلغ.
+                    if (_isReading(i) || i.kind == ItemKind.savings) {
+                      nav.pop();
+                      if (!rootCtx.mounted) return;
+                      if (_isReading(i)) {
+                        await logReading(rootCtx, ref, i, today);
+                      } else {
+                        await logSavingFromCard(rootCtx, ref, i, today);
+                      }
+                      return;
+                    }
                     await ref
                         .read(appDataProvider.notifier)
                         .markDone(today, i, at: ref.read(nowMinuteProvider));
@@ -1327,6 +1463,17 @@ class _FromRoutine extends ConsumerWidget {
                     if (day != null && loggableExercises(day).isNotEmpty) {
                       await showSportLogSheet(rootCtx, ref, day, today);
                     }
+                  },
+                ),
+              if (quits.isNotEmpty)
+                ActionChip(
+                  avatar: Icon(Icons.waves_outlined, size: 18, color: c.ink2),
+                  label: const Text('جاتني رغبة'),
+                  onPressed: () async {
+                    final nav = Navigator.of(context);
+                    final rootCtx = nav.context;
+                    nav.pop();
+                    if (rootCtx.mounted) await urgeFor(rootCtx, ref, today);
                   },
                 ),
             ],

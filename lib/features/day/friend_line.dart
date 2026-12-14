@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'now_tag.dart' show HereGlow;
 import 'package:schedule_core/schedule_core.dart';
 
 import 'sudden.dart' show isInstantSudden;
@@ -292,18 +293,20 @@ class HereLine extends StatelessWidget {
             width: 18,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Container(
-                width: 11,
-                height: 11,
-                decoration: BoxDecoration(
-                  color: c.now,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: c.now.withValues(alpha: .3),
-                      spreadRadius: 3,
-                    ),
-                  ],
+              child: HereGlow(
+                child: Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: c.now,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: c.now.withValues(alpha: .3),
+                        spreadRadius: 3,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -311,21 +314,24 @@ class HereLine extends StatelessWidget {
           Expanded(child: Container(height: 2, color: c.now)),
           GestureDetector(
             onTap: free != null && free! >= 5 ? onFree : null,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: c.now,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                free != null && free! >= 5
-                    ? (onFree != null
-                          ? 'أنت هنا ${fmtTime(now)} · ${freeLabel(free!)}'
-                          : 'أنت هنا ${fmtTime(now)} · فاضي ${fmtDuration(free!)}')
-                    : 'أنت هنا ${fmtTime(now)}',
-                style: T.micro.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
+            child: HereGlow(
+              rings: false,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.now,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  free != null && free! >= 5
+                      ? (onFree != null
+                            ? 'أنت هنا ${fmtTime(now)} · ${freeLabel(free!)}'
+                            : 'أنت هنا ${fmtTime(now)} · فاضي ${fmtDuration(free!)}')
+                      : 'أنت هنا ${fmtTime(now)}',
+                  style: T.micro.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),

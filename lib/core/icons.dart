@@ -55,6 +55,7 @@ IconData iconFor(String name) => switch (name) {
   'sleep' => Icons.bedtime_outlined,
   'nap' => Icons.hotel_outlined,
   'bolt' => Icons.bolt,
+  'coffee' => Icons.coffee_outlined,
   'stand' => Icons.accessibility_new,
   'breathe' => Icons.air,
   'bell' => Icons.notifications_none,

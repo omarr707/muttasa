@@ -265,6 +265,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     if (!mounted) return;
     final today = ref.read(todayProvider);
     if (key != null && tries == 0 && _openFromNotification(key)) return;
+    // «وين أنا؟»: بعد ما توصل الشاشة للحين، المؤشر يسوي حركة تلفت النظر.
+    if (key == null && tries == 0 && ref.read(selectedDayProvider) == today) {
+      Future<void>.delayed(const Duration(milliseconds: 420), () {
+        if (mounted) ref.read(hereSpotlightProvider.notifier).fire();
+      });
+    }
     final k =
         key ??
         (ref.read(selectedDayProvider) == today

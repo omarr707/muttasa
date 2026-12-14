@@ -75,8 +75,9 @@ List<String> insightsOf(AppData data, Day today, {HealthLookup? health}) {
   // 2) الحركة: أيام الرياضة أو المشي.
   final move = all.where(
     (s) =>
-        s.group == 'habits' &&
-        (s.icon == 'sport' ||
+        (s.group == 'habits' || s.group == 'sport') &&
+        (s.group == 'sport' ||
+            s.icon == 'sport' ||
             s.icon == 'walk' ||
             s.id.contains('walk') ||
             s.id.contains('sport')),
@@ -166,7 +167,10 @@ class WeekSummary extends ConsumerWidget {
       if (s.id == 'water') add(s, 'الماء');
       if (s.id.startsWith('quit:')) add(s, s.title);
       if (s.unit == 'صفحة') add(s, s.title);
-      if (s.kind == LogKind.minutes && s.group == 'habits') add(s, s.title);
+      if (s.kind == LogKind.minutes &&
+          (s.group == 'habits' || s.group == 'sport')) {
+        add(s, s.title);
+      }
     }
 
     // أقوى وأضعف من خطط آخر 14 يوم.
