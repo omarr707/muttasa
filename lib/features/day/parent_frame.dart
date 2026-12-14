@@ -1111,24 +1111,29 @@ class _NowRowState extends State<_NowRow> {
       time: minute,
       minHeight: 26,
       timeColor: c.now,
-      node: Pulse(
-        child: Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: c.now),
+      node: HereGlow(
+        child: Pulse(
+          child: Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: c.now),
+          ),
         ),
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-            decoration: BoxDecoration(
-              color: c.now,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              'أنت هنا',
-              style: T.micro.copyWith(color: Colors.white),
+          HereGlow(
+            rings: false,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+              decoration: BoxDecoration(
+                color: c.now,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'أنت هنا',
+                style: T.micro.copyWith(color: Colors.white),
+              ),
             ),
           ),
           const SizedBox(width: 6),

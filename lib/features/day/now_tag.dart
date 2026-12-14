@@ -135,36 +135,175 @@ class _NowTagPillState extends State<NowTagPill>
     };
     // حبة وحدة بسيطة بدون حلقات: نقطة صغيرة تخفت وتظهر بدل النبض.
     final fg = inside ? Colors.white : c.now;
-    return Semantics(
-      label: text,
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsetsDirectional.fromSTEB(7, 2, 9, 2),
-        decoration: BoxDecoration(
-          color: inside ? c.now : c.nowSoft,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (t.state != NowState.quiet) ...[
-              FadeTransition(
-                opacity: Tween(
-                  begin: 1.0,
-                  end: .25,
-                ).animate(CurvedAnimation(parent: _a, curve: Curves.easeInOut)),
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+    return HereGlow(
+      rings: false,
+      child: Semantics(
+        label: text,
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(7, 2, 9, 2),
+          decoration: BoxDecoration(
+            color: inside ? c.now : c.nowSoft,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (t.state != NowState.quiet) ...[
+                FadeTransition(
+                  opacity: Tween(begin: 1.0, end: .25).animate(
+                    CurvedAnimation(parent: _a, curve: Curves.easeInOut),
+                  ),
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: fg,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 5),
+                const SizedBox(width: 5),
+              ],
+              Text(text, maxLines: 1, style: T.micro.copyWith(color: fg)),
             ],
-            Text(text, maxLines: 1, style: T.micro.copyWith(color: fg)),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// «وين أنا؟»: كل ما فتحت التطبيق أو ضغطت «ارجع للحين» يزيد العدّاد،
+/// ومؤشر «أنت هنا» يسوي حركة لافتة مرة وحدة (موجات ونطّة خفيفة).
+class HereSpotlight extends Notifier<int> {
+  @override
+  int build() => 0;
+  void fire() => state++;
+}
+
+final hereSpotlightProvider = NotifierProvider<HereSpotlight, int>(
+  HereSpotlight.new,
+);
+
+/// يلفّ نقطة أو حبة «أنت هنا»: لما ينطلق الضوء تطلع منها موجات مرجانية
+/// وتنط نطّة خفيفة، ثم ترجع لحالها. يحترم «تقليل الحركة».
+class HereGlow extends ConsumerStatefulWidget {
+  const HereGlow({super.key, required this.child, this.rings = true});
+  final Widget child;
+
+  /// موجات حولها (للنقطة)؛ بدونها نطّة وتوهّج بس (للحبة).
+  final bool rings;
+  @override
+  ConsumerState<HereGlow> createState() => _HereGlowState();
+}
+
+class _HereGlowState extends ConsumerState<HereGlow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
+  );
+
+  static final _bounce = TweenSequence<double>([
+    _step(1, 1.28, Curves.easeOut, 18),
+    _step(1.28, .94, Curves.easeInOut, 16),
+    _step(.94, 1.08, Curves.easeInOut, 14),
+    _step(1.08, 1, Curves.easeOut, 12),
+    TweenSequenceItem(tween: ConstantTween<double>(1), weight: 40),
+  ]);
+
+  static TweenSequenceItem<double> _step(
+    double a,
+    double b,
+    Curve curve,
+    double w,
+  ) => TweenSequenceItem(
+    tween: Tween<double>(begin: a, end: b).chain(CurveTween(curve: curve)),
+    weight: w,
+  );
+
+  void _play() {
+    if (!mounted) return;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
+    _a.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(hereSpotlightProvider, (_, _) => _play());
+    final c = context.c;
+    return AnimatedBuilder(
+      animation: _a,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _a.value;
+        final playing = _a.isAnimating;
+        final scaled = Transform.scale(
+          scale: playing ? _bounce.transform(t) : 1,
+          child: child,
+        );
+        if (!playing) return scaled;
+        return CustomPaint(
+          painter: _RingsPainter(t, c.now, rings: widget.rings),
+          child: scaled,
+        );
+      },
+    );
+  }
+}
+
+class _RingsPainter extends CustomPainter {
+  _RingsPainter(this.t, this.color, {required this.rings});
+  final double t;
+  final Color color;
+  final bool rings;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    if (!rings) {
+      // توهّج حول الحبة يكبر ويختفي.
+      final k = (t / .6).clamp(0.0, 1.0);
+      final r = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: center,
+          width: size.width + 22 * k,
+          height: size.height + 16 * k,
+        ),
+        Radius.circular(size.height),
+      );
+      canvas.drawRRect(
+        r,
+        Paint()
+          ..color = color.withValues(alpha: .45 * (1 - k))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+      return;
+    }
+    // ثلاث موجات متتالية تطلع من النقطة.
+    final base = size.shortestSide / 2;
+    for (var i = 0; i < 3; i++) {
+      final k = ((t - i * .16) / .62).clamp(0.0, 1.0);
+      if (k <= 0 || k >= 1) continue;
+      canvas.drawCircle(
+        center,
+        base + 34 * Curves.easeOut.transform(k),
+        Paint()
+          ..color = color.withValues(alpha: .55 * (1 - k))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5 * (1 - k) + .5,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingsPainter old) => old.t != t;
 }
