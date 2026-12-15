@@ -119,18 +119,26 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       unawaited(ref.read(appDataProvider.notifier).enableLoveTouchOnce());
       if (_openNightIfAsleep()) return;
       // ترحيب مرة وحدة بعد التهيئة.
+      // الترحيب والرجوع وحفظ الحساب: بعد ما تقفل، ننزل للحين برضو
+      // (قبل كان يوقف فوق، ومؤشر «الحين» ما يبان بعد تسجيل الدخول).
+      var shown = false;
       if (ref.read(appDataProvider).meta[welcomePendingKey] == '1') {
         await showWelcomeOnce(context, ref);
-        return;
+        shown = true;
+      } else if (await maybeWelcomeBack(context, ref)) {
+        shown = true;
+      } else if (mounted && await maybeAccountNudge(context, ref)) {
+        shown = true;
       }
-      if (await maybeWelcomeBack(context, ref)) return;
       if (!mounted) return;
-      if (await maybeAccountNudge(context, ref)) return;
-      if (!mounted) return;
-      if (shouldShowFriday(ref, d)) {
+      if (!shown && shouldShowFriday(ref, d)) {
         unawaited(showFridaySheet(context, ref, d));
       }
       _scrollTo(widget.focusKey);
+      // البيانات ممكن توصل بعد أول رسم (استرجاع الحساب): نعيد المحاولة.
+      Future<void>.delayed(const Duration(milliseconds: 900), () {
+        if (mounted && !_userScrolled) _scrollTo(widget.focusKey);
+      });
     });
     _life = AppLifecycleListener(
       onResume: () {
@@ -168,8 +176,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   /// «صار شي» يصغر لأيقونة وقت التمرير، ويرجع لما توقف.
   bool _scrolling = false;
 
+  /// المستخدم حرّك الشاشة بنفسه: ما نسحبه للحين بعدها.
+  bool _userScrolled = false;
+
   bool _onScroll(ScrollNotification n) {
     final moving = n is ScrollUpdateNotification && (n.scrollDelta ?? 0) != 0;
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _userScrolled = true;
+    }
     if (n is ScrollStartNotification || moving) {
       if (!_scrolling) setState(() => _scrolling = true);
     } else if (n is ScrollEndNotification && _scrolling) {
@@ -195,6 +209,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         final y = box.localToGlobal(Offset.zero).dy;
         final h = MediaQuery.sizeOf(context).height;
         away = y < 140 || y > h - 120;
+      } else {
+        // المؤشر بعيد لدرجة إن القائمة ما رسمته: أكيد أنت بعيد عنه.
+        away = ref.read(nowTargetProvider) != null;
       }
     }
     if (away != _awayFromNow) setState(() => _awayFromNow = away);
