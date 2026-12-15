@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'contact_plan.dart';
+import 'plus_page.dart' show FreeLimit, withinFreeLimit;
 import 'settings_screen.dart';
 
 String _people(int n) => peopleCount(n);
@@ -244,7 +245,17 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('الأشخاص')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => pushPage(context, const PersonEditPage()),
+        onPressed: () async {
+          if (await withinFreeLimit(
+                context,
+                ref,
+                FreeLimit.people,
+                data.people.length,
+              ) &&
+              context.mounted) {
+            pushPage(context, const PersonEditPage());
+          }
+        },
         icon: const Icon(Icons.person_add_alt),
         label: const Text('أضف شخصًا'),
       ),

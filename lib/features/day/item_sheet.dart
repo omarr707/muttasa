@@ -8,6 +8,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/pickers.dart';
 import '../../core/widgets.dart';
+import '../../services/plus.dart' show plusUnlockedProvider;
 import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
@@ -358,12 +359,15 @@ Future<void> showItemSheet(
     );
   }
 
-  final sportDay = sportDayFor(
-    ref.read(engineProvider),
-    i,
-    date,
-    age: ref.read(appDataProvider).profile?.ageGroup,
-  );
+  // خطة التمارين والأوزان من بلس.
+  final sportDay = ref.read(plusUnlockedProvider)
+      ? sportDayFor(
+          ref.read(engineProvider),
+          i,
+          date,
+          age: ref.read(appDataProvider).profile?.ageGroup,
+        )
+      : null;
 
   return showModalBottomSheet<void>(
     useRootNavigator: true,

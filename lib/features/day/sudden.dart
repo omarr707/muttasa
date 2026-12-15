@@ -11,6 +11,7 @@ import '../routine/sport_plan.dart' show sportDayFor;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
+import '../../services/plus.dart' show plusUnlockedProvider;
 import '../../state/providers.dart';
 import '../car/car_page.dart' show logCarFromSudden;
 import '../meds/meds.dart' show medsOf, takeMed, takePrn;
@@ -1515,12 +1516,14 @@ class _FromRoutine extends ConsumerWidget {
                     nav.pop();
                     if (!rootCtx.mounted) return;
                     undoToast(rootCtx, snap, 'سجّلنا ${i.title} ✓');
-                    final day = sportDayFor(
-                      ref.read(engineProvider),
-                      i,
-                      today,
-                      age: ref.read(appDataProvider).profile?.ageGroup,
-                    );
+                    final day = ref.read(plusUnlockedProvider)
+                        ? sportDayFor(
+                            ref.read(engineProvider),
+                            i,
+                            today,
+                            age: ref.read(appDataProvider).profile?.ageGroup,
+                          )
+                        : null;
                     if (day != null && loggableExercises(day).isNotEmpty) {
                       await showSportLogSheet(rootCtx, ref, day, today);
                     }

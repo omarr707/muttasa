@@ -96,9 +96,9 @@ class _LogPageState extends ConsumerState<LogPage> {
             values: LogRange.values,
             labels: [for (final r in LogRange.values) r.label],
             selected: _range,
-            // الشهر والكل من بلس.
+            // آخر 30 يوم مجانًا، «الكل» من بلس.
             onChanged: (r) {
-              if (r != LogRange.week && !requirePlus(context, ref)) return;
+              if (r == LogRange.all && !requirePlus(context, ref)) return;
               setState(() => _range = r);
             },
           ),

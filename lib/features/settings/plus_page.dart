@@ -12,14 +12,14 @@ import '../../state/providers.dart';
 /// ما يحصل عليه المشترك. الأساس يبقى مجاني.
 const _features = [
   (
+    Icons.all_inclusive,
+    'بدون حدود',
+    'عادات وأهداف وقوائم تسوّق وأشخاص بقدر ما تبغى',
+  ),
+  (
     Icons.auto_awesome_outlined,
     '«المحلّل»',
     'يقرأ أسبوعك ويطلع لك ملاحظات واقتراح، 3 مرات بالأسبوع',
-  ),
-  (
-    Icons.picture_as_pdf_outlined,
-    'تقرير PDF',
-    'سجلّاتك في ملف واحد، تشاركه مع طبيبك أو مدربك',
   ),
   (
     Icons.monitor_heart_outlined,
@@ -32,12 +32,114 @@ const _features = [
     'الزيت والكفرات والاستمارة بمواعيدها',
   ),
   (
+    Icons.fitness_center,
+    'خطة الرياضة',
+    'تمارين كل يوم حسب هدفك، وتسجيل الجولات والأوزان',
+  ),
+  (Icons.alarm, 'المنبّه', 'صوت منبّه للمواعيد اللي ما تبغى تفوتها'),
+  (
+    Icons.account_balance_wallet_outlined,
+    'تكلفة روتيني',
+    'كم يكلّفك روتينك بالشهر',
+  ),
+  (
     Icons.insights_outlined,
-    'إحصائيات الشهر والسنة',
-    'شوف تقدّمك وسجلّاتك على مدى أطول',
+    'إحصائيات وسجلّات أطول',
+    'الشهر والسنة، وسجلّاتك كاملة من أول يوم',
+  ),
+  (
+    Icons.picture_as_pdf_outlined,
+    'تقرير PDF',
+    'سجلّاتك في ملف واحد، تشاركه مع طبيبك أو مدربك',
   ),
   (Icons.devices_outlined, 'أكثر من جهاز', 'بياناتك تتزامن بين أجهزتك'),
 ];
+
+/// المجاني دائمًا.
+final _free =
+    'الجدول والصلاة والدوام والنوم والماء والأدوية مع تذكيرها، '
+    'و${FreeLimit.habits.max} عادات، وهدف واحد، وقائمة تسوّق وحدة، '
+    'و${FreeLimit.people.max} أشخاص، وإحصائيات الأسبوع، وسجلّات آخر $freeLogDays يوم.';
+
+/// السجلّات المجانية: آخر 30 يوم.
+const freeLogDays = 30;
+
+/// حدود المجاني. اللي عندك من قبل يبقى لك، الحد يوقف الإضافة الجديدة بس.
+enum FreeLimit {
+  habits(5, 'عادات', 'عادة'),
+  goals(1, 'هدف واحد', 'هدف'),
+  shopLists(1, 'قائمة تسوّق وحدة', 'قائمة'),
+  people(5, 'أشخاص', 'شخص');
+
+  const FreeLimit(this.max, this.label, this.one);
+  final int max;
+  final String label;
+  final String one;
+}
+
+/// يسمح بإضافة واحد جديد لو تحت الحد أو مشترك. غير كذا يعرض بلس بهدوء.
+Future<bool> withinFreeLimit(
+  BuildContext context,
+  WidgetRef ref,
+  FreeLimit l,
+  int have,
+) async {
+  if (ref.read(plusUnlockedProvider) || have < l.max) return true;
+  final ctrl = ref.read(appDataProvider.notifier);
+  await ctrl.setMeta(plusLimitKey, DateTime.now().toIso8601String());
+  if (!context.mounted) return false;
+  final go = await showModalBottomSheet<bool>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) {
+      final c = ctx.c;
+      final n = l == FreeLimit.goals || l == FreeLimit.shopLists
+          ? l.label
+          : '${l.max} ${l.label}';
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Icon(Icons.workspace_premium_outlined, color: c.accent, size: 32),
+              const SizedBox(height: 10),
+              Text(
+                nums('المجاني فيه $n'),
+                textAlign: TextAlign.center,
+                style: T.cardTitle.copyWith(fontSize: 18),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'مع مُتَّسَع بلس تضيف بدون حدود. اللي عندك الحين يبقى لك، '
+                'وتقدر تحذف ${l.one} وتضيف مكانه.',
+                textAlign: TextAlign.center,
+                style: T.body.copyWith(color: c.ink2),
+              ),
+              const SizedBox(height: 16),
+              PillButton(
+                label: nums('جرّب بلس 7 أيام مجانًا'),
+                expand: true,
+                onPressed: () => Navigator.pop(ctx, true),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('مو الحين'),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  if (go == true && context.mounted) {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const PlusPage()));
+  }
+  return ref.read(plusUnlockedProvider);
+}
 
 /// صفحة «مُتَّسَع بلس».
 class PlusPage extends ConsumerStatefulWidget {
@@ -189,6 +291,11 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                     ),
                 ],
               ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              nums('المجاني دائمًا: $_free'),
+              style: T.meta.copyWith(color: c.muted),
             ),
             const SizedBox(height: 16),
             if (subscribed)

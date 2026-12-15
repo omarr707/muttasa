@@ -6,6 +6,8 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../services/plus.dart' show plusUnlockedProvider;
+import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 import '../settings/settings_screen.dart' show pushPage;
 import '../shop/shop_model.dart' show money;
 import 'labels.dart';
@@ -49,11 +51,17 @@ class RoutineCostCard extends ConsumerWidget {
     );
     if (items.isEmpty) return const SizedBox.shrink();
     final total = items.fold(0, (a, b) => a + b.monthly);
+    final plus = ref.watch(plusUnlockedProvider);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: MCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        onTap: () => pushPage(context, const RoutineCostPage()),
+        onTap: () {
+          // تكلفة روتيني من بلس.
+          if (requirePlus(context, ref)) {
+            pushPage(context, const RoutineCostPage());
+          }
+        },
         child: Row(
           children: [
             IconSquare(iconFor('wallet')),
@@ -64,15 +72,19 @@ class RoutineCostCard extends ConsumerWidget {
                 children: [
                   const Text('تكلفة روتيني', style: T.cardTitle),
                   Text(
-                    nums(
-                      '${money(total)} بالشهر تقريبًا · ${items.length} ${items.length == 1 ? 'بند' : 'بنود'}',
-                    ),
+                    plus
+                        ? nums(
+                            '${money(total)} بالشهر تقريبًا · ${items.length} ${items.length == 1 ? 'بند' : 'بنود'}',
+                          )
+                        : nums(
+                            'كم يكلّفك روتينك بالشهر · ${items.length} ${items.length == 1 ? 'بند' : 'بنود'} بسعر',
+                          ),
                     style: T.meta.copyWith(color: c.muted),
                   ),
                 ],
               ),
             ),
-            EnterChevron(color: c.muted),
+            if (plus) EnterChevron(color: c.muted) else const PlusBadge(),
           ],
         ),
       ),

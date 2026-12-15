@@ -6,7 +6,9 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
 import '../../services/notifications.dart' show alarmMetaKey, alertKeyOf;
+import '../../services/plus.dart' show plusUnlockedProvider;
 import '../../state/providers.dart';
+import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 
 /// كيف ننبّهك لنشاط: إشعار عادي، منبّه بصوت، أو بدون.
 enum AlertMode {
@@ -86,6 +88,7 @@ Future<void> pickAlertMode(
   PlanItem item,
 ) async {
   final cur = alertModeOf(ref.read(appDataProvider).meta, item.key);
+  final plus = ref.read(plusUnlockedProvider);
   final m = await showModalBottomSheet<AlertMode>(
     useRootNavigator: true,
     context: context,
@@ -103,10 +106,12 @@ Future<void> pickAlertMode(
                 leading: IconSquare(x.icon),
                 title: Text(x.label),
                 subtitle: Text(x.hint),
-                trailing: Icon(
-                  x == cur ? Icons.check_circle : Icons.circle_outlined,
-                  color: x == cur ? ctx.c.now : ctx.c.line,
-                ),
+                trailing: x == AlertMode.alarm && !plus && x != cur
+                    ? const PlusBadge()
+                    : Icon(
+                        x == cur ? Icons.check_circle : Icons.circle_outlined,
+                        color: x == cur ? ctx.c.now : ctx.c.line,
+                      ),
                 onTap: () => Navigator.pop(ctx, x),
               ),
           ],
@@ -114,7 +119,9 @@ Future<void> pickAlertMode(
       ),
     ),
   );
-  if (m == null || m == cur) return;
+  if (m == null || m == cur || !context.mounted) return;
+  // المنبّه من بلس.
+  if (m == AlertMode.alarm && !requirePlus(context, ref)) return;
   Fx.tap();
   await setAlertMode(ref, item.key, m);
   if (context.mounted) {
@@ -127,7 +134,7 @@ Future<void> pickAlertMode(
 }
 
 /// «كيف أذكّرك؟» داخل صفحات الإدخال: إشعار أو منبّه.
-class AlertModeChips extends StatelessWidget {
+class AlertModeChips extends ConsumerWidget {
   const AlertModeChips({
     super.key,
     required this.value,
@@ -136,18 +143,28 @@ class AlertModeChips extends StatelessWidget {
   final AlertMode value;
   final ValueChanged<AlertMode> onChanged;
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
-      for (final m in [AlertMode.notify, AlertMode.alarm])
-        ChoiceChip(
-          avatar: Icon(m.icon, size: 18),
-          label: Text(m.label),
-          selected: value == m,
-          showCheckmark: false,
-          onSelected: (_) => onChanged(m),
-        ),
-    ],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plus = ref.watch(plusUnlockedProvider);
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final m in [AlertMode.notify, AlertMode.alarm])
+          ChoiceChip(
+            avatar: Icon(
+              m == AlertMode.alarm && !plus ? Icons.lock_outline : m.icon,
+              size: 18,
+            ),
+            label: Text(m.label),
+            selected: value == m,
+            showCheckmark: false,
+            onSelected: (_) {
+              // المنبّه من بلس.
+              if (m == AlertMode.alarm && !requirePlus(context, ref)) return;
+              onChanged(m);
+            },
+          ),
+      ],
+    );
+  }
 }

@@ -7,6 +7,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../settings/plus_page.dart' show FreeLimit, withinFreeLimit;
 import '../routine/labels.dart';
 import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
@@ -63,17 +64,13 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
                   fontSize: 19,
                 ),
               ),
-            Text(
-              switch (widget.only) {
-                true =>
-                  'عاداتك المتكررة ووين وصلت فيها هالأسبوع، وترك العادات.',
-                false =>
-                  'الهدف نتيجة لها موعد. نقارن وين وصلت بوين المفروض تكون اليوم.',
-                null =>
-                  'الهدف نتيجة لها موعد، والعادات هي اللي توصلك له. نقارن وين وصلت بوين المفروض تكون اليوم.',
-              },
-              style: TextStyle(color: c.ink2),
-            ),
+            Text(switch (widget.only) {
+              true => 'عاداتك المتكررة ووين وصلت فيها هالأسبوع، وترك العادات.',
+              false =>
+                'الهدف نتيجة لها موعد. نقارن وين وصلت بوين المفروض تكون اليوم.',
+              null =>
+                'الهدف نتيجة لها موعد، والعادات هي اللي توصلك له. نقارن وين وصلت بوين المفروض تكون اليوم.',
+            }, style: TextStyle(color: c.ink2)),
             const SizedBox(height: 12),
             if (widget.only == null)
               Segmented<bool>(
@@ -115,7 +112,17 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
               PillButton(
                 label: '+ هدف جديد',
                 expand: true,
-                onPressed: () => openGoalEditor(context),
+                onPressed: () async {
+                  if (await withinFreeLimit(
+                        context,
+                        ref,
+                        FreeLimit.goals,
+                        userGoals.length,
+                      ) &&
+                      context.mounted) {
+                    await openGoalEditor(context);
+                  }
+                },
               ),
             ],
           ],
