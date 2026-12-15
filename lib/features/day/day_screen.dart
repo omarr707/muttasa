@@ -136,7 +136,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       }
       _scrollTo(widget.focusKey);
       // البيانات ممكن توصل بعد أول رسم (استرجاع الحساب): نعيد المحاولة.
-      Future<void>.delayed(const Duration(milliseconds: 900), () {
+      _retryTimer = Timer(const Duration(milliseconds: 900), () {
         if (mounted && !_userScrolled) _scrollTo(widget.focusKey);
       });
     });
@@ -154,6 +154,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   void dispose() {
     _flashTimer?.cancel();
+    _retryTimer?.cancel();
+    _spotTimer?.cancel();
     _life.dispose();
     _scroll.dispose();
     _seasonHidden.dispose();
@@ -178,6 +180,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
   /// المستخدم حرّك الشاشة بنفسه: ما نسحبه للحين بعدها.
   bool _userScrolled = false;
+  Timer? _retryTimer;
+  Timer? _spotTimer;
 
   bool _onScroll(ScrollNotification n) {
     final moving = n is ScrollUpdateNotification && (n.scrollDelta ?? 0) != 0;
@@ -284,7 +288,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     if (key != null && tries == 0 && _openFromNotification(key)) return;
     // «وين أنا؟»: بعد ما توصل الشاشة للحين، المؤشر يسوي حركة تلفت النظر.
     if (key == null && tries == 0 && ref.read(selectedDayProvider) == today) {
-      Future<void>.delayed(const Duration(milliseconds: 420), () {
+      _spotTimer?.cancel();
+      _spotTimer = Timer(const Duration(milliseconds: 420), () {
         if (mounted) ref.read(hereSpotlightProvider.notifier).fire();
       });
     }

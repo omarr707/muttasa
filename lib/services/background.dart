@@ -66,6 +66,8 @@ Future<void> refreshNotificationsInBackground() async {
           goals: data.goals,
           sleepNow: sleepNowOf(data.meta),
           alarms: alarmKeysOf(data.meta),
+          muted: mutedKeysOf(data.meta),
+          lastOpen: lastOpenOf(data.meta),
         )
         ..addAll(carNotifications(data.meta, c.read(todayProvider)))
         ..addAll(

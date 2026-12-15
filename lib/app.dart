@@ -111,6 +111,11 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     if (!ref.read(appDataProvider).onboarded) return;
     await ref.read(appDataProvider.notifier).closePastDays();
     await ref.read(appDataProvider.notifier).autoEndTimers();
+    // آخر فتح: رسائل الغياب تنحسب منه، وتنلغي لما ترجع.
+    final todayKey = ref.read(todayProvider).key;
+    if (ref.read(appDataProvider).meta[lastOpenKey] != todayKey) {
+      await ref.read(appDataProvider.notifier).setMeta(lastOpenKey, todayKey);
+    }
     if (widget.notifications) {
       // نسخة تلقائية يومية على الجهاز.
       unawaited(
@@ -144,6 +149,8 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
             goals: ref.read(appDataProvider).goals,
             sleepNow: sleepNowOf(ref.read(appDataProvider).meta),
             alarms: alarmKeysOf(ref.read(appDataProvider).meta),
+            muted: mutedKeysOf(ref.read(appDataProvider).meta),
+            lastOpen: lastOpenOf(ref.read(appDataProvider).meta),
           )
           ..addAll(carNotifications(ref.read(appDataProvider).meta, today))
           ..addAll(

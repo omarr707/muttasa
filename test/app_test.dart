@@ -269,14 +269,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('سجّل الصلوات'), findsOneWidget);
 
-    // «تقدّمي ← أهدافي» تفتح.
+    // «تقدّمي ← عاداتي» فيها ترك العادة، و«أهدافي» لحالها.
     await tester.tap(find.text('تقدّمي'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('أهدافي'));
+    await tester.tap(find.text('عاداتي'));
     await tester.pumpAndSettle();
     expect(find.text('ترك عادة'), findsOneWidget);
-    // العادات صارت تبويب داخل «أهدافي».
-    await tester.tap(find.text('العادات').first);
+    await tester.tap(find.text('أهدافي'));
+    await tester.pumpAndSettle();
+    expect(find.text('+ هدف جديد'), findsOneWidget);
+    // العادات صارت خانة لحالها: «عاداتي».
+    await tester.tap(find.text('عاداتي'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('المشي'),

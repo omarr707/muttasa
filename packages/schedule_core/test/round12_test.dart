@@ -83,7 +83,11 @@ void main() {
     final e = ScheduleEngine(
       input(rules: [...basicRules, rule('work', morningWork())], today: tue),
     );
-    final phrase = phraseNotification(e, const MotivationSettings(), tue)!;
+    final phrase = phraseNotification(
+      e,
+      const MotivationSettings(freq: PhraseFreq.daily),
+      tue,
+    )!;
     final plan = planNotifications(
       e.day(tue),
       const AppSettings(dailyCap: 2),

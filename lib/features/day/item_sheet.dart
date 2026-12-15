@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'alert_mode.dart' show alertModeOf, pickAlertMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -10,7 +11,6 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show hasLogPage, seriesIdOf;
-import '../../services/notifications.dart' show alarmMetaKey;
 import 'remind_before.dart';
 import '../routine/sport_plan.dart' show sportDayFor, SportDayView;
 import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
@@ -330,23 +330,14 @@ Future<void> showItemSheet(
     );
   }
 
-  // «ذكّرني» أو «نبّهني»: منبّه قصير بدل الإشعار العادي لهذا النشاط.
+  // «كيف أنبّهك؟»: إشعار، منبّه، أو بدون (نفس أيقونة ركن البطاقة).
   {
-    final metaKey = alarmMetaKey(i.key);
-    final alarm = ref.read(appDataProvider).meta[metaKey] == 'alarm';
+    final mode = alertModeOf(ref.read(appDataProvider).meta, i.key);
     actions.add(
       _Action(
-        alarm ? Icons.notifications_outlined : Icons.alarm,
-        alarm ? 'رجّعه تذكير عادي' : 'نبّهني بمنبّه قصير في وقته',
-        () async {
-          await ctrl.setMeta(metaKey, alarm ? '' : 'alarm');
-          if (context.mounted) {
-            toast(
-              context,
-              alarm ? 'صار تذكير عادي' : 'بنبّهك بصوت قصير وقت «${i.title}»',
-            );
-          }
-        },
+        mode.icon,
+        'التنبيه: ${mode.label}',
+        () => pickAlertMode(context, ref, i),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -417,6 +418,9 @@ class _AddFormState extends ConsumerState<_AddForm> {
   // ذكّرني قبلها (بيوم/بيومين/بأسبوع).
   int _before = 0;
 
+  /// التذكير في وقته: إشعار أو منبّه.
+  AlertMode _alert = AlertMode.notify;
+
   static const _methods = ['call', 'message', 'visit'];
   static const _methodLabels = {
     'call': 'اتصال',
@@ -701,6 +705,13 @@ class _AddFormState extends ConsumerState<_AddForm> {
               ],
             ],
           ),
+        if (widget.kind != OneOffKind.contact) ...[
+          const FieldLabel('كيف أذكّرك في وقته؟'),
+          AlertModeChips(
+            value: _alert,
+            onChanged: (m) => setState(() => _alert = m),
+          ),
+        ],
         if (widget.kind != OneOffKind.reminder &&
             widget.kind != OneOffKind.contact &&
             _date.isAfter(ref.read(todayProvider))) ...[
@@ -772,6 +783,9 @@ class _AddFormState extends ConsumerState<_AddForm> {
       return;
     }
     await ctrl.addOneOff(o);
+    if (_alert != AlertMode.notify) {
+      await setAlertMode(ref, o.itemKey, _alert);
+    }
     if (_before > 0) {
       await setBeforeDays(ref, beforeKeyForOneOff(o.id), _before);
     }

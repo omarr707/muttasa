@@ -18,6 +18,7 @@ import 'breathe_sheet.dart' show showBreatheDialog;
 import 'day_screen.dart' show waterLabel;
 import 'move_sheet.dart' show showMoveDialog;
 import 'meals.dart' show showSnackSheet;
+import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
 import 'health_sheet.dart' show healthKindOf, logReading;
 import 'item_card.dart' show logSavingFromCard;
 import '../goals/quit_screens.dart' show urgeFor;
@@ -159,6 +160,12 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
   /// الدواء: من أدويتك، أو اسم جديد تكتبه.
   Med? _med;
   int? _next;
+
+  /// وقت مخصص للتذكير (دقيقة من اليوم)، بدل «بعد X ساعات».
+  int? _nextAt;
+
+  /// التذكير بإشعار أو منبّه.
+  AlertMode _alert = AlertMode.notify;
 
   /// «السيارة»: بنزين، بنشر، عطل.
   String? _car;
@@ -371,11 +378,51 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
               for (final h in _nextDose)
                 chip(
                   h == null ? 'لا' : 'بعد ${nums(h)} س',
-                  _next == h,
-                  () => setState(() => _next = h),
+                  _next == h && _nextAt == null,
+                  () => setState(() {
+                    _next = h;
+                    _nextAt = null;
+                  }),
                 ),
+              // وقت مخصص بالساعة والدقيقة (اليوم، أو بكرة لو عدّى).
+              ActionChip(
+                avatar: Icon(
+                  Icons.schedule,
+                  size: 18,
+                  color: _nextAt != null ? c.now : c.ink2,
+                ),
+                label: Text(
+                  _nextAt == null ? 'وقت ثاني…' : 'الساعة ${fmtTime(_nextAt!)}',
+                ),
+                side: _nextAt != null
+                    ? BorderSide(color: c.now, width: 1.6)
+                    : null,
+                backgroundColor: _nextAt != null ? c.nowSoft : null,
+                onPressed: () async {
+                  final at = await pickTime(
+                    context,
+                    initial: _nextAt ?? (now + 6 * 60) % minutesPerDay,
+                    title: 'متى أذكّرك بالجرعة الجاية؟',
+                  );
+                  if (at != null) {
+                    setState(() {
+                      _nextAt = at;
+                      _next = null;
+                    });
+                  }
+                },
+              ),
             ],
           ),
+          if (_next != null || _nextAt != null) ...[
+            const SizedBox(height: 12),
+            Text('كيف أذكّرك؟', style: T.label.copyWith(color: c.ink2)),
+            const SizedBox(height: 6),
+            AlertModeChips(
+              value: _alert,
+              onChanged: (m) => setState(() => _alert = m),
+            ),
+          ],
           const SizedBox(height: 8),
           Text(
             'تسجيل وتذكير بس. الجرعة والوقت من طبيبك أو النشرة.',
@@ -718,20 +765,32 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       // الدواء لحظة: ينتهي على طول.
       await ctrl.setMeta(_endKey(o.id), '${now + 5}');
       final h = _next;
-      if (h != null) {
-        final at = ref.read(clockProvider).add(Duration(hours: h));
-        final day = Day.fromDateTime(at);
-        await ctrl.addOneOff(
-          OneOff(
-            id: newId(),
-            kind: OneOffKind.reminder,
-            title: 'الجرعة الجاية: $name',
-            date: day,
-            start: at.hour * 60 + at.minute,
-            duration: 5,
-            icon: 'pill',
-          ),
+      final custom = _nextAt;
+      if (h != null || custom != null) {
+        late Day day;
+        late int minute;
+        if (custom != null) {
+          // وقت مخصص: اليوم لو باقي، وإلا بكرة.
+          day = custom > now ? today : today.next;
+          minute = custom;
+        } else {
+          final at = ref.read(clockProvider).add(Duration(hours: h!));
+          day = Day.fromDateTime(at);
+          minute = at.hour * 60 + at.minute;
+        }
+        final r = OneOff(
+          id: newId(),
+          kind: OneOffKind.reminder,
+          title: 'الجرعة الجاية: $name',
+          date: day,
+          start: minute,
+          duration: 5,
+          icon: 'pill',
         );
+        await ctrl.addOneOff(r);
+        if (_alert != AlertMode.notify) {
+          await setAlertMode(ref, r.itemKey, _alert);
+        }
       }
       if (!mounted) return;
       _reveal(o);
@@ -739,7 +798,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       undoToast(
         context,
         snap,
-        h == null
+        custom != null
+            ? 'انسجّل «$name»، ونذكّرك الساعة ${fmtTime(custom)}'
+            : h == null
             ? 'انسجّل «$name» ${fmtTime(now)}'
             : 'انسجّل «$name»، ونذكّرك بعد ${nums(h)} ساعات',
       );
