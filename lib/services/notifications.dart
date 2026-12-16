@@ -377,6 +377,8 @@ List<PlannedNotification> notificationWindow(
   bool? ios,
   SleepNow? sleepNow,
   Set<String> alarms = const {},
+  Set<String> muted = const {},
+  Day? lastOpen,
 }) {
   final isIos = ios ?? defaultTargetPlatform == TargetPlatform.iOS;
   // «بنام الحين»: سكوت إلا الصلاة لين المنبه.
@@ -398,9 +400,19 @@ List<PlannedNotification> notificationWindow(
       // العبارة التحفيزية تدخل ضمن الحد اليومي، وتسقط أول شي.
       extra: [
         ?phraseNotification(engine, s.motivation, today.add(k), goals: goals),
+        // «لما أغيب بس»: بعد يومين و5 و10 من آخر فتح، مربوطة بعادتك أو هدفك.
+        ?comebackNotification(
+          s.motivation,
+          today.add(k),
+          lastOpen: lastOpen,
+          habit: _habitName(engine, today),
+          goal: goals.isEmpty ? null : goals.first.title,
+        ),
       ],
     ).send.map((n) => withAlarm(n, alarms)).where((n) {
       if (quietNow(n)) return false;
+      // «بدون»: اخترت ما ننبّهك لهذا النشاط من بطاقته.
+      if (muted.contains(alertKeyOf(n.itemKey))) return false;
       if (n.kind == NotifyKind.prayer || n.important) return true;
       return !naps.any(
         (i) => n.itemKey != i.key && n.minute > i.start && n.minute < i.end,
@@ -419,10 +431,13 @@ List<PlannedNotification> notificationWindow(
     for (var k = 0; k < 2; k++) ...dayOf(k),
   ];
   var lastDay = today.add(1);
-  for (var k = 2; k < 10 && out.length < cap - 1; k++) {
+  for (var k = 2; k <= 10 && out.length < cap - 1; k++) {
     final key = [
       for (final n in dayOf(k))
-        if (n.kind == NotifyKind.prayer || n.kind == NotifyKind.appointments) n,
+        if (n.kind == NotifyKind.prayer ||
+            n.kind == NotifyKind.appointments ||
+            n.itemKey == 'comeback')
+          n,
     ];
     if (out.length + key.length > cap - 1) break;
     out.addAll(key);
@@ -459,6 +474,37 @@ String alarmMetaKey(String itemKey) => 'alert.${alertKeyOf(itemKey)}';
 Set<String> alarmKeysOf(Map<String, String> meta) => {
   for (final e in meta.entries)
     if (e.key.startsWith('alert.') && e.value == 'alarm')
+      e.key.substring('alert.'.length),
+};
+
+/// أول عادة فعّالة باسمها (لرسالة الغياب).
+String? _habitName(ScheduleEngine e, Day d) {
+  for (final r in e.rulesOn(d)) {
+    final c = r.config;
+    if (c is FlexConfig && r.kind == RuleKind.habit && c.title.isNotEmpty) {
+      return c.title;
+    }
+  }
+  return null;
+}
+
+/// مفتاح آخر يوم فتحت فيه التطبيق (أساس رسائل الغياب).
+const lastOpenKey = 'app.lastOpen';
+
+Day? lastOpenOf(Map<String, String> meta) {
+  final v = meta[lastOpenKey];
+  if (v == null || v.isEmpty) return null;
+  try {
+    return Day.parse(v);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// الأنشطة اللي اخترت لها «بدون تنبيه».
+Set<String> mutedKeysOf(Map<String, String> meta) => {
+  for (final e in meta.entries)
+    if (e.key.startsWith('alert.') && e.value == 'off')
       e.key.substring('alert.'.length),
 };
 

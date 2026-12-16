@@ -6,7 +6,9 @@ import '../../core/icons.dart';
 import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../services/plus.dart' show plusUnlockedProvider;
 import '../../state/providers.dart';
+import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 import 'exercise_art.dart';
 
 // ---------------------------------------------------------------------------
@@ -485,6 +487,8 @@ class _SportSetupPageState extends ConsumerState<SportSetupPage> {
       age: age,
     );
     final weekly = _outdoor ? (_duration / _every).round() : _days * _duration;
+    // خطة التمارين اليومية والأوزان من بلس. المجاني: النوع والأيام والمدة.
+    final plus = ref.watch(plusUnlockedProvider);
     final title =
         widget.initial.title.trim().isEmpty ||
             sportTypes.any((t) => widget.initial.title == t.label) ||
@@ -584,8 +588,12 @@ class _SportSetupPageState extends ConsumerState<SportSetupPage> {
             subtitle: const Text(
               '3×10 جنب كل تمرين، وتسجّل وزنك من البطاقة (اختياري)',
             ),
+            secondary: plus ? null : const PlusBadge(),
             value: _weights,
-            onChanged: (v) => setState(() => _weights = v),
+            onChanged: (v) {
+              if (v && !requirePlus(context, ref)) return;
+              setState(() => _weights = v);
+            },
           ),
         const SizedBox(height: 12),
         Text(
@@ -593,7 +601,24 @@ class _SportSetupPageState extends ConsumerState<SportSetupPage> {
           style: T.section.copyWith(color: c.ink),
         ),
         const SizedBox(height: 6),
-        for (var i = 0; i < plan.length; i++)
+        if (!plus)
+          MCard(
+            onTap: () => requirePlus(context, ref),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _outdoor
+                        ? 'تجهيز كل طلعة خطوة بخطوة مع بلس'
+                        : 'تمارين كل يوم حسب هدفك مع بلس',
+                    style: T.meta.copyWith(color: c.ink2),
+                  ),
+                ),
+                const PlusBadge(),
+              ],
+            ),
+          ),
+        for (var i = 0; i < (plus ? plan.length : 0); i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: MCard(

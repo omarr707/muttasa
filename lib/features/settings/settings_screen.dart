@@ -584,7 +584,7 @@ class NotificationsPage extends ConsumerWidget {
               icon: Icons.format_quote_outlined,
               title: 'عبارة تشجعك',
               subtitle:
-                  'نختارها حسب يومك: يوم قوي، يوم صعب، بداية الأسبوع، أو قربك من هدف',
+                  'الافتراضي: بس لما تغيب عن التطبيق (بعد يومين، ثم 5، ثم 10 أيام)، ومربوطة بعادتك أو هدفك',
               toggle: s.motivation.enabled,
               onToggle: (v) => ctrl.updateSettings(
                 s.copyWith(motivation: s.motivation.copyWith(enabled: v)),

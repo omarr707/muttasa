@@ -23,10 +23,7 @@ void main() {
     );
     final p = engineWith(w).day(thu);
     final lines = p.lines.where((l) => l.kind == LineKind.commute).toList();
-    expect(lines.map((l) => l.key), [
-      'commute:to:drive',
-      'commute:back:drive',
-    ]);
+    expect(lines.map((l) => l.key), ['commute:to:drive', 'commute:back:drive']);
     expect(lines.first.minute, 450 - 30);
     expect(lines.last.minute, 960);
     expect(

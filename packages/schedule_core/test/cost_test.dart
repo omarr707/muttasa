@@ -19,8 +19,14 @@ void main() {
       price: 50,
     );
     expect(barber.monthlyCost, 107);
-    expect(const FlexConfig(kind: RuleKind.habit, title: 'x', duration: 10)
-        .monthlyCost, isNull);
+    expect(
+      const FlexConfig(
+        kind: RuleKind.habit,
+        title: 'x',
+        duration: 10,
+      ).monthlyCost,
+      isNull,
+    );
     final back = FlexConfig.fromJson(
       barber.copyWith(extra: {'type': 'gym'}).toJson(),
     );

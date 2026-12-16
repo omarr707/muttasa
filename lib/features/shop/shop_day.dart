@@ -5,6 +5,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../settings/plus_page.dart' show FreeLimit, withinFreeLimit;
 import 'shop_model.dart';
 import 'shop_page.dart';
 
@@ -158,6 +159,17 @@ class ShopDayCard extends ConsumerWidget {
               await ctrl.setMeta(seen, '1');
               final t = shopTemplates.where((t) => t.season == s).firstOrNull;
               if (t == null) return;
+              final lists = shopListsOf(ref.read(appDataProvider).meta);
+              if (!lists.any((l) => l.title == t.title) &&
+                  (!await withinFreeLimit(
+                        context,
+                        ref,
+                        FreeLimit.shopLists,
+                        lists.length,
+                      ) ||
+                      !context.mounted)) {
+                return;
+              }
               final l = await addShopTemplate(ref, t, today: today);
               if (context.mounted) await openShopList(context, l.id);
             },

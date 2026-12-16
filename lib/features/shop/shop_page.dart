@@ -10,6 +10,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../settings/plus_page.dart' show FreeLimit, withinFreeLimit;
 import '../settings/settings_screen.dart' show SettingsPage;
 import 'shop_model.dart';
 import '../../core/reveal.dart';
@@ -329,6 +330,15 @@ class BudgetBar extends StatelessWidget {
 }
 
 Future<void> pickShopTemplate(BuildContext context, WidgetRef ref) async {
+  if (!await withinFreeLimit(
+        context,
+        ref,
+        FreeLimit.shopLists,
+        shopListsOf(ref.read(appDataProvider).meta).length,
+      ) ||
+      !context.mounted) {
+    return;
+  }
   final data = ref.read(appDataProvider);
   final kids = data.profile?.roles.contains('kids') ?? false;
   final have = {for (final l in shopListsOf(data.meta)) l.title};

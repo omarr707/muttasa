@@ -7,6 +7,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../settings/plus_page.dart' show FreeLimit, withinFreeLimit;
 import '../routine/labels.dart';
 import '../routine/preview.dart';
 import '../routine/rule_editors.dart';
@@ -16,10 +17,14 @@ import 'quit_screens.dart';
 
 /// «أهدافي»: تبويبين فوق: الأهداف (بالنتيجة والموعد)، والعادات (وترك عادة).
 class GoalsScreen extends ConsumerStatefulWidget {
-  const GoalsScreen({super.key, this.embedded = false});
+  const GoalsScreen({super.key, this.embedded = false, this.only});
 
   /// داخل «تقدّمي»: بدون العنوان الكبير.
   final bool embedded;
+
+  /// داخل «تقدّمي» كل وحدة بخانتها: true = «عاداتي» بس، false = «أهدافي» بس.
+  /// null = الاثنين بتبويب فوق (الشاشة المستقلة).
+  final bool? only;
 
   @override
   ConsumerState<GoalsScreen> createState() => _GoalsScreenState();
@@ -59,18 +64,24 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
                   fontSize: 19,
                 ),
               ),
-            Text(
-              'الهدف نتيجة لها موعد، والعادات هي اللي توصلك له. نقارن وين وصلت بوين المفروض تكون اليوم.',
-              style: TextStyle(color: c.ink2),
-            ),
+            Text(switch (widget.only) {
+              true => 'عاداتك المتكررة ووين وصلت فيها هالأسبوع، وترك العادات.',
+              false =>
+                'الهدف نتيجة لها موعد. نقارن وين وصلت بوين المفروض تكون اليوم.',
+              null =>
+                'الهدف نتيجة لها موعد، والعادات هي اللي توصلك له. نقارن وين وصلت بوين المفروض تكون اليوم.',
+            }, style: TextStyle(color: c.ink2)),
             const SizedBox(height: 12),
-            Segmented<bool>(
-              values: const [false, true],
-              labels: const ['الأهداف', 'العادات'],
-              selected: _habitsTab,
-              onChanged: (v) => setState(() => _habitsTab = v),
-            ),
-            if (_habitsTab) ...[
+            if (widget.only == null)
+              Segmented<bool>(
+                values: const [false, true],
+                labels: const ['الأهداف', 'العادات'],
+                selected: _habitsTab,
+                onChanged: (v) => setState(() => _habitsTab = v),
+              ),
+            if (widget.only ?? _habitsTab) ...[
+              const QuitSection(),
+              const SizedBox(height: 4),
               const SectionTitle('العادات'),
               if (habits.isEmpty)
                 Text(
@@ -88,8 +99,6 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
                       .toList(),
                 ),
             ] else ...[
-              const QuitSection(),
-              const SizedBox(height: 12),
               if (targets.isEmpty)
                 EmptyArt(
                   kind: EmptyArtKind.goals,
@@ -103,7 +112,17 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen> {
               PillButton(
                 label: '+ هدف جديد',
                 expand: true,
-                onPressed: () => openGoalEditor(context),
+                onPressed: () async {
+                  if (await withinFreeLimit(
+                        context,
+                        ref,
+                        FreeLimit.goals,
+                        userGoals.length,
+                      ) &&
+                      context.mounted) {
+                    await openGoalEditor(context);
+                  }
+                },
               ),
             ],
           ],

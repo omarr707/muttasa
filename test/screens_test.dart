@@ -438,6 +438,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// «تقدّمي ← عاداتي»: العادات وترك العادة.
+  Future<void> openHabits(WidgetTester tester) async {
+    await tester.tap(find.text('تقدّمي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('عاداتي').last);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('يومي', (tester) async {
     await pumpApp(tester);
     await expectLater(
@@ -758,7 +766,7 @@ void main() {
   testWidgets('ترك عادة', (tester) async {
     await pumpApp(tester, data: withQuit(sample()), clock: NightClock.new);
     await shot(tester, 'quit_day_top');
-    await openGoals(tester);
+    await openHabits(tester);
     await shot(tester, 'quit_goals');
     await tester.tap(find.text('التدخين'));
     await tester.pumpAndSettle();
@@ -790,7 +798,7 @@ void main() {
 
   testWidgets('إعداد ترك عادة والترتيب', (tester) async {
     await pumpApp(tester);
-    await openGoals(tester);
+    await openHabits(tester);
     await tester.tap(find.text('فيه عادة تبغى تخففها أو تتركها؟'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('التدخين'));
