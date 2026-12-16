@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../services/backend.dart' show telemetryOffKey;
 import 'feedback_sheet.dart';
 import '../../core/pickers.dart';
 import '../../core/theme.dart';
@@ -212,6 +213,7 @@ class SettingsScreen extends ConsumerWidget {
                   subtitle: 'فكرة، مشكلة، أو شي ما فهمته',
                   onTap: () => showFeedbackSheet(context, ref),
                 ),
+                const MyFeedbackRow(),
               ],
             ),
             if (ref.watch(cloudProvider).signedIn)
@@ -967,14 +969,26 @@ class DataPage extends ConsumerWidget {
             ),
           ],
         ),
-        const SettingsGroup(
+        SettingsGroup(
           title: 'الخصوصية',
           children: [
-            SettingsRow(
+            const SettingsRow(
               icon: Icons.lock_outline,
               title: 'على جهازك فقط',
               subtitle:
                   'قاعدة مشفّرة. الحساب اختياري: لو دخلت، تنحفظ نسخة في السحابة، والأرقام والصحة واليوميات تتشفّر على جهازك قبل ما ترتفع.',
+            ),
+            SettingsRow(
+              icon: Icons.insights_outlined,
+              title: 'ساعدنا نحسّن مُتَّسَع',
+              subtitle:
+                  'أرقام يومية مجهولة: الإصدار، الدولة، وكم ميزة تستخدم. بدون اسمك ولا جدولك ولا أي شي كتبته.',
+              toggle:
+                  ref.watch(
+                    appDataProvider.select((d) => d.meta[telemetryOffKey]),
+                  ) !=
+                  '1',
+              onToggle: (v) => ctrl.setMeta(telemetryOffKey, v ? '' : '1'),
             ),
           ],
         ),

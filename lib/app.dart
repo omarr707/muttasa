@@ -17,6 +17,7 @@ import 'core/theme.dart';
 import 'features/day/now_tag.dart' show scrollToNowProvider;
 import 'features/meds/meds.dart' show takeMed, snoozeMed;
 import 'router.dart';
+import 'services/backend.dart';
 import 'services/contact_actions.dart';
 import 'services/backup.dart';
 import 'services/cloud/cloud.dart';
@@ -127,6 +128,15 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     }
     if (widget.notifications) {
       await ref.read(appDataProvider.notifier).refreshCalendar();
+      // القياس اليومي المجهول (لوحة التحكم). يفشل بهدوء.
+      unawaited(
+        Backend.ping(
+          data: ref.read(appDataProvider),
+          engine: ref.read(engineProvider),
+          today: ref.read(todayProvider),
+          account: ref.read(cloudProvider).signedIn,
+        ),
+      );
     }
     _scheduleSoon();
   }

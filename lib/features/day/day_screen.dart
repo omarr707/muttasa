@@ -1,3 +1,4 @@
+import 'announce_card.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -702,6 +703,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                           children: [
                             // أول تجربة: التلميحات الثلاث وإذن التنبيهات.
                             if (isToday) ...[
+                              const AnnounceCards(),
                               const FirstTipsCard(),
                               const NotifPermissionCard(),
                             ],

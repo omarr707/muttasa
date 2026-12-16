@@ -7,13 +7,15 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../services/backend.dart';
 import '../../services/crash_log.dart';
+import '../../state/providers.dart';
 
 /// بريد الدعم. فاضي = نرسل عن طريق المشاركة (واتساب، بريد…).
 const supportEmail = 'info@muttasa.app';
 
 /// لازم يطابق version في pubspec.yaml (اختبار app_version_test يتأكد).
-const appVersion = '0.36.0';
+const appVersion = '0.37.0';
 
 /// رابط البريد بمسافات سليمة (%20 مو +).
 String mailtoUrl(String subject, String body) =>
@@ -85,6 +87,19 @@ Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {
   final text = ctrl.text.trim();
   ctrl.dispose();
   if (send != true || text.isEmpty) return;
+  // أول شي: نرسلها لنا مباشرة (توصل للوحة التحكم ونرد عليها).
+  final ok = await Backend.sendFeedback(
+    category: feedbackCategories[kind] ?? 'other',
+    body: text,
+    crash: withCrashes ? CrashLog.recent() : null,
+  );
+  if (ok) {
+    if (context.mounted) {
+      toast(context, 'وصلتنا، شكرًا لك. بتلقى ردّنا في «ملاحظاتي».');
+    }
+    return;
+  }
+  // بدون نت: بالبريد أو المشاركة.
   final body = StringBuffer()
     ..writeln('[$kind] مُتَّسَع $appVersion · ${defaultTargetPlatform.name}')
     ..writeln()
@@ -104,4 +119,186 @@ Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {
   await SharePlus.instance.share(
     ShareParams(text: '$body', subject: 'ملاحظة مُتَّسَع: $kind'),
   );
+}
+
+/// نوع الملاحظة كما ينحفظ في السيرفر.
+const feedbackCategories = {
+  'فكرة': 'idea',
+  'مشكلة': 'bug',
+  'شي ما فهمته': 'question',
+  'شكر': 'praise',
+};
+
+String feedbackKindLabel(String c) =>
+    feedbackCategories.entries.where((e) => e.value == c).firstOrNull?.key ??
+    'ملاحظة';
+
+/// «ملاحظاتي»: اللي أرسلتها وردودنا عليها.
+class MyFeedbackPage extends ConsumerStatefulWidget {
+  const MyFeedbackPage({super.key});
+  @override
+  ConsumerState<MyFeedbackPage> createState() => _MyFeedbackPageState();
+}
+
+class _MyFeedbackPageState extends ConsumerState<MyFeedbackPage> {
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final async = ref.watch(myFeedbackProvider);
+    final items = async.value;
+    // شاف الردود: نحدّث العدّاد عشان تختفي النقطة.
+    final replies = items?.where((i) => i.reply != null).length ?? 0;
+    final seen =
+        int.tryParse(
+          ref.watch(appDataProvider.select((d) => d.meta[repliesSeenKey])) ??
+              '',
+        ) ??
+        0;
+    if (replies != seen && items != null) {
+      Future.microtask(
+        () => ref
+            .read(appDataProvider.notifier)
+            .setMeta(repliesSeenKey, '$replies'),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('ملاحظاتي')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          await showFeedbackSheet(context, ref);
+          ref.invalidate(myFeedbackProvider);
+        },
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('ملاحظة جديدة'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async => ref.invalidate(myFeedbackProvider),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+          children: [
+            if (async.isLoading)
+              const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (items == null)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'ما قدرنا نجيب ملاحظاتك الحين. تأكد من النت وجرّب مرة ثانية.',
+                  textAlign: TextAlign.center,
+                  style: T.body.copyWith(color: c.muted),
+                ),
+              )
+            else if (items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'ما أرسلت ملاحظات للحين. أي فكرة أو مشكلة، اكتبها لنا ونرد عليك هنا.',
+                  textAlign: TextAlign.center,
+                  style: T.body.copyWith(color: c.muted),
+                ),
+              )
+            else
+              for (final i in items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: MCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              feedbackKindLabel(i.category),
+                              style: T.label.copyWith(color: c.accent),
+                            ),
+                            const Spacer(),
+                            Text(
+                              nums(
+                                '${i.at.day}/${i.at.month} · ${switch (i.status) {
+                                  'done' => 'تمّت',
+                                  'read' => 'قريناها',
+                                  _ => 'وصلتنا',
+                                }}',
+                              ),
+                              style: T.micro.copyWith(color: c.muted),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(i.body, style: T.body),
+                        if (i.reply != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: c.accentSoft,
+                              borderRadius: BorderRadius.circular(R.md),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'ردّ فريق مُتَّسَع',
+                                  style: T.micro.copyWith(
+                                    color: c.accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(i.reply!, style: T.body),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// صف «ملاحظاتي» في الإعدادات، مع تنبيه لو وصل رد جديد.
+class MyFeedbackRow extends ConsumerWidget {
+  const MyFeedbackRow({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(myFeedbackProvider).value;
+    final replies = items?.where((i) => i.reply != null).length ?? 0;
+    final seen =
+        int.tryParse(
+          ref.watch(appDataProvider.select((d) => d.meta[repliesSeenKey])) ??
+              '',
+        ) ??
+        0;
+    final fresh = replies > seen;
+    return SettingsRow(
+      icon: Icons.forum_outlined,
+      title: 'ملاحظاتي',
+      subtitle: fresh
+          ? 'وصلك رد جديد'
+          : items == null || items.isEmpty
+          ? 'ردودنا على ملاحظاتك تطلع هنا'
+          : nums('${items.length} ملاحظة'),
+      trailing: fresh
+          ? Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: context.c.coral,
+                shape: BoxShape.circle,
+              ),
+            )
+          : null,
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const MyFeedbackPage())),
+    );
+  }
 }
