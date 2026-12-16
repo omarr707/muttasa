@@ -12,6 +12,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../logs/logs.dart' show seriesIdOf;
 import 'amount_log.dart';
+import '../routine/study.dart' show isStudyItem, showStudyDetails, studySummary;
 import 'meals.dart';
 
 // ---------------------------------------------------------------------------
@@ -22,11 +23,12 @@ import 'meals.dart';
 
 /// هل لهذا النشاط تفاصيل تنسجّل بعد «تمّ»؟
 bool hasDetails(PlanItem i) =>
-    i.kind == ItemKind.meal || amountKindOf(i) != null;
+    i.kind == ItemKind.meal || isStudyItem(i) || amountKindOf(i) != null;
 
 /// ملخص التفاصيل المسجّلة (فاضي = ما فيه شي).
 String detailsSummary(Map<String, String> meta, PlanItem i, Day date) {
   if (i.kind == ItemKind.meal) return mealLogOf(meta, date, i.key).summary;
+  if (isStudyItem(i)) return studySummary(meta, i, date);
   final l = i.log;
   if (l == null || l.value == null) return '';
   return switch (amountKindOf(i)) {
@@ -58,6 +60,7 @@ Future<void> openDetails(
   Day date,
 ) {
   if (i.kind == ItemKind.meal) return showMealDetails(context, ref, i, date);
+  if (isStudyItem(i)) return showStudyDetails(context, ref, i, date);
   if (amountKindOf(i) == AmountKind.walk) {
     return showWalkDetails(context, ref, i, date);
   }
@@ -75,12 +78,14 @@ class DetailsRow extends ConsumerWidget {
     final c = context.c;
     final meta = ref.watch(appDataProvider.select((d) => d.meta));
     final sum = detailsSummary(meta, item, date);
-    final hint = switch (amountKindOf(item)) {
-      AmountKind.walk => 'المسافة والمدة',
-      AmountKind.quran || AmountKind.pages => 'كم صفحة',
-      AmountKind.minutes => 'كم دقيقة',
-      null => 'وش أكلت',
-    };
+    final hint = isStudyItem(item)
+        ? 'المادة والدرس'
+        : switch (amountKindOf(item)) {
+            AmountKind.walk => 'المسافة والمدة',
+            AmountKind.quran || AmountKind.pages => 'كم صفحة',
+            AmountKind.minutes => 'كم دقيقة',
+            null => 'وش أكلت',
+          };
     return InkWell(
       onTap: () => openDetails(context, ref, item, date),
       child: Padding(
@@ -134,7 +139,14 @@ List<String> recentFoods(Map<String, String> meta) {
     } catch (_) {}
     if (out.length >= 6) break;
   }
-  for (final f in const ['رز ودجاج', 'ساندويتش', 'سلطة', 'شوربة', 'بيض', 'فول']) {
+  for (final f in const [
+    'رز ودجاج',
+    'ساندويتش',
+    'سلطة',
+    'شوربة',
+    'بيض',
+    'فول',
+  ]) {
     if (out.length >= 6) break;
     if (!out.contains(f)) out.add(f);
   }
@@ -191,9 +203,7 @@ Future<void> showMealDetails(
             controller: what,
             autofocus: log.foods.isEmpty,
             textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-              hintText: 'مثلًا: كبسة دجاج',
-            ),
+            decoration: const InputDecoration(hintText: 'مثلًا: كبسة دجاج'),
           ),
           const SizedBox(height: 8),
           Text('أكلت قبل', style: T.micro.copyWith(color: ctx.c.muted)),

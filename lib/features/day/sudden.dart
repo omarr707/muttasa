@@ -8,6 +8,7 @@ import '../../core/icons.dart';
 import '../../core/pickers.dart';
 import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
 import '../routine/sport_plan.dart' show sportDayFor;
+import '../routine/study.dart' show isStudyItem, showStudyDetails;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
@@ -31,6 +32,7 @@ import '../car/car_model.dart' show carOf;
 import '../lists/task_lists.dart'
     show TaskList, ListEntry, saveList, taskListsProvider;
 import 'commute_sheet.dart' show errandCandidates;
+import 'occasion.dart' show occTypes;
 import '../shop/shop_model.dart' show shopListsOf;
 import '../shop/shop_page.dart' show showShopTripPicker, showShopQuickAdd;
 
@@ -59,6 +61,7 @@ const _types = [
   ('nap', 'قيلولة', Icons.bedtime_outlined),
   ('guests', 'ضيوف', Icons.groups_outlined),
   ('errand', 'مشوار', Icons.route_outlined),
+  ('occasion', 'مناسبة', Icons.celebration_outlined),
   ('car', 'السيارة', Icons.directions_car_outlined),
   ('call', 'اتصال مهم', Icons.call_outlined),
   ('shop', 'تسوّقت', Icons.shopping_cart_outlined),
@@ -72,6 +75,7 @@ const _endVerbs = {
   'nap': 'صحيت',
   'guests': 'راحوا الضيوف',
   'errand': 'رجعت',
+  'occasion': 'رجعت',
   'car': 'انحلّت',
   'call': 'خلصت المكالمة',
   'tired': 'تحسّنت',
@@ -148,7 +152,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
   late final (String, String, IconData)? _type = widget.type == null
       ? null
       : _types.firstWhere((x) => x.$1 == widget.type);
-  int _dur = 30;
+  late int _dur = widget.type == 'occasion' ? 120 : 30;
 
   /// متى بدأ؟ null = الحين، وإلا الدقيقة اللي اخترتها («قبل شوي…»).
   int? _startAt;
@@ -475,6 +479,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                     'guests' => 'مين جاك؟ اكتب اسم',
                     'call' => 'مع مين؟ اكتب اسم',
                     'errand' => 'وين رايح؟ اكتب المشوار',
+                    'occasion' => 'وش المناسبة؟ مثل: زواج محمد',
                     'car' => 'المحطة أو الورشة (اختياري)',
                     'tired' => 'وش فيك؟ (اختياري)',
                     'emergency' => 'وش صار؟ (اختياري)',
@@ -490,6 +495,26 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
               ),
             ),
           ),
+          if (t.$1 == 'occasion') ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final o in occTypes)
+                  if (o.key != 'other')
+                    chip(
+                      o.label,
+                      _title.text.trim() == o.label,
+                      () => setState(() {
+                        _title.text = _title.text.trim() == o.label
+                            ? ''
+                            : o.label;
+                      }),
+                    ),
+              ],
+            ),
+          ],
           ..._pickSections(t.$1),
           const SizedBox(height: 14),
           Text('متى بدأ؟', style: T.label.copyWith(color: c.ink2)),
@@ -529,7 +554,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           const SizedBox(height: 6),
           DurationPicker(
             value: _dur,
-            options: _durations,
+            options: _type?.$1 == 'occasion' ? const [60, 120, 180] : _durations,
             unknown: true,
             onChanged: (d) => setState(() => _dur = d),
           ),
@@ -569,6 +594,20 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
         out.add(('من مهامك', Icons.checklist_outlined, tasks));
       }
     }
+    if (type == 'occasion') {
+      final today = ref.read(todayProvider);
+      final planned = [
+        for (final o in data.oneOffs)
+          if ((o.icon ?? '').startsWith('occ.') &&
+              o.kind == OneOffKind.event &&
+              o.date == today &&
+              shown.add(o.title))
+            (o.title, o.start == null ? null : fmtTime(o.start!), null),
+      ];
+      if (planned.isNotEmpty) {
+        out.add(('مناسباتك اليوم', Icons.event_available_outlined, planned));
+      }
+    }
     final past = [
       for (final n in _pastTitles(type))
         if (shown.add(n)) (n, null, null),
@@ -579,6 +618,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           'guests' => 'جوك قبل',
           'call' => 'كلمتهم قبل',
           'errand' => 'رحته قبل',
+          'occasion' => 'رحتها قبل',
           _ => 'سجّلته قبل',
         },
         Icons.history,
@@ -808,6 +848,31 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       return;
     }
     final from = _startAt ?? now;
+    // مناسبة مخططة لليوم: نسجّلها هي بدل بطاقة ثانية.
+    if (t.$1 == 'occasion') {
+      final planned = ref
+          .read(appDataProvider)
+          .oneOffs
+          .where(
+            (o) =>
+                (o.icon ?? '').startsWith('occ.') &&
+                o.kind == OneOffKind.event &&
+                o.date == today &&
+                o.title == extra,
+          )
+          .firstOrNull;
+      final item = planned == null
+          ? null
+          : ref.read(dayPlanProvider(today)).byKey(planned.itemKey);
+      if (item != null) {
+        await ctrl.markDone(today, item, at: from);
+        if (!mounted) return;
+        _reveal(planned!);
+        Navigator.pop(context);
+        undoToast(context, snap, 'سجّلنا إنك رحت «$extra»');
+        return;
+      }
+    }
     final o = OneOff(
       id: newId(),
       kind: OneOffKind.event,
@@ -1499,6 +1564,14 @@ class _FromRoutine extends ConsumerWidget {
                     final snap = UndoSnap.take(context);
                     final nav = Navigator.of(context);
                     final rootCtx = nav.context;
+                    // المذاكرة: «وش ذاكرت؟» (المادة والدقائق) وتنحسب تمّ.
+                    if (isStudyItem(i)) {
+                      nav.pop();
+                      if (rootCtx.mounted) {
+                        await showStudyDetails(rootCtx, ref, i, today);
+                      }
+                      return;
+                    }
                     // القراءة والادخار لهم صفحتهم: رقم القراءة أو المبلغ.
                     if (_isReading(i) || i.kind == ItemKind.savings) {
                       nav.pop();

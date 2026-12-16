@@ -24,7 +24,9 @@ import 'item_sheet.dart';
 import 'nap.dart';
 import 'remind_before.dart';
 import 'sleep_now.dart';
+import '../routine/study.dart' show StudyHubPage;
 import 'sudden.dart' show showSuddenSheet;
+import 'occasion.dart' show openOccasionPage;
 
 enum _Extra {
   list,
@@ -37,6 +39,8 @@ enum _Extra {
   sleepNow,
   med,
   sport,
+  study,
+  occasion,
   care,
   hobby,
   home,
@@ -66,6 +70,7 @@ const _big = [
 /// «أضف لروتينك»: إعداد الأشياء المتكررة (التسجيل نفسه في «صار شي»).
 const _setup = [
   _Tile('رياضة', Icons.fitness_center, 'خطة وتمارين', extra: _Extra.sport),
+  _Tile('مذاكرة', Icons.school_outlined, 'مواد واختبارات', extra: _Extra.study),
   _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
   _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
   _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
@@ -84,6 +89,12 @@ const _setup = [
 ];
 
 const _rows = [
+  _Tile(
+    'مناسبة',
+    Icons.celebration_outlined,
+    'زواج، تخرّج، مولود، زيارة، عزاء…',
+    extra: _Extra.occasion,
+  ),
   _Tile(
     'قائمة مهام',
     Icons.checklist,
@@ -316,6 +327,10 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return addMedFlow(context, ref);
     case _Extra.sport:
       return pickFromLibraryGroup(context, ref, 'sport', 'وش رياضتك؟');
+    case _Extra.study:
+      return pushPage(context, const StudyHubPage());
+    case _Extra.occasion:
+      return openOccasionPage(context, date: date);
     case _Extra.care:
       return pickFromLibraryGroup(context, ref, 'care', 'العناية الشخصية');
     case _Extra.hobby:
@@ -583,7 +598,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
                     hintText: switch (widget.kind) {
                       OneOffKind.task => 'وش المهمة؟ مثل: تجديد الرخصة',
                       OneOffKind.period => 'وش الفترة؟ مثل: جلسة مع عميل',
-                      OneOffKind.event => 'وش الحدث؟ مثل: دعوة زواج',
+                      OneOffKind.event => 'وش الحدث؟ مثل: موعد أو اجتماع',
                       _ => 'وش نذكّرك فيه؟',
                     },
                   ),

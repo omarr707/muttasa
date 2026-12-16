@@ -15,6 +15,9 @@ import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/features/routine/study.dart';
+import 'package:muttasa/features/day/occasion.dart' show occOf;
+import 'package:muttasa/features/shop/shop_model.dart' show shopListsOf;
 import 'package:muttasa/router.dart';
 import 'package:muttasa/state/providers.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -1697,6 +1700,174 @@ void main() {
     await tester.tap(find.text('دفتري').last);
     await tester.pumpAndSettle();
     await shot(tester, 'rv_journal');
+  });
+
+  testWidgets('مراجعة اليوم: ردّ عليها ويومك بالأرقام', (tester) async {
+    const d = Day(2026, 11, 26);
+    final base = sample();
+    await pumpApp(
+      tester,
+      clock: EveningClock.new,
+      data: base.copyWith(
+        logs: {
+          ...base.logs,
+          recordKey(d, 'water'): const ItemLog(
+            date: d,
+            itemKey: 'water',
+            status: ItemStatus.done,
+            value: 1750,
+          ),
+        },
+        overrides: {
+          ...base.overrides,
+          recordKey(d, workArriveKey): const DayOverride(
+            date: d,
+            itemKey: workArriveKey,
+            start: 8 * 60 + 5,
+          ),
+          recordKey(d, workLeaveKey): const DayOverride(
+            date: d,
+            itemKey: workLeaveKey,
+            start: 16 * 60 + 10,
+          ),
+        },
+      ),
+    );
+    final el = tester.element(find.byType(Scaffold).first);
+    unawaited(
+      ProviderScope.containerOf(el).read(routerProvider).push('/night'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('راجع يومي'));
+    await tester.pumpAndSettle();
+    expect(find.text('يومك بالأرقام'), findsOneWidget);
+    await shot(tester, 'day_review');
+  });
+
+  testWidgets('مذاكرتي: الخطة والاختبار والواجب والتفاصيل', (tester) async {
+    final base = sample();
+    const exam = OneOff(
+      id: 'x1',
+      kind: OneOffKind.event,
+      title: 'اختبار رياضيات',
+      date: Day(2026, 11, 29),
+      start: 8 * 60,
+      duration: 60,
+      icon: 'exam',
+    );
+    const hw = OneOff(
+      id: 'h1',
+      kind: OneOffKind.task,
+      title: 'واجب علوم: تمارين صفحة 40',
+      date: Day(2026, 11, 26),
+      duration: 30,
+      window: Window.afternoon,
+      icon: 'homework',
+      note: 'التسليم 27 نوفمبر',
+    );
+    await pumpApp(
+      tester,
+      data: base.copyWith(
+        rules: [
+          ...base.rules.where((r) => r.key != studyKey),
+          const Rule(
+            id: 'study',
+            key: studyKey,
+            validFrom: Day(2026, 1, 1),
+            config: FlexConfig(
+              kind: RuleKind.habit,
+              title: 'المذاكرة',
+              icon: 'course',
+              category: 'study',
+              duration: 60,
+              recurrence: Weekdays({7, 1, 2, 3, 4}),
+              windows: [Window.afternoon],
+              asFrame: true,
+              steps: [
+                FrameStep('جلسة مذاكرة', 25),
+                FrameStep('استراحة', 5),
+                FrameStep('جلسة مذاكرة', 25),
+                FrameStep('مراجعة سريعة', 5),
+              ],
+              extra: {
+                'subjects': ['رياضيات', 'علوم', 'إنجليزي'],
+                'review': 3,
+              },
+            ),
+          ),
+        ],
+        oneOffs: [...base.oneOffs, exam, hw],
+        meta: {
+          ...base.meta,
+          examMetaKey('x1'): '{"s":"رياضيات","l":"الفصل 2 و3"}',
+          hwMetaKey('h1'): '{"s":"علوم","w":"تمارين صفحة 40","due":"2026-11-27"}',
+        },
+      ),
+    );
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مذاكرة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'study_hub');
+    await tester.tap(find.text('خطة المذاكرة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'study_setup');
+    await back(tester);
+    await tester.tap(find.text('أضف اختبار'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'study_exam');
+  });
+
+  testWidgets('مناسبة: النوع والتجهيز والتنبيه وصار شي', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('مناسبة'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('مناسبة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('زواج'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'خالد');
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_new');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_new2');
+    await tester.tap(find.text('احفظ'));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(CustomScrollView).first);
+    final container = ProviderScope.containerOf(ctx);
+    final data = container.read(appDataProvider);
+    final occ = data.oneOffs.where((o) => o.icon == 'occ.wedding').toList();
+    expect(occ.map((o) => o.title), contains('زواج خالد'));
+    final p = occOf(data, occ.firstWhere((o) => o.kind == OneOffKind.event).id);
+    expect(p, isNotNull);
+    expect(p!.prepId, isNotNull);
+    expect(p.msgId, isNotNull);
+    expect(
+      shopListsOf(data.meta).expand((l) => l.items).map((i) => i.title),
+      contains('هدية أو نقوط (زواج)'),
+    );
+    await tester.tap(find.text('زواج خالد').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_day');
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    // «صار شي › مناسبة».
+    await tester.tap(find.text('صار شي'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('مناسبة'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('مناسبة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_sudden');
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {

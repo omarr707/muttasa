@@ -7,6 +7,7 @@ import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../meds/meds.dart' show MedsScreen;
 import 'sport_plan.dart' show SportSetupPage;
+import 'study.dart' show StudySetupPage, isStudyConfig;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../settings/settings_screen.dart' show PrayerTimesPage, pushPage;
@@ -28,9 +29,11 @@ Future<RuleConfig?> editRuleConfig(
       lockMode: true,
     ),
     FlexConfig(:final category, :final icon, :final title)
-        when category == 'sport' ||
-            (icon == 'sport' && title == 'الرياضة') =>
+        when category == 'sport' || (icon == 'sport' && title == 'الرياضة') =>
       SportSetupPage(initial: initial),
+    FlexConfig() when isStudyConfig(initial) => StudySetupPage(
+      initial: initial,
+    ),
     FlexConfig() => _FlexEditor(initial: initial),
     PrayersConfig() => _PrayersEditor(initial: initial),
     AdhkarConfig() => _AdhkarEditor(initial: initial),

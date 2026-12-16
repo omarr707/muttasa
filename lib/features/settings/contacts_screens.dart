@@ -12,6 +12,7 @@ import '../../state/providers.dart';
 import 'contact_plan.dart';
 import 'plus_page.dart' show FreeLimit, withinFreeLimit;
 import 'settings_screen.dart';
+import '../day/occasion.dart' show openOccasionPage, upcomingOccasions;
 
 String _people(int n) => peopleCount(n);
 
@@ -797,6 +798,31 @@ class OccasionsPage extends ConsumerWidget {
         Text(
           'من الأشخاص اللي أضفتهم. نحفظها على جوالك فقط.',
           style: T.meta.copyWith(color: c.muted),
+        ),
+        SettingsGroup(
+          title: 'مناسبات جاية',
+          children: [
+            for (final o in upcomingOccasions(data, today))
+              SettingsRow(
+                icon: o.type.icon,
+                title: o.o.title,
+                subtitle: [
+                  nums(fmtDayLong(o.o.date)),
+                  if (o.o.start != null) fmtTime(o.o.start!),
+                  if (o.place.isNotEmpty) o.place,
+                ].join(' · '),
+                value: o.o.date == today
+                    ? 'اليوم'
+                    : nums('بعد ${o.o.date.difference(today)} يوم'),
+                onTap: () => openOccasionPage(context, edit: o),
+              ),
+            SettingsRow(
+              icon: Icons.add,
+              title: 'أضف مناسبة',
+              subtitle: 'زواج، تخرّج، مولود، زيارة، عزاء…',
+              onTap: () => openOccasionPage(context),
+            ),
+          ],
         ),
         SettingsGroup(
           title: 'قريبًا',
