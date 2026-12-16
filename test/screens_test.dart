@@ -15,6 +15,7 @@ import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/features/routine/study.dart';
 import 'package:muttasa/router.dart';
 import 'package:muttasa/state/providers.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -1697,6 +1698,80 @@ void main() {
     await tester.tap(find.text('دفتري').last);
     await tester.pumpAndSettle();
     await shot(tester, 'rv_journal');
+  });
+
+  testWidgets('مذاكرتي: الخطة والاختبار والواجب والتفاصيل', (tester) async {
+    final base = sample();
+    const exam = OneOff(
+      id: 'x1',
+      kind: OneOffKind.event,
+      title: 'اختبار رياضيات',
+      date: Day(2026, 11, 29),
+      start: 8 * 60,
+      duration: 60,
+      icon: 'exam',
+    );
+    const hw = OneOff(
+      id: 'h1',
+      kind: OneOffKind.task,
+      title: 'واجب علوم: تمارين صفحة 40',
+      date: Day(2026, 11, 26),
+      duration: 30,
+      window: Window.afternoon,
+      icon: 'homework',
+      note: 'التسليم 27 نوفمبر',
+    );
+    await pumpApp(
+      tester,
+      data: base.copyWith(
+        rules: [
+          ...base.rules.where((r) => r.key != studyKey),
+          const Rule(
+            id: 'study',
+            key: studyKey,
+            validFrom: Day(2026, 1, 1),
+            config: FlexConfig(
+              kind: RuleKind.habit,
+              title: 'المذاكرة',
+              icon: 'course',
+              category: 'study',
+              duration: 60,
+              recurrence: Weekdays({7, 1, 2, 3, 4}),
+              windows: [Window.afternoon],
+              asFrame: true,
+              steps: [
+                FrameStep('جلسة مذاكرة', 25),
+                FrameStep('استراحة', 5),
+                FrameStep('جلسة مذاكرة', 25),
+                FrameStep('مراجعة سريعة', 5),
+              ],
+              extra: {
+                'subjects': ['رياضيات', 'علوم', 'إنجليزي'],
+                'review': 3,
+              },
+            ),
+          ),
+        ],
+        oneOffs: [...base.oneOffs, exam, hw],
+        meta: {
+          ...base.meta,
+          examMetaKey('x1'): '{"s":"رياضيات","l":"الفصل 2 و3"}',
+          hwMetaKey('h1'): '{"s":"علوم","w":"تمارين صفحة 40","due":"2026-11-27"}',
+        },
+      ),
+    );
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مذاكرة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'study_hub');
+    await tester.tap(find.text('خطة المذاكرة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'study_setup');
+    await back(tester);
+    await tester.tap(find.text('أضف اختبار'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'study_exam');
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {

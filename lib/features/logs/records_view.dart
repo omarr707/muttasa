@@ -11,6 +11,7 @@ import '../health/ranges.dart';
 import '../shop/shop_page.dart' show openShopPage;
 import '../routine/routine_cost.dart' show RoutineCostCard;
 import '../routine/sport_log.dart' show SportLogRow;
+import '../routine/study.dart' show StudyLogRow;
 import 'log_page.dart';
 import 'logs.dart';
 import '../settings/plus_page.dart' show requirePlus;
@@ -21,6 +22,7 @@ const _groupTitles = {
   'meds': 'الأدوية',
   'sleep': 'النوم',
   'sport': 'الرياضة',
+  'study': 'المذاكرة',
   'habits': 'عاداتي',
   'care': 'العناية',
   'hobby': 'الهوايات',
@@ -170,6 +172,7 @@ class _RecordsViewState extends ConsumerState<RecordsView> {
         ],
         const RoutineCostCard(),
         const SportLogRow(),
+        const StudyLogRow(),
         if (all.isEmpty)
           const EmptyHint(
             icon: Icons.history,

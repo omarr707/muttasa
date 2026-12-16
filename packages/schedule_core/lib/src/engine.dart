@@ -1664,6 +1664,12 @@ class ScheduleEngine {
         withWeekly && (weekPlan(d)[r.key]?.contains(d) ?? false),
     };
     if (!due) return const [];
+    // المذاكرة تتوقف مع العطل والإجازة (إلا لو اختار يكمّل).
+    if (c.category == 'study' &&
+        c.extra?['holidayOff'] != false &&
+        contextFor(d).schoolOff) {
+      return const [];
+    }
     final perDay = c.perDay.clamp(1, 3);
     final pages = c.isKhatma ? khatmaPagesOn(d, r) : c.pages;
     if (c.isKhatma && pages == 0) return const []; // تمّت الختمة.

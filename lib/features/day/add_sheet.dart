@@ -24,6 +24,7 @@ import 'item_sheet.dart';
 import 'nap.dart';
 import 'remind_before.dart';
 import 'sleep_now.dart';
+import '../routine/study.dart' show StudyHubPage;
 import 'sudden.dart' show showSuddenSheet;
 
 enum _Extra {
@@ -37,6 +38,7 @@ enum _Extra {
   sleepNow,
   med,
   sport,
+  study,
   care,
   hobby,
   home,
@@ -66,6 +68,7 @@ const _big = [
 /// «أضف لروتينك»: إعداد الأشياء المتكررة (التسجيل نفسه في «صار شي»).
 const _setup = [
   _Tile('رياضة', Icons.fitness_center, 'خطة وتمارين', extra: _Extra.sport),
+  _Tile('مذاكرة', Icons.school_outlined, 'مواد واختبارات', extra: _Extra.study),
   _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
   _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
   _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
@@ -316,6 +319,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return addMedFlow(context, ref);
     case _Extra.sport:
       return pickFromLibraryGroup(context, ref, 'sport', 'وش رياضتك؟');
+    case _Extra.study:
+      return pushPage(context, const StudyHubPage());
     case _Extra.care:
       return pickFromLibraryGroup(context, ref, 'care', 'العناية الشخصية');
     case _Extra.hobby:

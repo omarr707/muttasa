@@ -20,6 +20,7 @@ import '../health/ranges.dart' show levelLabel;
 import 'amount_log.dart' show showAmountLogSheet;
 import 'alert_mode.dart' show AlertBadge;
 import 'details_sheet.dart' show DetailsRow, hasDetails, openDetails;
+import '../routine/study.dart' show isStudyItem, studyFocusFor;
 import 'item_sheet.dart';
 import 'message_sheet.dart';
 import 'move_sheet.dart';
@@ -142,10 +143,20 @@ class ItemCard extends ConsumerWidget {
             ?readingText(healthKind, healthLog),
             if (healthLevel != null) levelLabel(healthKind, healthLevel),
           ].join(' · ').ifEmptyNull;
+    // المذاكرة: مادة الجلسة، أو مراجعة الاختبار القريب.
+    final studyFocus = isStudyItem(i) && !off
+        ? studyFocusFor(
+            ref.read(engineProvider),
+            ref.read(appDataProvider),
+            i,
+            date,
+          )?.text
+        : null;
     final meta = <String>[
       if (outing && !done && !off) scheduled ? 'مجدولة' : 'مقترحة',
       ?reading,
       fmtRange(i.start, i.end % minutesPerDay),
+      ?studyFocus,
       if (i.iqamaAt case final iq?) 'الإقامة ${fmtTime(iq)}',
       if (i.duration >= 10 && i.kind != ItemKind.prayer)
         fmtDurShort(i.duration),

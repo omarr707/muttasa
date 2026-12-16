@@ -8,6 +8,7 @@ import '../../core/icons.dart';
 import '../../core/pickers.dart';
 import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
 import '../routine/sport_plan.dart' show sportDayFor;
+import '../routine/study.dart' show isStudyItem, showStudyDetails;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
@@ -1499,6 +1500,14 @@ class _FromRoutine extends ConsumerWidget {
                     final snap = UndoSnap.take(context);
                     final nav = Navigator.of(context);
                     final rootCtx = nav.context;
+                    // المذاكرة: «وش ذاكرت؟» (المادة والدقائق) وتنحسب تمّ.
+                    if (isStudyItem(i)) {
+                      nav.pop();
+                      if (rootCtx.mounted) {
+                        await showStudyDetails(rootCtx, ref, i, today);
+                      }
+                      return;
+                    }
                     // القراءة والادخار لهم صفحتهم: رقم القراءة أو المبلغ.
                     if (_isReading(i) || i.kind == ItemKind.savings) {
                       nav.pop();

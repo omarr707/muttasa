@@ -151,12 +151,13 @@ final libraryEntries = <LibraryEntry>[
   LibraryEntry(
     key: 'habit:study',
     title: 'المذاكرة',
-    description: '5 أيام بالأسبوع · 45 دقيقة · العصر',
+    description: 'موادك، أيامك، ومراجعة قبل الاختبار',
     icon: 'course',
     build: () => const FlexConfig(
       kind: RuleKind.habit,
       title: 'المذاكرة',
       icon: 'course',
+      category: 'study',
       duration: 45,
       recurrence: TimesPerWeek(5),
       windows: [Window.afternoon, Window.night],

@@ -442,6 +442,7 @@ class FlexConfig extends RuleConfig {
     int? price,
     bool clearPrice = false,
     Map<String, Object?>? extra,
+    String? category,
   }) => FlexConfig(
     kind: kind,
     title: title ?? this.title,
@@ -455,7 +456,7 @@ class FlexConfig extends RuleConfig {
     track: track ?? this.track,
     optional: optional ?? this.optional,
     counted: counted ?? this.counted,
-    category: category,
+    category: category ?? this.category,
     pages: pages ?? this.pages,
     book: book ?? this.book,
     startPage: startPage ?? this.startPage,

@@ -15,6 +15,8 @@ import '../logs/logs.dart' show hasLogPage, seriesIdOf;
 import 'remind_before.dart';
 import '../routine/sport_plan.dart' show sportDayFor, SportDayView;
 import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
+import '../routine/study.dart' show isStudyItem, studyFocusFor, StudyHubPage;
+import '../settings/settings_screen.dart' show pushPage;
 import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
 import 'sleep_now.dart' show showSleepNowSheet;
@@ -369,6 +371,26 @@ Future<void> showItemSheet(
         )
       : null;
 
+  // المذاكرة: مادة الجلسة، وباب «مذاكرتي».
+  final studyFocus = isStudyItem(i)
+      ? studyFocusFor(
+          ref.read(engineProvider),
+          ref.read(appDataProvider),
+          i,
+          date,
+        )
+      : null;
+  if (isStudyItem(i)) {
+    actions.insert(
+      0,
+      _Action(
+        Icons.school_outlined,
+        'مذاكرتي: المواد والاختبارات',
+        () async => pushPage(context, const StudyHubPage()),
+      ),
+    );
+  }
+
   return showModalBottomSheet<void>(
     useRootNavigator: true,
     context: context,
@@ -419,6 +441,29 @@ Future<void> showItemSheet(
                   child: Text(
                     'خارج نسبة الإنجاز',
                     style: TextStyle(color: c.muted, fontSize: 12),
+                  ),
+                ),
+              if (studyFocus != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: MCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          studyFocus.exam == null
+                              ? 'مادة اليوم: ${studyFocus.subject}'
+                              : studyFocus.text,
+                          style: T.cardTitle,
+                        ),
+                        if (studyFocus.exam?.lessons case final l?
+                            when l.isNotEmpty)
+                          Text(
+                            'الدروس: $l',
+                            style: T.meta.copyWith(color: c.ink2),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               if (sportDay != null)

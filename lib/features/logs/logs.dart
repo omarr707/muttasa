@@ -246,6 +246,7 @@ String _groupOf(String id, String? category) {
       id == 'habit:walk') {
     return 'sport';
   }
+  if (category == 'study' || id == 'habit:study') return 'study';
   if (category == 'care' || id.startsWith('care:')) return 'care';
   if (category == 'hobby' || id.startsWith('hobby:')) return 'hobby';
   if (category == 'carwash' || id == 'car:wash') return 'car';
@@ -263,8 +264,13 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
       continue;
     }
     if (_noLog.contains(l.category) || _skipKey(l.itemKey)) continue;
-    final id = seriesIdOfKey(l.itemKey, category: l.category);
+    var id = seriesIdOfKey(l.itemKey, category: l.category);
     if (id == 'work' || id == 'sleep') continue;
+    // جلسات المراجعة قبل الاختبار تنضم لسلسلة المذاكرة.
+    if (id.startsWith('once:') &&
+        data.meta.containsKey('study.rev.${id.substring(5)}')) {
+      id = 'habit:study';
+    }
     (groups[id] ??= []).add(l);
   }
   for (final e in groups.entries) {
@@ -319,6 +325,7 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
     'meds',
     'sleep',
     'sport',
+    'study',
     'habits',
     'care',
     'hobby',
