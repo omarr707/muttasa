@@ -1700,6 +1700,48 @@ void main() {
     await shot(tester, 'rv_journal');
   });
 
+  testWidgets('مراجعة اليوم: ردّ عليها ويومك بالأرقام', (tester) async {
+    const d = Day(2026, 11, 26);
+    final base = sample();
+    await pumpApp(
+      tester,
+      clock: EveningClock.new,
+      data: base.copyWith(
+        logs: {
+          ...base.logs,
+          recordKey(d, 'water'): const ItemLog(
+            date: d,
+            itemKey: 'water',
+            status: ItemStatus.done,
+            value: 1750,
+          ),
+        },
+        overrides: {
+          ...base.overrides,
+          recordKey(d, workArriveKey): const DayOverride(
+            date: d,
+            itemKey: workArriveKey,
+            start: 8 * 60 + 5,
+          ),
+          recordKey(d, workLeaveKey): const DayOverride(
+            date: d,
+            itemKey: workLeaveKey,
+            start: 16 * 60 + 10,
+          ),
+        },
+      ),
+    );
+    final el = tester.element(find.byType(Scaffold).first);
+    unawaited(
+      ProviderScope.containerOf(el).read(routerProvider).push('/night'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('راجع يومي'));
+    await tester.pumpAndSettle();
+    expect(find.text('يومك بالأرقام'), findsOneWidget);
+    await shot(tester, 'day_review');
+  });
+
   testWidgets('مذاكرتي: الخطة والاختبار والواجب والتفاصيل', (tester) async {
     final base = sample();
     const exam = OneOff(
