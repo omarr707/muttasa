@@ -8,6 +8,7 @@ import '../../state/providers.dart';
 import '../day/ask_row.dart' show isRemindOnly;
 import '../day/parent_frame.dart' show isContainer;
 import '../day/nap.dart' show napMinutesOf;
+import '../day/occasion.dart' show isOccasionItem;
 import '../day/sudden.dart' show isSudden;
 import '../day/water_sheet.dart' show fmtLiters;
 import '../routine/study.dart' show isStudyItem;
@@ -137,10 +138,24 @@ List<DayNumber> dayNumbersOf(DayPlan plan, AppData data) {
   if (nap > 0) {
     out.add(DayNumber(Icons.bedtime_outlined, 'القيلولة', fmtDurShort(nap)));
   }
-  // «صار شي»: غير الدواء.
+  // المناسبات: المخططة و«صار شي › مناسبة».
+  bool suddenOcc(PlanItem i) =>
+      isSudden(i) && (i.subtitle ?? '').endsWith(':occasion');
+  final occ = [
+    for (final i in plan.items)
+      if (isOccasionItem(i)) i.title,
+    for (final i in plan.items)
+      if (suddenOcc(i)) i.title.replaceFirst('مناسبة · ', ''),
+  ];
+  if (occ.isNotEmpty) {
+    out.add(
+      DayNumber(Icons.celebration_outlined, 'المناسبات', occ.join('، ')),
+    );
+  }
+  // «صار شي»: غير الدواء والمناسبات.
   final sudden = [
     for (final i in plan.items)
-      if (isSudden(i) && !_isSuddenMed(i)) i.title,
+      if (isSudden(i) && !_isSuddenMed(i) && !suddenOcc(i)) i.title,
   ];
   if (sudden.isNotEmpty) {
     out.add(DayNumber(Icons.bolt_outlined, 'صار شي', sudden.join('، ')));

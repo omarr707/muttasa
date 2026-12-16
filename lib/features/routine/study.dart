@@ -700,7 +700,7 @@ Widget _subjectPicker(
   ],
 );
 
-Widget _dayButton(
+Widget dayButton(
   BuildContext context,
   String label,
   Day value,
@@ -847,7 +847,7 @@ Future<void> showExamSheet(
           FieldLabel('المادة', key: key),
           _subjectPicker(subjects, subject, set),
           const FieldLabel('متى؟'),
-          _dayButton(
+          dayButton(
             ctx,
             'يوم الاختبار',
             date,
@@ -964,7 +964,7 @@ Future<void> showHomeworkSheet(
             ),
           ),
           const FieldLabel('التسليم'),
-          _dayButton(ctx, 'يوم التسليم', due, today, (d) => set(() => due = d)),
+          dayButton(ctx, 'يوم التسليم', due, today, (d) => set(() => due = d)),
         ],
       ),
     ),

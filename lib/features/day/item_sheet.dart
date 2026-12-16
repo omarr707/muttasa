@@ -19,6 +19,7 @@ import '../routine/study.dart' show isStudyItem, studyFocusFor, StudyHubPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
+import 'occasion.dart' show OccasionDetails, isOccasionItem;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
 
@@ -442,6 +443,11 @@ Future<void> showItemSheet(
                     'خارج نسبة الإنجاز',
                     style: TextStyle(color: c.muted, fontSize: 12),
                   ),
+                ),
+              if (isOccasionItem(i))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: OccasionDetails(oneOffId: i.oneOffId!),
                 ),
               if (studyFocus != null)
                 Padding(

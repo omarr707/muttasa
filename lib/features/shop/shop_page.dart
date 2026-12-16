@@ -73,6 +73,34 @@ Future<ShopList> addShopTemplate(
   return l;
 }
 
+/// يضيف أغراض لقائمة التسوّق (مقاضي البيت، أو أول قائمة عندك)، ويرجع اسمها.
+/// اللي موجود فيها مفتوح ما يتكرر.
+Future<String> addItemsToShop(WidgetRef ref, List<String> titles) async {
+  var lists = shopListsOf(ref.read(appDataProvider).meta);
+  final l =
+      lists.where((x) => x.icon == 'cart').firstOrNull ??
+      lists.firstOrNull ??
+      await addShopTemplate(
+        ref,
+        shopTemplates.first,
+        today: ref.read(todayProvider),
+      );
+  lists = shopListsOf(ref.read(appDataProvider).meta);
+  final fresh = lists.where((x) => x.id == l.id).firstOrNull ?? l;
+  final have = {for (final i in fresh.open) i.title};
+  await _putList(
+    ref,
+    fresh.copyWith(
+      items: [
+        ...fresh.items,
+        for (final t in titles)
+          if (!have.contains(t)) ShopItem(id: _newId(), title: t),
+      ],
+    ),
+  );
+  return fresh.title;
+}
+
 // ---------------------------------------------------------------------------
 // صفحة القوائم
 // ---------------------------------------------------------------------------

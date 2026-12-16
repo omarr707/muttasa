@@ -16,6 +16,8 @@ import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
 import 'package:muttasa/features/routine/study.dart';
+import 'package:muttasa/features/day/occasion.dart' show occOf;
+import 'package:muttasa/features/shop/shop_model.dart' show shopListsOf;
 import 'package:muttasa/router.dart';
 import 'package:muttasa/state/providers.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -1814,6 +1816,58 @@ void main() {
     await tester.tap(find.text('أضف اختبار'));
     await tester.pumpAndSettle();
     await shot(tester, 'study_exam');
+  });
+
+  testWidgets('مناسبة: النوع والتجهيز والتنبيه وصار شي', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('مناسبة'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('مناسبة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('زواج'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'خالد');
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_new');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_new2');
+    await tester.tap(find.text('احفظ'));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(CustomScrollView).first);
+    final container = ProviderScope.containerOf(ctx);
+    final data = container.read(appDataProvider);
+    final occ = data.oneOffs.where((o) => o.icon == 'occ.wedding').toList();
+    expect(occ.map((o) => o.title), contains('زواج خالد'));
+    final p = occOf(data, occ.firstWhere((o) => o.kind == OneOffKind.event).id);
+    expect(p, isNotNull);
+    expect(p!.prepId, isNotNull);
+    expect(p.msgId, isNotNull);
+    expect(
+      shopListsOf(data.meta).expand((l) => l.items).map((i) => i.title),
+      contains('هدية أو نقوط (زواج)'),
+    );
+    await tester.tap(find.text('زواج خالد').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_day');
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    // «صار شي › مناسبة».
+    await tester.tap(find.text('صار شي'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('مناسبة'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('مناسبة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'occasion_sudden');
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {
