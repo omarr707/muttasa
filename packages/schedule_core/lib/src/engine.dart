@@ -1364,13 +1364,31 @@ class ScheduleEngine {
         return null;
       }
 
+      final fastToday = fastingOn(d);
+      final firstMealAt = withStatus
+          .where((i) => i.kind == ItemKind.meal)
+          .map((i) => i.start)
+          .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+      // دواء «مع الأكل» ما ينحط وقت الصيام المتقطع لو الوجبة ما انحطت.
+      int eatClamp(int m) {
+        final f = fastToday;
+        if (f == null) return m;
+        final last = (f.lastMeal - 15).clamp(f.firstMeal, minutesPerDay - 1);
+        return m.clamp(f.firstMeal, last);
+      }
+
       int at(MedTime t) => switch (t.anchor) {
         MedAnchor.wake => dayWake + 5,
+        // في الصيام المتقطع ما فيه فطور: دواء «مع الفطور» يصير مع أول وجبة.
         MedAnchor.breakfast =>
-          mealAt(['meal:breakfast', 'meal:suhoor']) ?? dayWake + 30,
+          mealAt(['meal:breakfast', 'meal:suhoor']) ??
+              (fastToday == null
+                  ? dayWake + 30
+                  : firstMealAt ?? fastToday.firstMeal),
         MedAnchor.lunch =>
-          mealAt(['meal:lunch', 'meal:iftar'], end: true) ?? 14 * 60,
-        MedAnchor.dinner => mealAt(['meal:dinner', 'meal:iftar']) ?? 20 * 60,
+          mealAt(['meal:lunch', 'meal:iftar'], end: true) ?? eatClamp(14 * 60),
+        MedAnchor.dinner =>
+          mealAt(['meal:dinner', 'meal:iftar']) ?? eatClamp(20 * 60),
         MedAnchor.bed => (bed < minutesPerDay ? bed : minutesPerDay) - 15,
         MedAnchor.fixed => t.minute ?? 9 * 60,
       };
@@ -2171,6 +2189,7 @@ class ScheduleEngine {
       }
       return seen != null && seen.isAfter(done) ? seen : done;
     }
+
     var allowed = [
       for (var i = 0; i < 7; i++)
         if (!c.excludedDays.contains(ws.add(i).weekday)) i,
