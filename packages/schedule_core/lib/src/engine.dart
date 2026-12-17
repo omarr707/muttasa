@@ -234,7 +234,16 @@ class ScheduleEngine {
         : o.windowEnd;
     if (end <= _baseBedOn(d)) return null;
     if (o.suggested && _override(d, o.itemKey)?.start == null) return null;
-    return (_override(d, o.itemKey)?.start ?? start, end);
+    final s = _override(d, o.itemKey)?.start ?? start;
+    // يوم فيه دوام وقت الطلعة (مسائي أو ليلي): مو سهرة، تبقى اقتراح عادي.
+    final work = _ruleOfKind<WorkConfig>(rulesOn(d));
+    if (work != null && _override(d, 'work')?.off != true) {
+      for (final p in workPeriodsOn(d, work)) {
+        final pe = p.crossesMidnight ? p.end + minutesPerDay : p.end;
+        if (p.start < end && s < pe) return null;
+      }
+    }
+    return (s, end);
   }
 
   /// السهرة: مناسبة أو طلعة أو مشوار يعدّي موعد النوم، فالنوم بعده.
@@ -1032,6 +1041,8 @@ class ScheduleEngine {
           // نافذة الأكل ضيقة: الوجبة تقدر تكون وقت الدوام (استراحة)،
           // ولو ما فيه مكان أبدًا ما تطلع كـ«ما لقت وقت».
           f.overWork = true;
+          // بس الدوام آخر خيار: الاستراحة أو قبل/بعد الدوام أول.
+          f.workLast = true;
           f.fallback = f.span;
           f.dropIfNoRoom = true;
           f.preferred = n == 1
@@ -1316,7 +1327,23 @@ class ScheduleEngine {
         continue;
       }
       // رسالة داخل الدوام: الدوام نفسه ما يمنع، بس الصلاة والمهام تمنع.
-      var t = _search(
+      var t = f.workLast
+          ? _search(busy, f.duration, w, f.preferred, nearest: f.nearest)
+          : null;
+      // خارج الدوام بس لاصقة بوجبة ثانية؟ الأكل وقت الدوام أحسن من وجبتين ورا بعض.
+      if (t != null && f.workLast) {
+        final s0 = t;
+        final crowded = placed.entries.any(
+          (e) =>
+              e.key.kind == ItemKind.meal &&
+              e.key != f &&
+              (s0 - e.value).abs() < 60 + f.duration,
+        );
+        // بعيدة عن وقتها (مثل أول وجبة 10 الصبح تطلع 4 العصر): كلها بالدوام.
+        final far = f.preferred != null && (s0 - f.preferred!).abs() > 90;
+        if (crowded || far) t = null;
+      }
+      t ??= _search(
         f.overWork
             ? [
                 for (final b in busy)
@@ -3114,6 +3141,9 @@ class _Flex {
 
   /// يقدر ينحط فوق فترة الدوام (رسالة قصيرة).
   bool overWork = false;
+
+  /// مع [overWork]: جرّب خارج الدوام أول، والدوام آخر خيار.
+  bool workLast = false;
 
   /// مصاحب: ما يحجز وقت، وينحط فوق الدوام أو غيره.
   bool companion = false;
