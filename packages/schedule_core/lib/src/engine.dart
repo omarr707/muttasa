@@ -215,11 +215,73 @@ class ScheduleEngine {
     return s >= _p.wake ? s : s + minutesPerDay;
   }
 
-  /// وقت النوم ليوم بعينه: لرمضان وقت نوم خاص.
-  int bedtimeOn(Day d) {
+  /// وقت النوم ليوم بعينه: لرمضان وقت نوم خاص، والسهرة تأخّره.
+  int bedtimeOn(Day d) => lateNightOn(d)?.bed ?? _baseBedOn(d);
+
+  int _baseBedOn(Day d) {
     if (!contextFor(d).ramadan) return bedtime;
     final s = _season.ramadanSleep;
     return s >= _p.wake ? s : s + minutesPerDay;
+  }
+
+  /// طلعة ثابتة (أو ثبّتها اليوم) وقتها يعدّي موعد النوم: سهرة.
+  /// ترجع (البداية، النهاية) والنهاية ممكن بعد نص الليل.
+  (int, int)? lateOuting(OutingConfig o, Day d) {
+    if (outingDay(o, d) != d) return null;
+    final start = o.windowStart;
+    final end = o.windowEnd <= start
+        ? o.windowEnd + minutesPerDay
+        : o.windowEnd;
+    if (end <= _baseBedOn(d)) return null;
+    if (o.suggested && _override(d, o.itemKey)?.start == null) return null;
+    final s = _override(d, o.itemKey)?.start ?? start;
+    // يوم فيه دوام وقت الطلعة (مسائي أو ليلي): مو سهرة، تبقى اقتراح عادي.
+    final work = _ruleOfKind<WorkConfig>(rulesOn(d));
+    if (work != null && _override(d, 'work')?.off != true) {
+      for (final p in workPeriodsOn(d, work)) {
+        final pe = p.crossesMidnight ? p.end + minutesPerDay : p.end;
+        if (p.start < end && s < pe) return null;
+      }
+    }
+    return (s, end);
+  }
+
+  /// السهرة: مناسبة أو طلعة أو مشوار يعدّي موعد النوم، فالنوم بعده.
+  /// لو تخلص قريب من الفجر: تصلي الفجر وتنام.
+  ({int bed, int end, String title})? lateNightOn(Day d) {
+    final base = _baseBedOn(d);
+    int? end;
+    String? title;
+    void consider(int s, int e, String t) {
+      // الشي اللي يبدأ الصبح الباكر مو سهرة.
+      if (s < 12 * 60 || e <= base) return;
+      final cap = base + 10 * 60;
+      final x = e > cap ? cap : e;
+      if (end == null || x > end!) {
+        end = x;
+        title = t;
+      }
+    }
+
+    for (final o in input.oneOffs) {
+      if (o.date != d || o.kind == OneOffKind.reminder || o.start == null) {
+        continue;
+      }
+      if (_override(d, o.itemKey)?.off == true) continue;
+      consider(o.start!, o.start! + o.duration, o.title);
+    }
+    for (final o in input.contacts.outings) {
+      final late = lateOuting(o, d);
+      if (late == null || _override(d, o.itemKey)?.off == true) continue;
+      consider(late.$1, late.$2, o.kind.label);
+    }
+    if (end == null) return null;
+    var bed = end! + 15;
+    if (_p.islam) {
+      final fajr = prayersFor(d.next).fajr + minutesPerDay;
+      if (end! >= fajr - 90 && end! < fajr + 20) bed = fajr + 25;
+    }
+    return (bed: ((bed + 4) ~/ 5) * 5, end: end!, title: title!);
   }
 
   /// فترات الدوام ليوم [d] بعد المواسم والأوضاع. فارغة = لا دوام.
@@ -330,6 +392,34 @@ class ScheduleEngine {
     return WorkPeriod(start, end, breakStart: bs, breakEnd: be);
   }
 
+  /// الصحيان بعد سهرة: نفس مدة نومك المعتادة من وقت النوم الجديد،
+  /// وقبل الدوام (والطريق) أو أي موعد ثابت بنص ساعة على الأقل.
+  int _lateWake(Day d, int lateBed, int normalWake) {
+    final usual = (normalWake + minutesPerDay - _baseBedOn(d.prev)).clamp(
+      6 * 60,
+      9 * 60,
+    );
+    var w = lateBed + usual;
+    if (w <= normalWake) return normalWake;
+    var cap = 13 * 60;
+    final work = _ruleOfKind<WorkConfig>(rulesOn(d));
+    if (work != null && _override(d, 'work')?.off != true) {
+      final ps = workPeriodsOn(d, work);
+      if (ps.isNotEmpty) {
+        final c = ps.first.start - (work.hasCommute ? work.commuteTo : 0) - 45;
+        if (c < cap) cap = c;
+      }
+    }
+    for (final o in input.oneOffs) {
+      if (o.date != d || o.start == null || o.kind == OneOffKind.reminder) {
+        continue;
+      }
+      if (o.start! >= normalWake && o.start! - 45 < cap) cap = o.start! - 45;
+    }
+    if (w > cap) w = cap;
+    return w < normalWake ? normalWake : (w ~/ 5) * 5;
+  }
+
   /// نهاية وردية الأمس إن عبرت منتصف الليل.
   int? _nightTail(Day d) {
     final y = d.prev;
@@ -389,9 +479,14 @@ class ScheduleEngine {
         : baseWake;
     // بعد وردية ليلية يبدأ اليوم من صحيان نوم النهار، فالنوافذ تبدأ منه.
     final tail = _nightTail(d);
-    final wake = tail == null
+    // سهرة أمس: النوم تأخّر، فالصحيان يتأخّر بنفس مدة نومك (قبل دوامك).
+    final late = tail == null ? lateNightOn(d.prev) : null;
+    final lateTail = late == null ? null : late.end - minutesPerDay;
+    final wake = tail != null
+        ? tail + 30 + _p.shiftSleep.clamp(3 * 60, 10 * 60)
+        : late == null
         ? nightWake
-        : tail + 30 + _p.shiftSleep.clamp(3 * 60, 10 * 60);
+        : _lateWake(d, late.bed - minutesPerDay, nightWake);
     final bed = bedtimeOn(d);
     final busy = <Busy>[];
     final fixed = <PlanItem>[];
@@ -809,6 +904,25 @@ class ScheduleEngine {
     }
     items.addAll(fixed);
     items.addAll(info);
+    // ذيل سهرة أمس بعد نص الليل: يطلع أول اليوم بدل النوم.
+    if (late != null && lateTail != null && lateTail > 0) {
+      items.add(
+        PlanItem(
+          key: 'late#tail',
+          ruleKey: 'late',
+          kind: ItemKind.event,
+          title: late.title,
+          subtitle: 'سهرة أمس · تنام ${fmtTime(late.bed - minutesPerDay)}',
+          icon: 'moon',
+          start: 0,
+          end: lateTail,
+          fixed: true,
+          counted: false,
+          track: TrackMode.auto,
+          category: 'events',
+        ),
+      );
+    }
 
     // 7) المرن بالترتيب.
     final queue = <_Flex>[];
@@ -908,11 +1022,17 @@ class ScheduleEngine {
           mealFlex.removeWhere((f) => f.key == 'meal:breakfast');
         }
         final ew = fast.eatWindow;
-        mealFlex.sort(
-          (a, b) => (a.preferred ?? a.window.index * 300).compareTo(
-            b.preferred ?? b.window.index * 300,
-          ),
-        );
+        // ترتيبها الطبيعي باليوم (الفطور ثم الغداء ثم العشاء).
+        int natural(_Flex f) =>
+            f.preferred ??
+            switch (f.window) {
+              Window.afterFajr => 6 * 60,
+              Window.morning => 8 * 60,
+              Window.any => 13 * 60,
+              Window.afternoon => 16 * 60,
+              Window.night => 20 * 60,
+            };
+        mealFlex.sort((a, b) => natural(a).compareTo(natural(b)));
         final n = mealFlex.length;
         for (var k = 0; k < n; k++) {
           final f = mealFlex[k];
@@ -921,11 +1041,26 @@ class ScheduleEngine {
           // نافذة الأكل ضيقة: الوجبة تقدر تكون وقت الدوام (استراحة)،
           // ولو ما فيه مكان أبدًا ما تطلع كـ«ما لقت وقت».
           f.overWork = true;
+          // بس الدوام آخر خيار: الاستراحة أو قبل/بعد الدوام أول.
+          f.workLast = true;
           f.fallback = f.span;
           f.dropIfNoRoom = true;
           f.preferred = n == 1
               ? ew.start
-              : ew.start + ((ew.end - 30 - ew.start) * k ~/ (n - 1));
+              : ew.start + ((ew.end - f.duration - ew.start) * k ~/ (n - 1));
+          f.nearest = true;
+          // الاسم حسب مكانها في نافذة الأكل، مو حسب وقتها المعتاد
+          // (ما يصير «العشاء» الساعة 12 الظهر).
+          if (n > 1) {
+            f.retitle = k == 0
+                ? 'أول وجبة'
+                : (k == n - 1 ? 'آخر وجبة' : 'وجبة');
+            f.resubtitle = k == 0
+                ? 'تفتح صيامك · ${f.title}'
+                : (k == n - 1
+                      ? 'قبل ما يبدأ صيامك ${fmtTime(ew.end % minutesPerDay)}'
+                      : f.title);
+          }
         }
       }
       if (fast == null) {
@@ -1192,7 +1327,23 @@ class ScheduleEngine {
         continue;
       }
       // رسالة داخل الدوام: الدوام نفسه ما يمنع، بس الصلاة والمهام تمنع.
-      var t = _search(
+      var t = f.workLast
+          ? _search(busy, f.duration, w, f.preferred, nearest: f.nearest)
+          : null;
+      // خارج الدوام بس لاصقة بوجبة ثانية؟ الأكل وقت الدوام أحسن من وجبتين ورا بعض.
+      if (t != null && f.workLast) {
+        final s0 = t;
+        final crowded = placed.entries.any(
+          (e) =>
+              e.key.kind == ItemKind.meal &&
+              e.key != f &&
+              (s0 - e.value).abs() < 60 + f.duration,
+        );
+        // بعيدة عن وقتها (مثل أول وجبة 10 الصبح تطلع 4 العصر): كلها بالدوام.
+        final far = f.preferred != null && (s0 - f.preferred!).abs() > 90;
+        if (crowded || far) t = null;
+      }
+      t ??= _search(
         f.overWork
             ? [
                 for (final b in busy)
@@ -1202,6 +1353,7 @@ class ScheduleEngine {
         f.duration,
         w,
         f.preferred,
+        nearest: f.nearest,
       );
       if (t == null && f.overWork) {
         // ما لقى مكان داخل الدوام: يرجع لوقته المعتاد.
@@ -1252,8 +1404,8 @@ class ScheduleEngine {
           key: f.key,
           ruleKey: f.ruleKey,
           kind: f.kind,
-          title: f.title,
-          subtitle: f.subtitle,
+          title: f.retitle ?? f.title,
+          subtitle: f.resubtitle ?? f.subtitle,
           icon: f.icon,
           start: e.value,
           end: e.value + f.duration,
@@ -1344,13 +1496,31 @@ class ScheduleEngine {
         return null;
       }
 
+      final fastToday = fastingOn(d);
+      final firstMealAt = withStatus
+          .where((i) => i.kind == ItemKind.meal)
+          .map((i) => i.start)
+          .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+      // دواء «مع الأكل» ما ينحط وقت الصيام المتقطع لو الوجبة ما انحطت.
+      int eatClamp(int m) {
+        final f = fastToday;
+        if (f == null) return m;
+        final last = (f.lastMeal - 15).clamp(f.firstMeal, minutesPerDay - 1);
+        return m.clamp(f.firstMeal, last);
+      }
+
       int at(MedTime t) => switch (t.anchor) {
         MedAnchor.wake => dayWake + 5,
+        // في الصيام المتقطع ما فيه فطور: دواء «مع الفطور» يصير مع أول وجبة.
         MedAnchor.breakfast =>
-          mealAt(['meal:breakfast', 'meal:suhoor']) ?? dayWake + 30,
+          mealAt(['meal:breakfast', 'meal:suhoor']) ??
+              (fastToday == null
+                  ? dayWake + 30
+                  : firstMealAt ?? fastToday.firstMeal),
         MedAnchor.lunch =>
-          mealAt(['meal:lunch', 'meal:iftar'], end: true) ?? 14 * 60,
-        MedAnchor.dinner => mealAt(['meal:dinner', 'meal:iftar']) ?? 20 * 60,
+          mealAt(['meal:lunch', 'meal:iftar'], end: true) ?? eatClamp(14 * 60),
+        MedAnchor.dinner =>
+          mealAt(['meal:dinner', 'meal:iftar']) ?? eatClamp(20 * 60),
         MedAnchor.bed => (bed < minutesPerDay ? bed : minutesPerDay) - 15,
         MedAnchor.fixed => t.minute ?? 9 * 60,
       };
@@ -1864,7 +2034,13 @@ class ScheduleEngine {
   }
 
   /// البحث بخطوة 5 دقائق: من الوقت المفضل داخل النافذة، ثم من أول النافذة.
-  static int? _search(List<Busy> busy, int dur, Span w, int? preferred) {
+  static int? _search(
+    List<Busy> busy,
+    int dur,
+    Span w,
+    int? preferred, {
+    bool nearest = false,
+  }) {
     // نافذة مقلوبة (مثلًا الصباح كله داخل نوم النهار بعد الوردية).
     if (w.end <= w.start) return null;
     int align(int m) => ((m + _step - 1) ~/ _step) * _step;
@@ -1872,6 +2048,21 @@ class ScheduleEngine {
     final pref = preferred == null
         ? ws
         : align(preferred.clamp(w.start, w.end));
+    if (nearest) {
+      // الأقرب للوقت المفضل، قبله أو بعده.
+      for (var k = 0; ; k++) {
+        final after = pref + k * _step;
+        final before = pref - k * _step;
+        if (after + dur > w.end && before < ws) break;
+        if (after + dur <= w.end && isFree(busy, after, after + dur)) {
+          return after;
+        }
+        if (k > 0 && before >= ws && isFree(busy, before, before + dur)) {
+          return before;
+        }
+      }
+      return null;
+    }
     for (var t = pref; t + dur <= w.end; t += _step) {
       if (isFree(busy, t, t + dur)) return t;
     }
@@ -2130,6 +2321,7 @@ class ScheduleEngine {
       }
       return seen != null && seen.isAfter(done) ? seen : done;
     }
+
     var allowed = [
       for (var i = 0; i < 7; i++)
         if (!c.excludedDays.contains(ws.add(i).weekday)) i,
@@ -2344,23 +2536,39 @@ class ScheduleEngine {
           ...input.people.where((p) => p.id == id).map((p) => p.name),
       ];
       final end = bed.clamp(0, minutesPerDay);
+      final late = lateOuting(o, d);
+      // الصيام المتقطع: لو الطلعة بعد نافذة الأكل، نقولها على البطاقة.
+      final fast = fastingOn(d);
+      final inFast =
+          fast != null &&
+          (o.windowStart >= fast.lastMeal || o.windowEnd <= fast.firstMeal);
+      final sub = [
+        if (names.isNotEmpty) 'مع ${names.join('، ')}',
+        if (inFast) 'وقت صيامك المتقطع',
+      ].join(' · ');
       out.add(
         _Flex(
           key: o.itemKey,
           kind: ItemKind.event,
           title: o.kind.label,
-          subtitle: names.isEmpty ? null : 'مع ${names.join('، ')}',
+          subtitle: sub.isEmpty ? null : sub,
           icon: o.kind.icon,
-          duration: o.duration,
+          duration: late == null ? o.duration : late.$2 - late.$1,
           window: Window.night,
           span: Span(
             o.windowStart.clamp(wake, end),
-            o.windowEnd.clamp(wake, end),
+            // نهاية بعد نص الليل (مقترحة): لين موعد النوم.
+            (o.windowEnd <= o.windowStart ? minutesPerDay : o.windowEnd).clamp(
+              wake,
+              end,
+            ),
           ),
           preferred: o.windowStart,
           track: TrackMode.confirm,
           category: 'outings',
           isExtra: true,
+          // السهرة: محجوزة من بدايتها لآخرها، والنوم بعدها.
+          lockedStart: late?.$1,
         ),
       );
     }
@@ -2934,6 +3142,9 @@ class _Flex {
   /// يقدر ينحط فوق فترة الدوام (رسالة قصيرة).
   bool overWork = false;
 
+  /// مع [overWork]: جرّب خارج الدوام أول، والدوام آخر خيار.
+  bool workLast = false;
+
   /// مصاحب: ما يحجز وقت، وينحط فوق الدوام أو غيره.
   bool companion = false;
   String? host;
@@ -2948,6 +3159,13 @@ class _Flex {
 
   /// يسكت لو ما لقى وقت (وجبات الصيام خارج نافذة الأكل).
   bool dropIfNoRoom = false;
+
+  /// لو وقته المفضل مشغول: الأقرب له (قبله أو بعده)، مو أول النافذة.
+  bool nearest = false;
+
+  /// اسم بديل حسب السياق (وجبات الصيام المتقطع: «أول وجبة»، «آخر وجبة»).
+  String? retitle;
+  String? resubtitle;
 
   final String key;
   final String? ruleKey;

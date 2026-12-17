@@ -32,6 +32,11 @@ class FixedClock extends Clock {
   void refresh() {}
 }
 
+class LateClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 23, 30);
+}
+
 class EveningClock extends FixedClock {
   @override
   DateTime build() => DateTime(2026, 11, 26, 22, 10);
@@ -511,6 +516,24 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/rails_timeline.png'),
+    );
+    // وقت الصيام: ما فيه «سناك»، والوجبات كلها داخل نافذة الأكل.
+    expect(find.text('سناك'), findsNothing);
+    final ctx = tester.element(find.byType(CustomScrollView).first);
+    final container = ProviderScope.containerOf(ctx);
+    final plan = container.read(dayPlanProvider(container.read(todayProvider)));
+    for (final m in plan.items.where((i) => i.kind == ItemKind.meal)) {
+      expect(m.start, greaterThanOrEqualTo(13 * 60), reason: m.title);
+    }
+    // «أكلت شي» وقت الصيام: تنبيه فوق.
+    await tester.tap(find.text('صار شي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أكلت شي'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('أنت صايم الحين'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/snack_fasting.png'),
     );
   });
 
@@ -1836,6 +1859,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('كل أسبوع'));
     await tester.pumpAndSettle();
+    // الزواج لين 12: بعد موعد النوم، فنقول إن النوم يتأخّر.
+    expect(find.textContaining('بعد موعد نومك'), findsOneWidget);
     await shot(tester, 'occasion_new');
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
@@ -1851,6 +1876,7 @@ void main() {
     expect(p, isNotNull);
     expect(p!.prepId, isNotNull);
     expect(p.msgId, isNotNull);
+    expect(occ.firstWhere((o) => o.kind == OneOffKind.event).duration, 180);
     // تتكرر كل أسبوع: مرات جاية مربوطة بسلسلتها.
     final events = occ.where((o) => o.kind == OneOffKind.event).toList();
     expect(events.length, greaterThan(3));
@@ -1884,6 +1910,38 @@ void main() {
     final visit = after.oneOffs.where((o) => o.note == 'sudden:occasion');
     expect(visit, isNotEmpty);
     expect(after.meta['sudden.once.${visit.first.id}'], '1');
+  });
+
+  testWidgets('سهرة: زواج لين 3 الفجر، النوم بعده', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: LateClock.new,
+      data: d.copyWith(
+        oneOffs: [
+          ...d.oneOffs,
+          const OneOff(
+            id: 'late1',
+            kind: OneOffKind.event,
+            title: 'زواج خالد',
+            date: Day(2026, 11, 26),
+            start: 21 * 60,
+            duration: 6 * 60,
+            icon: 'occ.wedding',
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final container = ProviderScope.containerOf(ctx);
+    final plan = container.read(dayPlanProvider(const Day(2026, 11, 26)));
+    expect(plan.bedtime, greaterThanOrEqualTo(minutesPerDay + 3 * 60 + 15));
+    final next = container.read(dayPlanProvider(const Day(2026, 11, 27)));
+    expect(next.items.any((i) => i.key == 'late#tail'), isTrue);
+    // 11:30 م وهو في الزواج: ما ندخل وضع النوم.
+    expect(find.text('زواج خالد'), findsWidgets);
+    await shot(tester, 'late_wedding');
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {
