@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import '../../core/undo.dart';
 import '../../core/reveal.dart';
@@ -101,6 +103,33 @@ const _durations = [15, 30, 60];
 const _nextDose = [null, 4, 6, 8, 12];
 
 String _endKey(String id) => 'sudden.end.$id';
+
+/// «مرة وحدة»: ما تنحفظ في «سجّلته قبل».
+String _onceKey(String id) => 'sudden.once.$id';
+
+/// أسماء شلتها من «سجّلته قبل» لكل نوع.
+String _hideKey(String type) => 'sudden.hide.$type';
+
+Set<String> _hiddenPast(Map<String, String> meta, String type) {
+  final raw = meta[_hideKey(type)];
+  if (raw == null || raw.isEmpty) return const {};
+  try {
+    return {for (final x in jsonDecode(raw) as List) '$x'};
+  } catch (_) {
+    return const {};
+  }
+}
+
+/// الأنواع اللي فيها «مرة وحدة / تتكرر» (الدواء والسيارة لها صفحاتها).
+const _onceTypes = {
+  'guests',
+  'errand',
+  'occasion',
+  'call',
+  'tired',
+  'emergency',
+  'other',
+};
 String _keepKey(String id) => 'sudden.keep.$id';
 
 /// نوع المفاجئ من ملاحظته.
@@ -153,6 +182,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       ? null
       : _types.firstWhere((x) => x.$1 == widget.type);
   late int _dur = widget.type == 'occasion' ? 120 : 30;
+
+  /// «مرة وحدة»: ما نحفظها في «سجّلته قبل» (المناسبة مرة وحدة افتراضيًا).
+  late bool _once = {'occasion', 'emergency'}.contains(widget.type);
 
   /// متى بدأ؟ null = الحين، وإلا الدقيقة اللي اخترتها («قبل شوي…»).
   int? _startAt;
@@ -558,6 +590,38 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             unknown: true,
             onChanged: (d) => setState(() => _dur = d),
           ),
+          if (_onceTypes.contains(t.$1)) ...[
+            const SizedBox(height: 12),
+            Text('تتكرر؟', style: T.label.copyWith(color: c.ink2)),
+            const SizedBox(height: 6),
+            OptionGrid(
+              columns: 2,
+              children: [
+                OptionTile(
+                  label: 'مرة وحدة',
+                  selected: _once,
+                  onTap: () => setState(() => _once = true),
+                ),
+                OptionTile(
+                  label: 'تتكرر',
+                  selected: !_once,
+                  onTap: () => setState(() => _once = false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _once
+                  ? 'تنسجّل في يومك، وما تطلع لك في القائمة المرة الجاية.'
+                  : t.$1 == 'occasion'
+                  ? 'تطلع لك في «رحتها قبل». ولو لها موعد ثابت أضفها من «+ › مناسبة» وتتكرر بجدولها.'
+                  : 'تطلع لك في القائمة المرة الجاية عشان تسجّلها بضغطة.',
+              style: T.micro.copyWith(
+                color: c.muted,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ],
         ],
       ],
     );
@@ -641,10 +705,15 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             selected: _title.text.trim() == name,
             title: name,
             subtitle: sub,
+            onRemove: icon == Icons.history
+                ? () => _hidePast(type, name)
+                : null,
             onTap: () => setState(() {
               final on = _title.text.trim() == name;
               _title.text = on ? '' : name;
               _errand = on ? null : task;
+              // من «سجّلته قبل»: تتكرر.
+              if (!on && icon == Icons.history) _once = false;
               FocusScope.of(context).unfocus();
             }),
           ),
@@ -656,8 +725,11 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
   List<String> _pastTitles(String type) {
     final t = _types.firstWhere((x) => x.$1 == type);
     final count = <String, int>{};
+    final meta = ref.read(appDataProvider).meta;
+    final hidden = _hiddenPast(meta, type);
     for (final o in ref.read(appDataProvider).oneOffs) {
       if (o.note != 'sudden:$type') continue;
+      if (meta[_onceKey(o.id)] != null) continue;
       var n = o.title;
       if (type != 'other') {
         if (!n.startsWith('${t.$2} · ')) continue;
@@ -669,11 +741,24 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
         }
       }
       n = n.trim();
-      if (n.isNotEmpty) count[n] = (count[n] ?? 0) + 1;
+      if (n.isNotEmpty && !hidden.contains(n)) count[n] = (count[n] ?? 0) + 1;
     }
     final list = count.keys.toList()
       ..sort((a, b) => count[b]!.compareTo(count[a]!));
     return list.take(6).toList();
+  }
+
+  Future<void> _hidePast(String type, String name) async {
+    final meta = ref.read(appDataProvider).meta;
+    final list = {..._hiddenPast(meta, type), name}.toList();
+    await ref
+        .read(appDataProvider.notifier)
+        .setMeta(_hideKey(type), jsonEncode(list));
+    if (!mounted) return;
+    setState(() {
+      if (_title.text.trim() == name) _title.clear();
+    });
+    toast(context, 'شلنا «$name» من القائمة');
   }
 
   /// «داومت / طلعت من الدوام»: أول خيار في «صار شي» لما يكون الدوام قريب.
@@ -888,6 +973,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       note: 'sudden:${t.$1}',
     );
     await ctrl.addOneOff(o);
+    if (_once && _onceTypes.contains(t.$1)) {
+      await ctrl.setMeta(_onceKey(o.id), '1');
+    }
     // مشوار من «مهامي»: ينشطب من قائمته.
     final er = _errand;
     if (er != null && extra == er.$2.title) {
@@ -1014,9 +1102,13 @@ class _MedRow extends StatelessWidget {
     this.subtitle,
     this.child,
     this.onTap,
+    this.onRemove,
   });
   final IconData icon;
   final bool selected;
+
+  /// «شيلها»: تختفي من «سجّلته قبل».
+  final VoidCallback? onRemove;
   final String? title;
   final String? subtitle;
   final Widget? child;
@@ -1060,6 +1152,13 @@ class _MedRow extends StatelessWidget {
                         ],
                       ),
                 ),
+                if (onRemove != null)
+                  IconButton(
+                    tooltip: 'شيلها من القائمة',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onRemove,
+                    icon: Icon(Icons.close, size: 18, color: c.muted),
+                  ),
                 if (child == null)
                   Icon(
                     selected ? Icons.check_circle : Icons.circle_outlined,

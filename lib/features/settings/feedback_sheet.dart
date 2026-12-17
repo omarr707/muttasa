@@ -15,7 +15,7 @@ import '../../state/providers.dart';
 const supportEmail = 'info@muttasa.app';
 
 /// لازم يطابق version في pubspec.yaml (اختبار app_version_test يتأكد).
-const appVersion = '0.38.0';
+const appVersion = '0.38.1';
 
 /// رابط البريد بمسافات سليمة (%20 مو +).
 String mailtoUrl(String subject, String body) =>

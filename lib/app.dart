@@ -24,6 +24,7 @@ import 'services/cloud/cloud.dart';
 import 'services/home_widget_sync.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart';
+import 'features/day/series.dart' show extendSeries;
 
 class MuttasaApp extends ConsumerStatefulWidget {
   const MuttasaApp({super.key, this.notifications = true});
@@ -112,6 +113,8 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     if (!ref.read(appDataProvider).onboarded) return;
     await ref.read(appDataProvider.notifier).closePastDays();
     await ref.read(appDataProvider.notifier).autoEndTimers();
+    // الأحداث والمناسبات المتكررة: نولّد المرات الجاية.
+    await extendSeries(ref);
     // آخر فتح: رسائل الغياب تنحسب منه، وتنلغي لما ترجع.
     final todayKey = ref.read(todayProvider).key;
     if (ref.read(appDataProvider).meta[lastOpenKey] != todayKey) {

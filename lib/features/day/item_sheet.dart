@@ -19,7 +19,8 @@ import '../routine/study.dart' show isStudyItem, studyFocusFor, StudyHubPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'details_sheet.dart' show hasDetails, openDetails;
 import 'message_sheet.dart' show showMessageSheet;
-import 'occasion.dart' show OccasionDetails, isOccasionItem;
+import 'occasion.dart' show OccasionDetails, deleteOccasion, isOccasionItem;
+import 'series.dart' show deleteMaybeSeries;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
 
@@ -319,7 +320,14 @@ Future<void> showItemSheet(
         _Action(
           Icons.delete_outline,
           'احذفها',
-          () => ctrl.deleteOneOff(i.oneOffId!),
+          () => deleteMaybeSeries(
+            context,
+            ref,
+            i.oneOffId!,
+            remove: isOccasionItem(i)
+                ? (id) => deleteOccasion(ref, id)
+                : null,
+          ),
           danger: true,
         ),
       );
