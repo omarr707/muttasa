@@ -149,11 +149,7 @@ const occTypes = [
     'eid',
     'عيد',
     Icons.nightlight_outlined,
-    prep: [
-      ('ملابس العيد', true),
-      ('عيديات', true),
-      ('حلويات العيد', true),
-    ],
+    prep: [('ملابس العيد', true), ('عيديات', true), ('حلويات العيد', true)],
     msgs: [
       'كل عام وأنتم بخير يا {n}، عساكم من عواده',
       'عيدكم مبارك {n}، وينعاد عليكم بالصحة والسعادة',
@@ -193,11 +189,17 @@ String? occFastNote(ScheduleEngine engine, Day d, int start) {
       'هذا اليوم ينحسب لك يوم بدون صيام، أو قدّم وجبتك قبلها.';
 }
 
+/// سهرة: الشي يخلص بعد موعد نومك، فنقول وش بيصير للنوم والصحيان.
+String? lateNote(ScheduleEngine engine, int start, int duration) {
+  final end = start + duration;
+  if (start < 12 * 60 || end <= engine.bedtime) return null;
+  return 'تخلص ${fmtTime(end % minutesPerDay)}، بعد موعد نومك. '
+      'نأخّر نومك لبعدها${end >= minutesPerDay ? '، وبكرة نأخّر صحيانك بنفس مدة نومك (قبل دوامك)' : ''}.';
+}
+
 /// بطاقة مناسبة في يومي (مو «تجهّز» ولا «هنّئ»).
 bool isOccasionItem(PlanItem i) =>
-    i.oneOffId != null &&
-    i.icon.startsWith('occ.') &&
-    i.kind == ItemKind.event;
+    i.oneOffId != null && i.icon.startsWith('occ.') && i.kind == ItemKind.event;
 
 /// رسائل النوع باسم صاحبها.
 List<String> occMessages(OccType t, String name) => [
@@ -292,6 +294,7 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
   late Day _date =
       widget.edit?.o.date ?? widget.date ?? ref.read(todayProvider);
   late int _time = widget.edit?.o.start ?? 21 * 60;
+  late int _dur = widget.edit?.o.duration ?? 120;
   late int _before = widget.edit == null
       ? 1
       : beforeDaysOf(
@@ -321,9 +324,17 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
   void _pickType(OccType t) => setState(() {
     final first = _type == null;
     _type = t;
-    if (widget.edit == null && first) _time = t.time;
+    if (widget.edit == null && first) {
+      _time = t.time;
+      _dur = t.duration;
+    }
     // التجهيز المقترح: اللي ينشرى محدد من البداية.
-    if (widget.edit == null) _prep = {for (final (p, buy) in t.prep) if (buy) p};
+    if (widget.edit == null) {
+      _prep = {
+        for (final (p, buy) in t.prep)
+          if (buy) p,
+      };
+    }
   });
 
   @override
@@ -389,15 +400,26 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
           setState(() => _date = d);
         }),
         const SizedBox(height: 8),
-        TimeField(
-          label: 'الساعة',
-          value: _time,
-          onChanged: (v) => setState(() => _time = v),
+        // البداية والنهاية، والنهاية ممكن بعد نص الليل (سهرة).
+        TimeRangeField(
+          compact: true,
+          start: _time,
+          end: (_time + _dur) % minutesPerDay,
+          durations: const [60, 120, 180, 240, 300, 360],
+          onChanged: (s, e) => setState(() {
+            _time = s;
+            final d = (e - s) % minutesPerDay;
+            _dur = d == 0 ? 60 : d;
+          }),
         ),
+        if (lateNote(ref.watch(engineProvider), _time, _dur) case final n?) ...[
+          const SizedBox(height: 8),
+          NoteBox(n, icon: Icons.nights_stay_outlined),
+        ],
         if (occFastNote(ref.watch(engineProvider), _date, _time)
             case final note?) ...[
           const SizedBox(height: 8),
-          _FastNote(note),
+          NoteBox(note),
         ],
         RepeatField(
           label: 'تتكرر؟',
@@ -463,9 +485,8 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
                       : null,
                   selected: _prep.contains(p),
                   showCheckmark: false,
-                  onSelected: (on) => setState(
-                    () => on ? _prep.add(p) : _prep.remove(p),
-                  ),
+                  onSelected: (on) =>
+                      setState(() => on ? _prep.add(p) : _prep.remove(p)),
                 ),
             ],
           ),
@@ -509,6 +530,7 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
     'p': _personId,
     'pl': _place.text.trim(),
     'tm': _time,
+    'du': _dur,
     'prep': _prep.toList(),
     'pb': _prepBefore,
     'alert': _alert.name,
@@ -618,7 +640,9 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
         remove: (id) => deleteOccasion(ref, id),
       );
     } else {
-      await ref.read(appDataProvider.notifier).deleteMeta(seriesOfKey(edit.o.id));
+      await ref
+          .read(appDataProvider.notifier)
+          .deleteMeta(seriesOfKey(edit.o.id));
       await deleteOccasion(ref, edit.o.id);
     }
     if (!mounted) return;
@@ -659,7 +683,8 @@ Future<String> makeOccasion(
     title: title,
     date: date,
     start: time,
-    duration: t.duration.clamp(15, minutesPerDay - time),
+    // ممكن تعدّي نص الليل: المحرك يأخّر النوم لبعدها.
+    duration: ((j['du'] as num?)?.toInt() ?? t.duration).clamp(15, 14 * 60),
     icon: t.iconName,
     personId: personId,
     note: place.isEmpty ? null : place,
@@ -732,9 +757,10 @@ Future<String> makeOccasion(
   return id;
 }
 
-class _FastNote extends StatelessWidget {
-  const _FastNote(this.text);
+class NoteBox extends StatelessWidget {
+  const NoteBox(this.text, {super.key, this.icon = Icons.hourglass_bottom});
   final String text;
+  final IconData icon;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -747,7 +773,7 @@ class _FastNote extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.hourglass_bottom, size: 18, color: c.amber),
+          Icon(icon, size: 18, color: c.amber),
           const SizedBox(width: 8),
           Expanded(child: Text(text, style: T.meta)),
         ],
@@ -824,7 +850,13 @@ class OccasionDetails extends ConsumerWidget {
       d.contains(x) ? d.remove(x) : d.add(x);
       await ref
           .read(appDataProvider.notifier)
-          .setMeta(occMetaKey(oneOffId), jsonEncode({...p.j, 'done': [...d]}));
+          .setMeta(
+            occMetaKey(oneOffId),
+            jsonEncode({
+              ...p.j,
+              'done': [...d],
+            }),
+          );
     }
 
     final person = data.people.where((x) => x.id == p.personId).firstOrNull;
@@ -854,7 +886,7 @@ class OccasionDetails extends ConsumerWidget {
                 case final note?)
               Padding(
                 padding: const EdgeInsets.only(top: 6, bottom: 2),
-                child: _FastNote(note),
+                child: NoteBox(note),
               ),
           if (seriesOf(data.meta, oneOffId) case final sr?)
             Text(

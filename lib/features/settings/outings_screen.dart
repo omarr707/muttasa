@@ -108,14 +108,17 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
               SettingsRow(
                 icon: Icons.schedule,
                 title: 'إلى',
-                value: fmtTime(o.windowEnd),
+                value: o.windowEnd <= o.windowStart
+                    ? '${fmtTime(o.windowEnd)} (بعد نص الليل)'
+                    : fmtTime(o.windowEnd),
                 onTap: () async {
                   final t = await pickTime(
                     context,
                     initial: o.windowEnd,
                     title: 'إلى',
                   );
-                  if (t != null && t > o.windowStart) {
+                  // بعد نص الليل لين 6 الصبح = سهرة.
+                  if (t != null && (t > o.windowStart || t <= 6 * 60)) {
                     set(o.copyWith(windowEnd: t));
                   }
                 },
@@ -151,6 +154,28 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
               style: T.meta.copyWith(color: c.muted),
             ),
           ),
+          if ((o.windowEnd <= o.windowStart
+                  ? o.windowEnd + minutesPerDay
+                  : o.windowEnd) >
+              ref.watch(engineProvider).bedtime)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.nights_stay_outlined, size: 16, color: c.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      o.suggested
+                          ? 'الفترة تعدّي موعد نومك. لو ثبّتها يومها، نحجزها كلها ونأخّر نومك لبعدها.'
+                          : 'سهرة: نحجزها من بدايتها لآخرها، ونأخّر نومك لبعدها، وبكرة نأخّر صحيانك بنفس مدة نومك (قبل دوامك).',
+                      style: T.meta.copyWith(color: c.muted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (_tab == OutingKind.shopping) ...[
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),

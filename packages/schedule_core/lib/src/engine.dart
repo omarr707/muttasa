@@ -215,11 +215,64 @@ class ScheduleEngine {
     return s >= _p.wake ? s : s + minutesPerDay;
   }
 
-  /// وقت النوم ليوم بعينه: لرمضان وقت نوم خاص.
-  int bedtimeOn(Day d) {
+  /// وقت النوم ليوم بعينه: لرمضان وقت نوم خاص، والسهرة تأخّره.
+  int bedtimeOn(Day d) => lateNightOn(d)?.bed ?? _baseBedOn(d);
+
+  int _baseBedOn(Day d) {
     if (!contextFor(d).ramadan) return bedtime;
     final s = _season.ramadanSleep;
     return s >= _p.wake ? s : s + minutesPerDay;
+  }
+
+  /// طلعة ثابتة (أو ثبّتها اليوم) وقتها يعدّي موعد النوم: سهرة.
+  /// ترجع (البداية، النهاية) والنهاية ممكن بعد نص الليل.
+  (int, int)? lateOuting(OutingConfig o, Day d) {
+    if (outingDay(o, d) != d) return null;
+    final start = o.windowStart;
+    final end = o.windowEnd <= start
+        ? o.windowEnd + minutesPerDay
+        : o.windowEnd;
+    if (end <= _baseBedOn(d)) return null;
+    if (o.suggested && _override(d, o.itemKey)?.start == null) return null;
+    return (_override(d, o.itemKey)?.start ?? start, end);
+  }
+
+  /// السهرة: مناسبة أو طلعة أو مشوار يعدّي موعد النوم، فالنوم بعده.
+  /// لو تخلص قريب من الفجر: تصلي الفجر وتنام.
+  ({int bed, int end, String title})? lateNightOn(Day d) {
+    final base = _baseBedOn(d);
+    int? end;
+    String? title;
+    void consider(int s, int e, String t) {
+      // الشي اللي يبدأ الصبح الباكر مو سهرة.
+      if (s < 12 * 60 || e <= base) return;
+      final cap = base + 10 * 60;
+      final x = e > cap ? cap : e;
+      if (end == null || x > end!) {
+        end = x;
+        title = t;
+      }
+    }
+
+    for (final o in input.oneOffs) {
+      if (o.date != d || o.kind == OneOffKind.reminder || o.start == null) {
+        continue;
+      }
+      if (_override(d, o.itemKey)?.off == true) continue;
+      consider(o.start!, o.start! + o.duration, o.title);
+    }
+    for (final o in input.contacts.outings) {
+      final late = lateOuting(o, d);
+      if (late == null || _override(d, o.itemKey)?.off == true) continue;
+      consider(late.$1, late.$2, o.kind.label);
+    }
+    if (end == null) return null;
+    var bed = end! + 15;
+    if (_p.islam) {
+      final fajr = prayersFor(d.next).fajr + minutesPerDay;
+      if (end! >= fajr - 90 && end! < fajr + 20) bed = fajr + 25;
+    }
+    return (bed: ((bed + 4) ~/ 5) * 5, end: end!, title: title!);
   }
 
   /// فترات الدوام ليوم [d] بعد المواسم والأوضاع. فارغة = لا دوام.
@@ -330,6 +383,34 @@ class ScheduleEngine {
     return WorkPeriod(start, end, breakStart: bs, breakEnd: be);
   }
 
+  /// الصحيان بعد سهرة: نفس مدة نومك المعتادة من وقت النوم الجديد،
+  /// وقبل الدوام (والطريق) أو أي موعد ثابت بنص ساعة على الأقل.
+  int _lateWake(Day d, int lateBed, int normalWake) {
+    final usual = (normalWake + minutesPerDay - _baseBedOn(d.prev)).clamp(
+      6 * 60,
+      9 * 60,
+    );
+    var w = lateBed + usual;
+    if (w <= normalWake) return normalWake;
+    var cap = 13 * 60;
+    final work = _ruleOfKind<WorkConfig>(rulesOn(d));
+    if (work != null && _override(d, 'work')?.off != true) {
+      final ps = workPeriodsOn(d, work);
+      if (ps.isNotEmpty) {
+        final c = ps.first.start - (work.hasCommute ? work.commuteTo : 0) - 45;
+        if (c < cap) cap = c;
+      }
+    }
+    for (final o in input.oneOffs) {
+      if (o.date != d || o.start == null || o.kind == OneOffKind.reminder) {
+        continue;
+      }
+      if (o.start! >= normalWake && o.start! - 45 < cap) cap = o.start! - 45;
+    }
+    if (w > cap) w = cap;
+    return w < normalWake ? normalWake : (w ~/ 5) * 5;
+  }
+
   /// نهاية وردية الأمس إن عبرت منتصف الليل.
   int? _nightTail(Day d) {
     final y = d.prev;
@@ -389,9 +470,14 @@ class ScheduleEngine {
         : baseWake;
     // بعد وردية ليلية يبدأ اليوم من صحيان نوم النهار، فالنوافذ تبدأ منه.
     final tail = _nightTail(d);
-    final wake = tail == null
+    // سهرة أمس: النوم تأخّر، فالصحيان يتأخّر بنفس مدة نومك (قبل دوامك).
+    final late = tail == null ? lateNightOn(d.prev) : null;
+    final lateTail = late == null ? null : late.end - minutesPerDay;
+    final wake = tail != null
+        ? tail + 30 + _p.shiftSleep.clamp(3 * 60, 10 * 60)
+        : late == null
         ? nightWake
-        : tail + 30 + _p.shiftSleep.clamp(3 * 60, 10 * 60);
+        : _lateWake(d, late.bed - minutesPerDay, nightWake);
     final bed = bedtimeOn(d);
     final busy = <Busy>[];
     final fixed = <PlanItem>[];
@@ -809,6 +895,25 @@ class ScheduleEngine {
     }
     items.addAll(fixed);
     items.addAll(info);
+    // ذيل سهرة أمس بعد نص الليل: يطلع أول اليوم بدل النوم.
+    if (late != null && lateTail != null && lateTail > 0) {
+      items.add(
+        PlanItem(
+          key: 'late#tail',
+          ruleKey: 'late',
+          kind: ItemKind.event,
+          title: late.title,
+          subtitle: 'سهرة أمس · تنام ${fmtTime(late.bed - minutesPerDay)}',
+          icon: 'moon',
+          start: 0,
+          end: lateTail,
+          fixed: true,
+          counted: false,
+          track: TrackMode.auto,
+          category: 'events',
+        ),
+      );
+    }
 
     // 7) المرن بالترتيب.
     final queue = <_Flex>[];
@@ -2404,6 +2509,7 @@ class ScheduleEngine {
           ...input.people.where((p) => p.id == id).map((p) => p.name),
       ];
       final end = bed.clamp(0, minutesPerDay);
+      final late = lateOuting(o, d);
       // الصيام المتقطع: لو الطلعة بعد نافذة الأكل، نقولها على البطاقة.
       final fast = fastingOn(d);
       final inFast =
@@ -2420,16 +2526,22 @@ class ScheduleEngine {
           title: o.kind.label,
           subtitle: sub.isEmpty ? null : sub,
           icon: o.kind.icon,
-          duration: o.duration,
+          duration: late == null ? o.duration : late.$2 - late.$1,
           window: Window.night,
           span: Span(
             o.windowStart.clamp(wake, end),
-            o.windowEnd.clamp(wake, end),
+            // نهاية بعد نص الليل (مقترحة): لين موعد النوم.
+            (o.windowEnd <= o.windowStart ? minutesPerDay : o.windowEnd).clamp(
+              wake,
+              end,
+            ),
           ),
           preferred: o.windowStart,
           track: TrackMode.confirm,
           category: 'outings',
           isExtra: true,
+          // السهرة: محجوزة من بدايتها لآخرها، والنوم بعدها.
+          lockedStart: late?.$1,
         ),
       );
     }

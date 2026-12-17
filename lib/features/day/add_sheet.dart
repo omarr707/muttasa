@@ -27,7 +27,7 @@ import 'series.dart';
 import 'sleep_now.dart';
 import '../routine/study.dart' show StudyHubPage;
 import 'sudden.dart' show showSuddenSheet;
-import 'occasion.dart' show openOccasionPage;
+import 'occasion.dart' show openOccasionPage, lateNote, NoteBox;
 
 enum _Extra {
   list,
@@ -645,7 +645,16 @@ class _AddFormState extends ConsumerState<_AddForm> {
               final d = (e - s) % minutesPerDay;
               _duration = d == 0 ? 15 : d;
             }),
-          )
+          ),
+        if (!isReminder && _timed)
+          if (lateNote(ref.watch(engineProvider), _start, _duration)
+              case final n?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: NoteBox(n, icon: Icons.nights_stay_outlined),
+            ),
+        if (isReminder || _timed)
+          const SizedBox.shrink()
         else ...[
           Wrap(
             spacing: 6,
