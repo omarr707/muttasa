@@ -348,7 +348,7 @@ class PersonRow extends StatelessWidget {
             ),
             if (onTap != null) ...[
               const SizedBox(width: 4),
-              Icon(Icons.chevron_right, size: 18, color: c.lineStrong),
+              EnterChevron(size: 18, color: c.lineStrong),
             ],
           ],
         ),

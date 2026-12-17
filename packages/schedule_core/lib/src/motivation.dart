@@ -1,4 +1,6 @@
 import 'day.dart';
+import 'notifications.dart';
+import 'profile.dart' show NotifyKind;
 import 'engine.dart';
 import 'goals.dart';
 import 'plan.dart';
@@ -13,6 +15,8 @@ import 'badges.dart' show quitMilestones;
 // ---------------------------------------------------------------------------
 
 enum PhraseFreq {
+  /// الافتراضي: ما نرسل إلا إذا غبت عن التطبيق (بعد يومين، ثم 5، ثم 10).
+  away('لما أغيب بس'),
   daily('كل يوم'),
   everyOther('كل يومين'),
   twiceWeek('مرتين بالأسبوع');
@@ -24,13 +28,13 @@ enum PhraseFreq {
 class MotivationSettings {
   const MotivationSettings({
     this.enabled = true,
-    this.freq = PhraseFreq.daily,
-    this.minute = 8 * 60 + 30,
+    this.freq = PhraseFreq.away,
+    this.minute = 20 * 60,
   });
   final bool enabled;
   final PhraseFreq freq;
 
-  /// وقت التنبيه (الافتراضي 8:30 ص).
+  /// وقت التنبيه (الافتراضي 8 م: بعد الدوام وقبل النوم).
   final int minute;
 
   MotivationSettings copyWith({bool? enabled, PhraseFreq? freq, int? minute}) =>
@@ -44,13 +48,17 @@ class MotivationSettings {
     'enabled': enabled,
     'freq': freq.name,
     'minute': minute,
+    'v': 2,
   };
   factory MotivationSettings.fromJson(Map<String, Object?>? j) => j == null
       ? const MotivationSettings()
       : MotivationSettings(
           enabled: (j['enabled'] as bool?) ?? true,
-          freq: PhraseFreq.values.asNameMap()[j['freq']] ?? PhraseFreq.daily,
-          minute: (j['minute'] as int?) ?? 8 * 60 + 30,
+          // النسخة 2: كل الناس ينتقلون مرة وحدة لـ«لما أغيب بس».
+          freq: j['v'] == 2
+              ? PhraseFreq.values.asNameMap()[j['freq']] ?? PhraseFreq.away
+              : PhraseFreq.away,
+          minute: j['v'] == 2 ? (j['minute'] as int?) ?? 20 * 60 : 20 * 60,
         );
 }
 
@@ -107,6 +115,7 @@ const phraseLibrary = <PhraseMood, List<String>>{
 
 /// هل اليوم يوم عبارة؟
 bool phraseDue(Day d, PhraseFreq f) => switch (f) {
+  PhraseFreq.away => false,
   PhraseFreq.daily => true,
   PhraseFreq.everyOther => d.difference(const Day(2026, 1, 1)).isEven,
   PhraseFreq.twiceWeek =>
@@ -365,4 +374,47 @@ RewardTrigger? rewardTrigger(
     }
   }
   return null;
+}
+
+/// بعد كم يوم من آخر فتح للتطبيق نرسل «وحشتنا»، ثم نوقف.
+const comebackDays = [2, 5, 10];
+
+/// رسالة الغياب: مربوطة بعادة أو هدف إذا فيه، وإلا حكمة قصيرة.
+/// [n] ترتيب الرسالة (0، 1، 2) عشان ما تتكرر نفس الجملة.
+String comebackText({required int n, String? habit, String? goal}) {
+  const wisdom = [
+    'القليل الدائم خير من الكثير المنقطع. ابدأ اليوم بخطوة وحدة.',
+    'ما فات ما يرجع، بس اليوم كله لك. وش أول شي بتسويه؟',
+    'ابدأ من مكانك، بخطوة صغيرة. يومك ينتظرك في مُتَّسَع.',
+  ];
+  if (n == 0 && habit != null) {
+    return 'خطوة صغيرة اليوم أحسن من ولا شي. «$habit» ينتظرك.';
+  }
+  if (n == 1 && goal != null) {
+    return 'هدفك «$goal» أقرب مما تتوقع. افتح وشوف وين وصلت.';
+  }
+  return wisdom[n % wisdom.length];
+}
+
+/// تنبيه الغياب ليوم [d] لو هو بعد آخر فتح بيومين أو 5 أو 10.
+PlannedNotification? comebackNotification(
+  MotivationSettings m,
+  Day d, {
+  required Day? lastOpen,
+  String? habit,
+  String? goal,
+}) {
+  if (!m.enabled || m.freq != PhraseFreq.away || lastOpen == null) return null;
+  final n = comebackDays.indexOf(d.difference(lastOpen));
+  if (n < 0) return null;
+  return PlannedNotification(
+    id: notificationId(d, 'comeback'),
+    date: d,
+    minute: m.minute,
+    kind: NotifyKind.suggestions,
+    itemKey: 'comeback',
+    title: 'مُتَّسَع',
+    body: comebackText(n: n, habit: habit, goal: goal),
+    suggestion: true,
+  );
 }

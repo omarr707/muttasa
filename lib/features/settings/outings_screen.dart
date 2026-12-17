@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -57,7 +58,7 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
     );
 
     return SettingsPage(
-      title: 'الطلعات والتسوق',
+      title: 'الطلعات',
       children: [
         Text(
           'اقتراحات تدخل وقتك الفاضي، وأنت تعتمدها أو تأجلها.',
@@ -122,11 +123,10 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
             ],
           ),
           label('المدة'),
-          ChoiceChips<int>(
-            values: const [60, 90, 120, 180, 240],
-            label: fmtDuration,
-            selected: (v) => v == o.duration,
-            onSelected: (v) => set(o.copyWith(duration: v)),
+          DurationPicker(
+            value: o.duration,
+            options: const [60, 90, 120, 180, 240],
+            onChanged: (v) => set(o.copyWith(duration: v)),
           ),
           label('كم مرة؟'),
           Segmented<int>(
@@ -152,19 +152,6 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
             ),
           ),
           if (_tab == OutingKind.shopping) ...[
-            const SizedBox(height: 12),
-            const Opacity(
-              opacity: .55,
-              child: SettingsGroup(
-                children: [
-                  SettingsRow(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'ميزانية التسوق',
-                    subtitle: 'تذكير بالمبلغ قبل تطلع · لاحقًا مع ميزة المال',
-                  ),
-                ],
-              ),
-            ),
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),
               child: Row(
@@ -174,7 +161,7 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'مقاضي البيت مو اقتراح: أضفها كروتين ثابت من «روتيني» لأنها لازم تصير.',
+                      'هذي طلعة للسوق. قوائم المقاضي وميزانيتها في «حقيبتي › التسوّق».',
                       style: T.meta.copyWith(color: c.muted),
                     ),
                   ),
@@ -185,7 +172,7 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
           label('مع مين؟ (اختياري)'),
           if (people.isEmpty)
             Text(
-              'أضف أشخاصًا من الإعدادات › التواصل، وتقدر تختارهم هنا.',
+              'أضف أشخاصًا من روتيني › التواصل مع الناس، وتقدر تختارهم هنا.',
               style: T.meta.copyWith(color: c.muted),
             )
           else ...[

@@ -101,5 +101,20 @@
 		<string>fetch</string>
 		<string>processing</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.712726334857-itvimij8ncmrobqqq3n0j46hlp0e54oq</string>
+			</array>
+		</dict>
+	</array>
+	<key>GIDClientID</key>
+	<string>712726334857-itvimij8ncmrobqqq3n0j46hlp0e54oq.apps.googleusercontent.com</string>
+	<key>GIDServerClientID</key>
+	<string>712726334857-trgkks9h1kd6nb47d9sg7mvdso6c832r.apps.googleusercontent.com</string>
 </dict>
 </plist>

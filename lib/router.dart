@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'features/bag/bag_screen.dart';
 import 'features/day/day_screen.dart';
 import 'features/lists/task_lists.dart';
 import 'features/night/night_page.dart';
@@ -43,6 +44,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             NightPage(evening: s.uri.queryParameters['evening'] == '1'),
       ),
       GoRoute(path: '/lists', builder: (_, _) => const MyListsScreen()),
+      // الإعدادات صفحة فوق (من أيقونة ⚙︎) بدل تبويب.
+      GoRoute(
+        path: '/settings',
+        builder: (_, _) => const SettingsScreen(),
+      ),
       GoRoute(path: '/goals', redirect: (_, _) => '/progress'),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
@@ -51,9 +57,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/day',
-                builder: (_, s) =>
-                    DayScreen(focusKey: s.uri.queryParameters['focus']),
+                builder: (_, s) => DayScreen(
+                  focusKey: s.uri.queryParameters['focus'],
+                  focusNonce: s.uri.queryParameters['n'],
+                ),
               ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/bag', builder: (_, _) => const BagScreen()),
             ],
           ),
           StatefulShellBranch(
@@ -72,21 +85,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/settings',
-                builder: (_, _) => const SettingsScreen(),
-              ),
-            ],
-          ),
         ],
       ),
     ],
   );
 });
 
-/// أربعة تبويبات سفلية: يومي · روتيني · تقدّمي · الإعدادات.
+/// أربعة تبويبات سفلية: يومي · حقيبتي · روتيني · تقدّمي.
+/// الإعدادات أيقونة ⚙︎ فوق في كل تبويب.
 class _Shell extends StatelessWidget {
   const _Shell({required this.shell});
   final StatefulNavigationShell shell;
@@ -97,13 +103,21 @@ class _Shell extends StatelessWidget {
     bottomNavigationBar: NavigationBar(
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       selectedIndex: shell.currentIndex,
-      onDestinationSelected: (i) =>
-          shell.goBranch(i, initialLocation: i == shell.currentIndex),
+      onDestinationSelected: (i) {
+        // تغيّر التبويب = يختفي شريط «تراجع» اللي كان.
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        shell.goBranch(i, initialLocation: i == shell.currentIndex);
+      },
       destinations: const [
         NavigationDestination(
           icon: Icon(Icons.calendar_today_outlined),
           selectedIcon: Icon(Icons.calendar_today),
           label: 'يومي',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.work_outline),
+          selectedIcon: Icon(Icons.work),
+          label: 'حقيبتي',
         ),
         NavigationDestination(
           icon: Icon(Icons.tune_outlined),
@@ -114,11 +128,6 @@ class _Shell extends StatelessWidget {
           icon: Icon(Icons.insights_outlined),
           selectedIcon: Icon(Icons.insights),
           label: 'تقدّمي',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.settings_outlined),
-          selectedIcon: Icon(Icons.settings),
-          label: 'الإعدادات',
         ),
       ],
     ),

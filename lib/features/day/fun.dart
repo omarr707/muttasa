@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -138,11 +139,9 @@ class _FunSheetState extends ConsumerState<_FunSheet> {
               ),
             ),
             const FieldLabel('المدة'),
-            Segmented<int>(
-              values: const [30, 60, 90, 120],
-              labels: const ['نص ساعة', 'ساعة', 'ساعة ونص', 'ساعتين'],
-              selected: _duration,
-              small: true,
+            DurationPicker(
+              value: _duration,
+              options: const [30, 60, 90, 120, 180],
               onChanged: (v) => setState(() => _duration = v),
             ),
             const FieldLabel('متى؟'),

@@ -175,7 +175,7 @@ class QuitSection extends ConsumerWidget {
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right, color: c.lineStrong),
+                EnterChevron(color: c.lineStrong),
               ],
             ),
           ),
@@ -260,7 +260,7 @@ class _QuitCard extends ConsumerWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: c.lineStrong),
+            EnterChevron(color: c.lineStrong),
           ],
         ),
       ),
@@ -1202,7 +1202,7 @@ class _UrgeSheetState extends ConsumerState<_UrgeSheet>
             PrimaryButton(
               label: _running
                   ? 'عدّت الرغبة'
-                  : (_saved != null ? 'تم' : 'ابدأ'),
+                  : (_saved != null ? 'تمّ' : 'ابدأ'),
               onPressed: _running
                   ? _passed
                   : (_saved != null ? () => Navigator.pop(context) : _start),
@@ -1269,74 +1269,58 @@ Future<void> showSlipSheet(
           title: Text(title, style: T.label),
           subtitle: Text(sub, style: T.meta.copyWith(color: c.muted)),
         );
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SheetHeader(
-                  'صارت زلّة؟ عادي، نكمل',
-                  subtitle:
-                      'سجّلها عشان نعرف وقتها ونجهّز لك بديلًا فيه المرة الجاية.',
-                ),
-                if (q.kind == QuitKind.smoking) ...[
-                  const FieldLabel('كم سيجارة؟'),
-                  Row(
-                    children: [
-                      IconButton.outlined(
-                        tooltip: 'أقل',
-                        onPressed: count > 1
-                            ? () => setState(() => count--)
-                            : null,
-                        icon: const Icon(Icons.remove),
-                      ),
-                      SizedBox(
-                        width: 48,
-                        child: Text(
-                          nums('$count'),
-                          textAlign: TextAlign.center,
-                          style: T.section.copyWith(fontSize: 17),
-                        ),
-                      ),
-                      IconButton.outlined(
-                        tooltip: 'أكثر',
-                        onPressed: () => setState(() => count++),
-                        icon: const Icon(Icons.add),
-                      ),
-                    ],
+        return FormSheet(
+          title: 'صارت زلّة؟ عادي، نكمل',
+          subtitle: 'سجّلها عشان نعرف وقتها ونجهّز لك بديلًا فيه المرة الجاية.',
+          saveLabel: 'سجّل',
+          onSave: () => Navigator.pop(ctx, true),
+          children: [
+            if (q.kind == QuitKind.smoking) ...[
+              const FieldLabel('كم سيجارة؟'),
+              Row(
+                children: [
+                  IconButton.outlined(
+                    tooltip: 'أقل',
+                    onPressed: count > 1 ? () => setState(() => count--) : null,
+                    icon: const Icon(Icons.remove),
+                  ),
+                  SizedBox(
+                    width: 48,
+                    child: Text(
+                      nums('$count'),
+                      textAlign: TextAlign.center,
+                      style: T.section.copyWith(fontSize: 17),
+                    ),
+                  ),
+                  IconButton.outlined(
+                    tooltip: 'أكثر',
+                    onPressed: () => setState(() => count++),
+                    icon: const Icon(Icons.add),
                   ),
                 ],
-                const FieldLabel('وش كان معها؟'),
-                ChoiceChips<String>(
-                  values: _causes,
-                  label: (s) => s,
-                  selected: (s) => s == cause,
-                  onSelected: (s) =>
-                      setState(() => cause = cause == s ? null : s),
-                ),
-                const SizedBox(height: 8),
-                option(_After.same, 'أكمل نفس الخطة', 'بكرة يوم جديد'),
-                option(
-                  _After.alt,
-                  'أضف بديلًا في هذا الوقت',
-                  'مشي 5 دقائق الساعة ${fmtTime(altAt)}',
-                ),
-                if (canEase)
-                  option(
-                    _After.ease,
-                    'خفّف الخطة هالأسبوع',
-                    'نرجع خطوة في التخفيف التدريجي',
-                  ),
-                const SizedBox(height: 12),
-                PrimaryButton(
-                  label: 'سجّل',
-                  onPressed: () => Navigator.pop(ctx, true),
-                ),
-              ],
+              ),
+            ],
+            const FieldLabel('وش كان معها؟'),
+            ChoiceChips<String>(
+              values: _causes,
+              label: (s) => s,
+              selected: (s) => s == cause,
+              onSelected: (s) => setState(() => cause = cause == s ? null : s),
             ),
-          ),
+            const SizedBox(height: 8),
+            option(_After.same, 'أكمل نفس الخطة', 'بكرة يوم جديد'),
+            option(
+              _After.alt,
+              'أضف بديلًا في هذا الوقت',
+              'مشي 5 دقائق الساعة ${fmtTime(altAt)}',
+            ),
+            if (canEase)
+              option(
+                _After.ease,
+                'خفّف الخطة هالأسبوع',
+                'نرجع خطوة في التخفيف التدريجي',
+              ),
+          ],
         );
       },
     ),

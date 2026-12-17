@@ -78,8 +78,16 @@ int? firstFreeAfter(
   int after, {
   String? ignoreKey,
   List<Busy>? extra,
+  Set<String> passThrough = const {},
+  bool passWork = false,
 }) {
-  final busy = [...plan.busy, ...?extra];
+  final busy = [
+    for (final b in plan.busy)
+      if (!(passWork && b.kind == BusyKind.work) &&
+          (b.key == null || !passThrough.contains(b.key)))
+        b,
+    ...?extra,
+  ];
   final end = plan.bedtime.clamp(0, minutesPerDay);
   for (var t = ((after + 4) ~/ 5) * 5; t + duration <= end; t += 5) {
     if (ScheduleEngine.isFree(busy, t, t + duration, ignoreKey: ignoreKey)) {
@@ -145,8 +153,22 @@ RearrangeResult rearrangeDay(DayPlan plan, int now) {
 }
 
 /// «أجّل ساعة»: أول فراغ بعد ساعة من الآن.
-int? postponeHourSlot(DayPlan plan, PlanItem item, int now) =>
-    firstFreeAfter(plan, item.duration, now + 60, ignoreKey: item.key);
+///
+/// الإطارات الأب (الدوام وما يشبهه) ما تحجز: المؤجَّل يدخل داخلها كبند فرعي
+/// بدل ما ينزل لبعد نهايتها. [frameKeys] مفاتيح هالإطارات.
+int? postponeHourSlot(
+  DayPlan plan,
+  PlanItem item,
+  int now, {
+  Set<String> frameKeys = const {},
+}) => firstFreeAfter(
+  plan,
+  item.duration,
+  now + 60,
+  ignoreKey: item.key,
+  passThrough: frameKeys,
+  passWork: true,
+);
 
 /// «أجّل لبكرة»: لا يتكرر إذا العنصر موجود أصلًا بكرة.
 bool needsCarry(ScheduleEngine engine, PlanItem item, Day from) {

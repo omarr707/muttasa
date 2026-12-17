@@ -222,6 +222,8 @@ class Repository {
   Future<void> saveSettings(AppSettings s) =>
       setKv('settings', jsonEncode(s.toJson()));
   Future<void> setMeta(String key, String value) => setKv('meta.$key', value);
+  Future<void> deleteMeta(String key) =>
+      (db.delete(db.kvEntries)..where((t) => t.key.equals('meta.$key'))).go();
 
   Future<void> upsertRule(Rule r) => db
       .into(db.ruleRows)
@@ -239,7 +241,11 @@ class Repository {
 
   Future<void> deleteRule(String id) =>
       (db.update(db.ruleRows)..where((t) => t.id.equals(id))).write(
-        RuleRowsCompanion(deletedAt: Value(_now), updatedAt: Value(_now)),
+        RuleRowsCompanion(
+          deletedAt: Value(_now),
+          updatedAt: Value(_now),
+          deviceId: Value(deviceId),
+        ),
       );
 
   Future<void> upsertOneOff(OneOff o) => db
@@ -256,7 +262,11 @@ class Repository {
 
   Future<void> deleteOneOff(String id) =>
       (db.update(db.oneOffRows)..where((t) => t.id.equals(id))).write(
-        OneOffRowsCompanion(deletedAt: Value(_now), updatedAt: Value(_now)),
+        OneOffRowsCompanion(
+          deletedAt: Value(_now),
+          updatedAt: Value(_now),
+          deviceId: Value(deviceId),
+        ),
       );
 
   Future<void> upsertOverride(DayOverride o) => db
@@ -277,7 +287,11 @@ class Repository {
       (db.update(
         db.overrideRows,
       )..where((t) => t.id.equals(recordKey(date, itemKey)))).write(
-        OverrideRowsCompanion(deletedAt: Value(_now), updatedAt: Value(_now)),
+        OverrideRowsCompanion(
+          deletedAt: Value(_now),
+          updatedAt: Value(_now),
+          deviceId: Value(deviceId),
+        ),
       );
 
   Future<void> upsertCarry(CarryOver c) => db
@@ -294,7 +308,11 @@ class Repository {
 
   Future<void> deleteCarry(String id) =>
       (db.update(db.carryRows)..where((t) => t.id.equals(id))).write(
-        CarryRowsCompanion(deletedAt: Value(_now), updatedAt: Value(_now)),
+        CarryRowsCompanion(
+          deletedAt: Value(_now),
+          updatedAt: Value(_now),
+          deviceId: Value(deviceId),
+        ),
       );
 
   /// الكتابة idempotent على (date, itemKey): لا تسجيل مزدوج.
@@ -318,7 +336,11 @@ class Repository {
       (db.update(
         db.logRows,
       )..where((t) => t.id.equals(recordKey(date, itemKey)))).write(
-        LogRowsCompanion(deletedAt: Value(_now), updatedAt: Value(_now)),
+        LogRowsCompanion(
+          deletedAt: Value(_now),
+          updatedAt: Value(_now),
+          deviceId: Value(deviceId),
+        ),
       );
 
   Future<void> batchLogs(Iterable<ItemLog> logs) async {

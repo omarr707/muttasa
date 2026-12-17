@@ -215,7 +215,11 @@ class SubItem {
   final int? minutes;
 }
 
-enum LineKind { water, stand, breathe, custom, sleep }
+enum LineKind { water, stand, breathe, custom, sleep, med, commute }
+
+/// مفتاح سطر الطريق: `commute:to:drive` أو `commute:back:ride`.
+String commuteLineKey(bool to, CommuteMode m) =>
+    'commute:${to ? 'to' : 'back'}:${m.name}';
 
 /// الخطوط الخفيفة: لا تحجز وقتًا ولا تُحسب.
 class ReminderLine {
@@ -225,12 +229,46 @@ class ReminderLine {
     required this.minute,
     required this.title,
     this.done = false,
+    this.skipped = false,
+    this.subtitle,
+    this.sound,
+    this.important = false,
+    this.renag = false,
+    this.hideName = false,
   });
   final String key;
   final LineKind kind;
   final int minute;
   final String title;
   final bool done;
+
+  /// «تخطيت» (الدواء): خلص بدون ما ينعد.
+  final bool skipped;
+  final String? subtitle;
+
+  /// ملف صوت التنبيه (الدواء)، أو null للافتراضي.
+  final String? sound;
+
+  /// ما يسكت مع النوم المؤقت والقيلولة.
+  final bool important;
+
+  /// الدواء: تذكير ثاني بعد 10 د، وإخفاء الاسم في القفل.
+  final bool renag;
+  final bool hideName;
+
+  ReminderLine at(int m) => ReminderLine(
+    key: key,
+    kind: kind,
+    minute: m,
+    title: title,
+    done: done,
+    skipped: skipped,
+    subtitle: subtitle,
+    sound: sound,
+    important: important,
+    renag: renag,
+    hideName: hideName,
+  );
 }
 
 /// تداخل بين ثابتين: يظهر شريطًا «عدّل هذا أو ذاك».

@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/contact_actions.dart';
 import '../../state/providers.dart';
+import 'occasion.dart' show occMessages, occOf;
 
 /// «اختر رسالة»: قوالب حسب العلاقة والمناسبة، تعدّلها بأسلوبك، ثم ترسلها
 /// بنفسك من واتساب أو الرسائل أو تنسخها. لا نرسل شيئًا تلقائيًا.
@@ -22,12 +23,22 @@ Future<void> showMessageSheet(
       .where((p) => p.id == item.personId)
       .firstOrNull;
   if (person == null) {
-    toast(context, 'ما لقينا الشخص. أضفه من الإعدادات › التواصل');
+    toast(context, 'ما لقينا الشخص. أضفه من روتيني › التواصل مع الناس');
     return Future.value();
   }
   final data = ref.read(appDataProvider);
   var occasion = person.occasions.where((o) => o.on(date)).firstOrNull?.kind;
-  if (occasion == null && item.title.startsWith('هنّئ')) {
+  // رسالة مربوطة بمناسبة من «+ › مناسبة»: قوالب نوعها (تهنئة، تعزية، شكر).
+  final parentKey = data.oneOffs
+      .where((o) => o.itemKey == item.key)
+      .firstOrNull
+      ?.parent;
+  final parentOcc = data.oneOffs
+      .where((o) => o.itemKey == parentKey)
+      .firstOrNull;
+  final occ = parentOcc == null ? null : occOf(data, parentOcc.id);
+  final custom = occ == null ? null : occMessages(occ.type, person.name);
+  if (custom == null && occasion == null && item.title.startsWith('هنّئ')) {
     // تهنئة مربوطة بمناسبة: نستنتج نوعها من عنوان المناسبة الأب.
     final parentKey = data.oneOffs
         .where((o) => o.itemKey == item.key)
@@ -54,6 +65,7 @@ Future<void> showMessageSheet(
         item: item,
         date: date,
         occasion: occasion,
+        templates: custom,
       ),
     ),
   );
@@ -65,7 +77,9 @@ class _MessageSheet extends ConsumerStatefulWidget {
     required this.item,
     required this.date,
     this.occasion,
+    this.templates,
   });
+  final List<String>? templates;
   final Person person;
   final PlanItem item;
   final Day date;
@@ -75,7 +89,7 @@ class _MessageSheet extends ConsumerStatefulWidget {
 }
 
 class _MessageSheetState extends ConsumerState<_MessageSheet> {
-  late final List<String> _templates = messageTemplates(
+  late final List<String> _templates = widget.templates ?? messageTemplates(
     widget.person,
     widget.item.start,
     occasion: widget.occasion,
@@ -99,7 +113,10 @@ class _MessageSheetState extends ConsumerState<_MessageSheet> {
     );
     if (!mounted) return;
     if (!ok) {
-      toast(context, 'أضف رقم ${widget.person.name} من الإعدادات');
+      toast(
+        context,
+        'أضف رقم ${widget.person.name} من روتيني › التواصل مع الناس',
+      );
       return;
     }
     setState(() => _sent = true);

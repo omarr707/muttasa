@@ -218,7 +218,7 @@ class Wordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: height,
-    width: height * 344 / 124,
+    width: height * 2570 / 1501,
     child: SceneArt(
       'wm',
       vars: {'mk': color ?? context.c.accent},
@@ -293,4 +293,22 @@ class _MiniLoaderState extends State<MiniLoader>
       ),
     );
   }
+}
+
+/// التحميل في كل التطبيق: الشعار نفسه، صفوفه تضيء من فوق لتحت.
+class LogoLoader extends StatelessWidget {
+  const LogoLoader({super.key, this.size = 22, this.color});
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'جاري التحميل',
+    child: LogoMark(
+      size: size,
+      color: color,
+      center: context.c.coral,
+      motion: LogoMotion.loader,
+    ),
+  );
 }

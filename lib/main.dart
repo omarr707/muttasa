@@ -14,18 +14,23 @@ import 'data/database.dart';
 import 'data/defaults.dart';
 import 'data/repository.dart';
 import 'services/background.dart';
+import 'services/cloud/cloud.dart';
+import 'features/settings/feedback_sheet.dart' show appVersion;
 import 'services/crash_log.dart';
 import 'services/notifications.dart';
 import 'state/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await CrashLog.init();
-  final overrides = await boot();
-  await NotificationService.instance.init();
-  await registerBackgroundRefresh();
+  await runWithCrashReports(release: 'muttasa@$appVersion', () async {
+    await CrashLog.init();
+    final overrides = await boot();
+    await NotificationService.instance.init();
+    await registerBackgroundRefresh();
+    await initCloud();
 
-  runApp(ProviderScope(overrides: overrides, child: const MuttasaApp()));
+    runApp(ProviderScope(overrides: overrides, child: const MuttasaApp()));
+  });
 }
 
 /// يجهّز المنطقة الزمنية وقاعدة البيانات (للتطبيق ولمهمة الخلفية).

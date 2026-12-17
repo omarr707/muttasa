@@ -192,10 +192,13 @@ void main() {
   });
 
   test('صيغة الوقت: الفترة تُكتب مرة واحدة، والأرقام حسب الإعداد', () {
-    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '5:19 – 5:39 ص');
-    expect(fmtRange(11 * 60 + 48, 12 * 60 + 33), '11:48 ص – 12:33 م');
+    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '5:19\u00A0–\u00A05:39\u00A0ص');
+    expect(
+      fmtRange(11 * 60 + 48, 12 * 60 + 33),
+      '11:48\u00A0ص –\u00A012:33\u00A0م',
+    );
     useArabicDigits = true;
-    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '٥:١٩ – ٥:٣٩ ص');
+    expect(fmtRange(5 * 60 + 19, 5 * 60 + 39), '٥:١٩\u00A0–\u00A0٥:٣٩\u00A0ص');
     expect(fmtCount(2, 8), '٢ من ٨');
     useArabicDigits = false;
   });
@@ -264,5 +267,67 @@ void main() {
       final end = entry.value + it.duration;
       expect(end <= to || entry.value >= to + first.duration, isTrue);
     }
+  });
+
+  test('الوالدين نفس اليوم بطاقة وحدة، والحد اليومي يشملهم', () {
+    Person parent(String id, String name) => Person(
+      id: id,
+      name: name,
+      relation: Relation.parent,
+      addedAt: const Day(2026, 11, 1),
+      freq: const ContactEvery.weekly(),
+      times: 4,
+      ways: const {ContactWay.call, ContactWay.message, ContactWay.visit},
+      visitDay: DateTime.friday,
+    );
+    final ps = [
+      parent('m', 'أمي'),
+      parent('d', 'أبوي'),
+      for (var i = 0; i < 5; i++)
+        Person(
+          id: 'f$i',
+          name: 'صديق $i',
+          relation: Relation.friend,
+          addedAt: const Day(2026, 11, 1),
+          freq: const ContactEvery.weekly(),
+        ),
+    ];
+    final base = withContacts();
+    final e = ScheduleEngine(
+      EngineInput(
+        profile: base.profile,
+        settings: base.settings,
+        rules: base.rules,
+        people: ps,
+        contacts: cfg,
+        prayers: base.prayers,
+        today: base.today,
+        nowMinute: 0,
+      ),
+    );
+    for (var i = 0; i < 7; i++) {
+      final d = sat.add(i);
+      final items = e
+          .day(d)
+          .items
+          .where((x) => x.kind == ItemKind.contact)
+          .toList();
+      // الوالدين ما يجون بطاقتين اتصال أو زيارة بنفس اليوم.
+      final calls = items.where(
+        (x) => x.key == 'contact:m' || x.key == 'contact:d',
+      );
+      expect(
+        calls.where((x) => x.icon != 'message').length,
+        lessThan(2),
+        reason: d.key,
+      );
+      final cards = {
+        for (final x in items)
+          x.key == 'contact:m' || x.key == 'contact:d' ? 'parents' : x.key,
+      };
+      expect(cards.length, lessThanOrEqualTo(cfg.maxPerDay + 1), reason: d.key);
+    }
+    final fri = e.day(sat.add(6));
+    expect(fri.byKey('contact:m+d')?.title, 'زُر أمي وأبوي');
   });
 }
