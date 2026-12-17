@@ -908,11 +908,17 @@ class ScheduleEngine {
           mealFlex.removeWhere((f) => f.key == 'meal:breakfast');
         }
         final ew = fast.eatWindow;
-        mealFlex.sort(
-          (a, b) => (a.preferred ?? a.window.index * 300).compareTo(
-            b.preferred ?? b.window.index * 300,
-          ),
-        );
+        // ترتيبها الطبيعي باليوم (الفطور ثم الغداء ثم العشاء).
+        int natural(_Flex f) =>
+            f.preferred ??
+            switch (f.window) {
+              Window.afterFajr => 6 * 60,
+              Window.morning => 8 * 60,
+              Window.any => 13 * 60,
+              Window.afternoon => 16 * 60,
+              Window.night => 20 * 60,
+            };
+        mealFlex.sort((a, b) => natural(a).compareTo(natural(b)));
         final n = mealFlex.length;
         for (var k = 0; k < n; k++) {
           final f = mealFlex[k];
@@ -925,7 +931,20 @@ class ScheduleEngine {
           f.dropIfNoRoom = true;
           f.preferred = n == 1
               ? ew.start
-              : ew.start + ((ew.end - 30 - ew.start) * k ~/ (n - 1));
+              : ew.start + ((ew.end - f.duration - ew.start) * k ~/ (n - 1));
+          f.nearest = true;
+          // الاسم حسب مكانها في نافذة الأكل، مو حسب وقتها المعتاد
+          // (ما يصير «العشاء» الساعة 12 الظهر).
+          if (n > 1) {
+            f.retitle = k == 0
+                ? 'أول وجبة'
+                : (k == n - 1 ? 'آخر وجبة' : 'وجبة');
+            f.resubtitle = k == 0
+                ? 'تفتح صيامك · ${f.title}'
+                : (k == n - 1
+                      ? 'قبل ما يبدأ صيامك ${fmtTime(ew.end % minutesPerDay)}'
+                      : f.title);
+          }
         }
       }
       if (fast == null) {
@@ -1202,6 +1221,7 @@ class ScheduleEngine {
         f.duration,
         w,
         f.preferred,
+        nearest: f.nearest,
       );
       if (t == null && f.overWork) {
         // ما لقى مكان داخل الدوام: يرجع لوقته المعتاد.
@@ -1252,8 +1272,8 @@ class ScheduleEngine {
           key: f.key,
           ruleKey: f.ruleKey,
           kind: f.kind,
-          title: f.title,
-          subtitle: f.subtitle,
+          title: f.retitle ?? f.title,
+          subtitle: f.resubtitle ?? f.subtitle,
           icon: f.icon,
           start: e.value,
           end: e.value + f.duration,
@@ -1864,7 +1884,13 @@ class ScheduleEngine {
   }
 
   /// البحث بخطوة 5 دقائق: من الوقت المفضل داخل النافذة، ثم من أول النافذة.
-  static int? _search(List<Busy> busy, int dur, Span w, int? preferred) {
+  static int? _search(
+    List<Busy> busy,
+    int dur,
+    Span w,
+    int? preferred, {
+    bool nearest = false,
+  }) {
     // نافذة مقلوبة (مثلًا الصباح كله داخل نوم النهار بعد الوردية).
     if (w.end <= w.start) return null;
     int align(int m) => ((m + _step - 1) ~/ _step) * _step;
@@ -1872,6 +1898,21 @@ class ScheduleEngine {
     final pref = preferred == null
         ? ws
         : align(preferred.clamp(w.start, w.end));
+    if (nearest) {
+      // الأقرب للوقت المفضل، قبله أو بعده.
+      for (var k = 0; ; k++) {
+        final after = pref + k * _step;
+        final before = pref - k * _step;
+        if (after + dur > w.end && before < ws) break;
+        if (after + dur <= w.end && isFree(busy, after, after + dur)) {
+          return after;
+        }
+        if (k > 0 && before >= ws && isFree(busy, before, before + dur)) {
+          return before;
+        }
+      }
+      return null;
+    }
     for (var t = pref; t + dur <= w.end; t += _step) {
       if (isFree(busy, t, t + dur)) return t;
     }
@@ -2344,12 +2385,21 @@ class ScheduleEngine {
           ...input.people.where((p) => p.id == id).map((p) => p.name),
       ];
       final end = bed.clamp(0, minutesPerDay);
+      // الصيام المتقطع: لو الطلعة بعد نافذة الأكل، نقولها على البطاقة.
+      final fast = fastingOn(d);
+      final inFast =
+          fast != null &&
+          (o.windowStart >= fast.lastMeal || o.windowEnd <= fast.firstMeal);
+      final sub = [
+        if (names.isNotEmpty) 'مع ${names.join('، ')}',
+        if (inFast) 'وقت صيامك المتقطع',
+      ].join(' · ');
       out.add(
         _Flex(
           key: o.itemKey,
           kind: ItemKind.event,
           title: o.kind.label,
-          subtitle: names.isEmpty ? null : 'مع ${names.join('، ')}',
+          subtitle: sub.isEmpty ? null : sub,
           icon: o.kind.icon,
           duration: o.duration,
           window: Window.night,
@@ -2948,6 +2998,13 @@ class _Flex {
 
   /// يسكت لو ما لقى وقت (وجبات الصيام خارج نافذة الأكل).
   bool dropIfNoRoom = false;
+
+  /// لو وقته المفضل مشغول: الأقرب له (قبله أو بعده)، مو أول النافذة.
+  bool nearest = false;
+
+  /// اسم بديل حسب السياق (وجبات الصيام المتقطع: «أول وجبة»، «آخر وجبة»).
+  String? retitle;
+  String? resubtitle;
 
   final String key;
   final String? ruleKey;

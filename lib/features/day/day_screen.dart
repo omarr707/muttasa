@@ -1591,9 +1591,15 @@ class _HabitChips extends ConsumerWidget {
         : const <QuitPlan>[];
     final shownQuit = quits.where((q) => !q.isPrivate).firstOrNull;
     final meals = plan.items.where((i) => i.kind == ItemKind.meal).toList();
-    final snackOn = ref.watch(
-      appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
-    );
+    // وقت الصيام المتقطع: ما نعرض «سناك» (ولا يذكّرك بالأكل).
+    final fastingNow =
+        date == ref.watch(todayProvider) &&
+        fastAt(plan, ref.watch(nowMinuteProvider)) != null;
+    final snackOn =
+        !fastingNow &&
+        ref.watch(
+          appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
+        );
     if (quits.isEmpty && meals.isEmpty) {
       return const SizedBox.shrink();
     }

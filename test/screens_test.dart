@@ -512,6 +512,24 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/rails_timeline.png'),
     );
+    // وقت الصيام: ما فيه «سناك»، والوجبات كلها داخل نافذة الأكل.
+    expect(find.text('سناك'), findsNothing);
+    final ctx = tester.element(find.byType(CustomScrollView).first);
+    final container = ProviderScope.containerOf(ctx);
+    final plan = container.read(dayPlanProvider(container.read(todayProvider)));
+    for (final m in plan.items.where((i) => i.kind == ItemKind.meal)) {
+      expect(m.start, greaterThanOrEqualTo(13 * 60), reason: m.title);
+    }
+    // «أكلت شي» وقت الصيام: تنبيه فوق.
+    await tester.tap(find.text('صار شي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أكلت شي'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('أنت صايم الحين'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/snack_fasting.png'),
+    );
   });
 
   testWidgets('في نفس الوقت: بطاقة وحدة', (tester) async {

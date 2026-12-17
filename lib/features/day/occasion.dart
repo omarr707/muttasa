@@ -182,6 +182,17 @@ OccType occTypeOf(String? key) =>
 
 String occMetaKey(String id) => 'occ.$id';
 
+/// المناسبة وقت الصيام المتقطع؟ (فيها أكل غالبًا) ننبّه بدل ما نسكت.
+String? occFastNote(ScheduleEngine engine, Day d, int start) {
+  final f = engine.fastingOn(d);
+  if (f == null) return null;
+  final m = start % minutesPerDay;
+  if (m >= f.firstMeal && m < f.lastMeal) return null;
+  return 'وقتها داخل صيامك المتقطع (تاكل من ${fmtTime(f.firstMeal)} '
+      'لين ${fmtTime(f.lastMeal % minutesPerDay)}). لو بتاكل فيها، '
+      'هذا اليوم ينحسب لك يوم بدون صيام، أو قدّم وجبتك قبلها.';
+}
+
 /// بطاقة مناسبة في يومي (مو «تجهّز» ولا «هنّئ»).
 bool isOccasionItem(PlanItem i) =>
     i.oneOffId != null &&
@@ -383,6 +394,11 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
           value: _time,
           onChanged: (v) => setState(() => _time = v),
         ),
+        if (occFastNote(ref.watch(engineProvider), _date, _time)
+            case final note?) ...[
+          const SizedBox(height: 8),
+          _FastNote(note),
+        ],
         RepeatField(
           label: 'تتكرر؟',
           value: _repeat,
@@ -716,6 +732,30 @@ Future<String> makeOccasion(
   return id;
 }
 
+class _FastNote extends StatelessWidget {
+  const _FastNote(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: c.amberSoft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.hourglass_bottom, size: 18, color: c.amber),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: T.meta)),
+        ],
+      ),
+    );
+  }
+}
+
 class _TypeTile extends StatelessWidget {
   const _TypeTile({
     required this.type,
@@ -809,6 +849,13 @@ class OccasionDetails extends ConsumerWidget {
               ),
             ],
           ),
+          if (p.o.start != null)
+            if (occFastNote(ref.watch(engineProvider), p.o.date, p.o.start!)
+                case final note?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 2),
+                child: _FastNote(note),
+              ),
           if (seriesOf(data.meta, oneOffId) case final sr?)
             Text(
               'تتكرر ${sr.repeat.label}',

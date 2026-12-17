@@ -7,6 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'rails.dart' show fastAt;
 
 /// تسجيل الوجبة: وين (بيتي/برّا)، وش أكلت، وكم (صغير/وسط/كبير)، وملاحظة.
 /// بدون سعرات.
@@ -167,11 +168,27 @@ Future<void> showSnackSheet(
     for (final q in quick)
       if (!count.containsKey(q)) q,
   ];
+  // الصيام المتقطع: لو الحين وقت صيام، ننبّه قبل التسجيل.
+  String? fastNote;
+  if (date == ref.read(todayProvider)) {
+    final now = ref.read(nowMinuteProvider);
+    final r = fastAt(ref.read(dayPlanProvider(date)), now);
+    if (r != null) {
+      fastNote =
+          'أنت صايم الحين، ونافذة الأكل بعد ${fmtDurShort(r.end - now)}. '
+          'لو أكلت فعلًا سجّلها، وصيامك اليوم ينحسب لين الحين.';
+    }
+  }
+  if (!context.mounted) return;
   final v = await Navigator.of(context, rootNavigator: true).push<String>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) =>
-          _SnackPage(ctrl: ctrl, past: past.take(8).toList(), ideas: ideas),
+      builder: (_) => _SnackPage(
+        ctrl: ctrl,
+        past: past.take(8).toList(),
+        ideas: ideas,
+        fastNote: fastNote,
+      ),
     ),
   );
   Future<void>.delayed(const Duration(seconds: 1), ctrl.dispose);
@@ -199,7 +216,9 @@ class _SnackPage extends StatefulWidget {
     required this.ctrl,
     required this.past,
     required this.ideas,
+    this.fastNote,
   });
+  final String? fastNote;
   final TextEditingController ctrl;
   final List<String> past;
   final List<String> ideas;
@@ -264,7 +283,27 @@ class _SnackPageState extends State<_SnackPage> {
               _size == null ? _what : '$_what · $_size',
             ),
       children: [
-        Text('تسجيل بس، بدون سعرات', style: T.meta.copyWith(color: c.muted)),
+        if (widget.fastNote case final note?)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: c.amberSoft,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.hourglass_bottom, color: c.amber),
+                const SizedBox(width: 10),
+                Expanded(child: Text(note, style: T.meta)),
+              ],
+            ),
+          )
+        else
+          Text(
+            'تسجيل بس، بدون سعرات',
+            style: T.meta.copyWith(color: c.muted),
+          ),
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
