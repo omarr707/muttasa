@@ -17,6 +17,7 @@ import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
 import 'package:muttasa/features/routine/study.dart';
 import 'package:muttasa/features/day/occasion.dart' show occOf;
+import 'package:muttasa/features/day/series.dart' show Repeat, seriesOf;
 import 'package:muttasa/features/shop/shop_model.dart' show shopListsOf;
 import 'package:muttasa/router.dart';
 import 'package:muttasa/state/providers.dart';
@@ -1833,6 +1834,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'خالد');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('كل أسبوع'));
+    await tester.pumpAndSettle();
     await shot(tester, 'occasion_new');
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
@@ -1848,6 +1851,10 @@ void main() {
     expect(p, isNotNull);
     expect(p!.prepId, isNotNull);
     expect(p.msgId, isNotNull);
+    // تتكرر كل أسبوع: مرات جاية مربوطة بسلسلتها.
+    final events = occ.where((o) => o.kind == OneOffKind.event).toList();
+    expect(events.length, greaterThan(3));
+    expect(seriesOf(data.meta, events.first.id)?.repeat, Repeat.weekly);
     expect(
       shopListsOf(data.meta).expand((l) => l.items).map((i) => i.title),
       contains('هدية أو نقوط (زواج)'),
@@ -1868,6 +1875,15 @@ void main() {
     await tester.tap(find.text('مناسبة'));
     await tester.pumpAndSettle();
     await shot(tester, 'occasion_sudden');
+    // «مرة وحدة»: تنسجّل وما تنحفظ في «رحتها قبل».
+    await tester.tap(find.text('زيارة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سجّل'));
+    await tester.pumpAndSettle();
+    final after = container.read(appDataProvider);
+    final visit = after.oneOffs.where((o) => o.note == 'sudden:occasion');
+    expect(visit, isNotEmpty);
+    expect(after.meta['sudden.once.${visit.first.id}'], '1');
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {

@@ -23,6 +23,7 @@ import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 import 'nap.dart';
 import 'remind_before.dart';
+import 'series.dart';
 import 'sleep_now.dart';
 import '../routine/study.dart' show StudyHubPage;
 import 'sudden.dart' show showSuddenSheet;
@@ -436,6 +437,9 @@ class _AddFormState extends ConsumerState<_AddForm> {
   /// التذكير في وقته: إشعار أو منبّه.
   AlertMode _alert = AlertMode.notify;
 
+  /// مرة وحدة أو تتكرر.
+  Repeat _repeat = Repeat.once;
+
   static const _methods = ['call', 'message', 'visit'];
   static const _methodLabels = {
     'call': 'اتصال',
@@ -664,6 +668,12 @@ class _AddFormState extends ConsumerState<_AddForm> {
             onChanged: (d) => setState(() => _duration = d),
           ),
         ],
+        if (!isHabit && !isContact && _parent == null)
+          RepeatField(
+            label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+            value: _repeat,
+            onChanged: (r) => setState(() => _repeat = r),
+          ),
         if (parents.isNotEmpty || widget.kind == OneOffKind.event)
           MoreOptions(
             summary: widget.kind == OneOffKind.event
@@ -804,6 +814,17 @@ class _AddFormState extends ConsumerState<_AddForm> {
     if (_before > 0) {
       await setBeforeDays(ref, beforeKeyForOneOff(o.id), _before);
     }
+    String? sid;
+    if (_repeat != Repeat.once && _parent == null) {
+      sid = await startSeries(
+        ref,
+        kind: 'oneoff',
+        repeat: _repeat,
+        from: _date,
+        firstId: o.id,
+        payload: oneOffPayload(o, alert: _alert, before: _before),
+      );
+    }
     if (widget.kind == OneOffKind.event && _congrats) {
       final cp = _congratsPerson;
       final at = (_start - 60).clamp(0, minutesPerDay - 5);
@@ -829,6 +850,14 @@ class _AddFormState extends ConsumerState<_AddForm> {
       final moves = await askReflow(context, plan, placed, placed.start);
       if (!mounted) return;
       if (moves == null) {
+        if (sid != null) {
+          await stopSeries(
+            ref,
+            sid,
+            from: _date,
+            remove: (id) => removeOneOff(ref, id),
+          );
+        }
         await ctrl.deleteOneOff(o.id);
         return;
       }
@@ -844,8 +873,9 @@ class _AddFormState extends ConsumerState<_AddForm> {
       ref.read(revealProvider.notifier).show(o.itemKey);
     }
     Navigator.pop(context);
+    final rep = sid == null ? '' : '، وتتكرر ${_repeat.label}';
     if (widget.kind == OneOffKind.reminder) {
-      toast(context, 'انضاف التذكير ${fmtTime(_start)}');
+      toast(context, 'انضاف التذكير ${fmtTime(_start)}$rep');
     } else if (placed != null) {
       final conflict = plan.conflicts.any(
         (c) => c.a.key == o.itemKey || c.b.key == o.itemKey,
@@ -853,8 +883,8 @@ class _AddFormState extends ConsumerState<_AddForm> {
       toast(
         context,
         conflict
-            ? 'انضافت، لكن تتعارض مع موعد ثابت'
-            : 'انضافت ${fmtTime(placed.start)}',
+            ? 'انضافت، لكن تتعارض مع موعد ثابت$rep'
+            : 'انضافت ${fmtTime(placed.start)}$rep',
       );
     } else {
       toast(context, 'ما فيه وقت فاضي لها في هذا اليوم');

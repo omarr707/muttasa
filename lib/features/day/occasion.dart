@@ -16,6 +16,7 @@ import '../routine/study.dart' show dayButton;
 import '../shop/shop_page.dart' show addItemsToShop;
 import 'alert_mode.dart';
 import 'remind_before.dart';
+import 'series.dart';
 
 // ---------------------------------------------------------------------------
 // «مناسبة»: زواج، ملكة، تخرّج، مولود، عزيمة، زيارة، عزاء، عيد، حفلة.
@@ -293,6 +294,10 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
   late Set<String> _prep = {...?widget.edit?.prep};
   late bool _msg = widget.edit == null || widget.edit!.msgId != null;
   bool _toShop = true;
+  late Repeat _repeat = widget.edit == null
+      ? Repeat.once
+      : (seriesOf(ref.read(appDataProvider).meta, widget.edit!.o.id)?.repeat ??
+            Repeat.once);
   final _typeKey = GlobalKey();
 
   @override
@@ -331,12 +336,7 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
         if (widget.edit != null)
           IconButton(
             tooltip: 'احذف المناسبة',
-            onPressed: () async {
-              await deleteOccasion(ref, widget.edit!.o.id);
-              if (!context.mounted) return;
-              Navigator.pop(context);
-              toast(context, 'حذفنا المناسبة وتذكيراتها');
-            },
+            onPressed: _delete,
             icon: Icon(Icons.delete_outline, color: Colors.red.shade400),
           ),
       ],
@@ -382,6 +382,11 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
           label: 'الساعة',
           value: _time,
           onChanged: (v) => setState(() => _time = v),
+        ),
+        RepeatField(
+          label: 'تتكرر؟',
+          value: _repeat,
+          onChanged: (r) => setState(() => _repeat = r),
         ),
         const FieldLabel('وين؟ (اختياري)'),
         TextField(
@@ -482,102 +487,71 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
     );
   }
 
+  Map<String, dynamic> _payload() => {
+    't': _type!.key,
+    'w': _who.text.trim(),
+    'p': _personId,
+    'pl': _place.text.trim(),
+    'tm': _time,
+    'prep': _prep.toList(),
+    'pb': _prepBefore,
+    'alert': _alert.name,
+    'before': _before,
+    'msg': _msg,
+  };
+
   Future<void> _save() async {
     final t = _type!;
-    final ctrl = ref.read(appDataProvider.notifier);
     final edit = widget.edit;
-    final who = _who.text.trim();
-    final place = _place.text.trim();
-    final doneBefore = edit?.done ?? const <String>{};
-    if (edit != null) await deleteOccasion(ref, edit.o.id);
-    final id = newId();
-    final title = t.key == 'other'
-        ? (who.isEmpty ? 'مناسبة' : 'مناسبة $who')
-        : who.isEmpty
-        ? t.label
-        : '${t.label} $who';
-    final o = OneOff(
-      id: id,
-      kind: OneOffKind.event,
-      title: title,
-      date: _date,
-      start: _time,
-      duration: t.duration.clamp(15, minutesPerDay - _time),
-      icon: t.iconName,
-      personId: _personId,
-      note: place.isEmpty ? null : place,
-    );
-    await ctrl.addOneOff(o);
-    String? prepId;
-    if (_prepBefore > 0 && _time - _prepBefore >= 0) {
-      final r = OneOff(
-        id: newId(),
-        kind: OneOffKind.reminder,
-        title: 'تجهّز: $title',
-        date: _date,
-        start: _time - _prepBefore,
-        duration: 5,
-        icon: t.iconName,
-        note: _prep.isEmpty ? null : _prep.join('، '),
-      );
-      await ctrl.addOneOff(r);
-      prepId = r.id;
-      if (_alert != AlertMode.notify) {
-        await setAlertMode(ref, r.itemKey, _alert);
+    final today = ref.read(todayProvider);
+    final payload = _payload();
+    // تعديل مرة من سلسلة: هذي بس، ولا هذي واللي بعدها؟
+    final keepDone = edit?.done ?? const <String>{};
+    if (edit != null) {
+      final s = seriesOf(ref.read(appDataProvider).meta, edit.o.id);
+      if (s != null) {
+        final all = await askSeriesScope(context, 'تعديل المناسبة');
+        if (all == null || !mounted) return;
+        if (all) {
+          await stopSeries(
+            ref,
+            s.sid,
+            from: edit.o.date,
+            remove: (id) => deleteOccasion(ref, id),
+          );
+        } else {
+          await ref
+              .read(appDataProvider.notifier)
+              .deleteMeta(seriesOfKey(edit.o.id));
+          await deleteOccasion(ref, edit.o.id);
+          // هذي بس: ما تبدأ سلسلة جديدة.
+          _repeat = Repeat.once;
+        }
+      } else {
+        await deleteOccasion(ref, edit.o.id);
       }
     }
-    String? msgId;
-    if (_msg) {
-      // التهنئة قبلها بساعة، والشكر بعدها، والتبليغ قبلها بساعتين.
-      final at = switch (t.key) {
-        'dinner' => (_time + t.duration + 30).clamp(0, minutesPerDay - 5),
-        'visit' => (_time - 120).clamp(0, minutesPerDay - 5),
-        _ => (_time - 60).clamp(0, minutesPerDay - 5),
-      };
-      final person = ref
-          .read(appDataProvider)
-          .people
-          .where((p) => p.id == _personId)
-          .firstOrNull;
-      final text = occMessages(t, who).first;
-      final m = OneOff(
-        id: newId(),
-        kind: person == null ? OneOffKind.reminder : OneOffKind.contact,
-        title: person == null
-            ? '${t.msgVerb}: $title'
-            : '${t.msgVerb} ${person.name}',
-        date: _date,
-        start: at,
-        duration: 5,
-        icon: person == null ? t.iconName : 'message',
-        personId: person?.id,
-        note: text,
-        parent: o.itemKey,
+    String id;
+    if (_repeat == Repeat.once) {
+      id = await makeOccasion(ref, payload, _date, done: keepDone);
+    } else {
+      final sid = await startSeries(
+        ref,
+        kind: 'occ',
+        repeat: _repeat,
+        from: _date.isBefore(today) ? today : _date,
+        payload: payload,
       );
-      await ctrl.addOneOff(m);
-      msgId = m.id;
-    }
-    await ctrl.setMeta(
-      occMetaKey(id),
-      jsonEncode({
-        't': t.key,
-        if (who.isNotEmpty) 'w': who,
-        'p': ?_personId,
-        'prep': _prep.toList(),
-        'done': [
-          for (final x in doneBefore)
-            if (_prep.contains(x)) x,
-        ],
-        'pb': _prepBefore,
-        'r': ?prepId,
-        'm': ?msgId,
-      }),
-    );
-    if (_alert != AlertMode.notify) {
-      await setAlertMode(ref, o.itemKey, _alert);
-    }
-    if (_before > 0) {
-      await setBeforeDays(ref, beforeKeyForOneOff(id), _before);
+      final meta = ref.read(appDataProvider).meta;
+      final first = ref
+          .read(appDataProvider)
+          .oneOffs
+          .where((o) => meta[seriesOfKey(o.id)] == sid)
+          .fold<OneOff?>(
+            null,
+            (a, o) => a == null || o.date.isBefore(a.date) ? o : a,
+          );
+      id = first?.id ?? '';
     }
     final buy = [
       for (final (p, b) in t.prep)
@@ -588,18 +562,158 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
       list = await addItemsToShop(ref, buy);
     }
     if (!mounted) return;
-    ref.read(selectedDayProvider.notifier).set(_date);
-    ref.read(revealProvider.notifier).show(o.itemKey);
+    final o = ref
+        .read(appDataProvider)
+        .oneOffs
+        .where((x) => x.id == id)
+        .firstOrNull;
+    if (o != null) {
+      ref.read(selectedDayProvider.notifier).set(o.date);
+      ref.read(revealProvider.notifier).show(o.itemKey);
+    }
+    final title = o?.title ?? t.label;
     Navigator.pop(context);
     toast(
       context,
       [
         edit == null ? 'انضافت «$title»' : 'تعدّلت «$title»',
-        if (prepId != null) 'نذكّرك تتجهّز ${fmtTime(_time - _prepBefore)}',
+        if (_repeat != Repeat.once) 'تتكرر ${_repeat.label}',
+        if (_prepBefore > 0 && _time - _prepBefore >= 0)
+          'نذكّرك تتجهّز ${fmtTime(_time - _prepBefore)}',
         if (list != null) 'والمشتريات في «$list»',
       ].join('، '),
     );
   }
+
+  Future<void> _delete() async {
+    final edit = widget.edit!;
+    final s = seriesOf(ref.read(appDataProvider).meta, edit.o.id);
+    var all = false;
+    if (s != null) {
+      final a = await askSeriesScope(context, 'حذف المناسبة');
+      if (a == null || !mounted) return;
+      all = a;
+    }
+    if (all) {
+      await stopSeries(
+        ref,
+        s!.sid,
+        from: edit.o.date,
+        remove: (id) => deleteOccasion(ref, id),
+      );
+    } else {
+      await ref.read(appDataProvider.notifier).deleteMeta(seriesOfKey(edit.o.id));
+      await deleteOccasion(ref, edit.o.id);
+    }
+    if (!mounted) return;
+    Navigator.pop(context);
+    toast(
+      context,
+      all ? 'حذفنا المناسبة وكل اللي بعدها' : 'حذفنا المناسبة وتذكيراتها',
+    );
+  }
+}
+
+/// ينشئ مرة من مناسبة (الحدث، التجهّز، الرسالة، وتفاصيلها)، ويرجع id الحدث.
+Future<String> makeOccasion(
+  WidgetRef ref,
+  Map<String, dynamic> j,
+  Day date, {
+  Set<String> done = const {},
+}) async {
+  final t = occTypeOf(j['t'] as String?);
+  final ctrl = ref.read(appDataProvider.notifier);
+  final who = (j['w'] as String?)?.trim() ?? '';
+  final place = (j['pl'] as String?)?.trim() ?? '';
+  final personId = j['p'] as String?;
+  final time = (j['tm'] as num?)?.toInt() ?? t.time;
+  final prep = [for (final x in (j['prep'] as List?) ?? const []) '$x'];
+  final prepBefore = (j['pb'] as num?)?.toInt() ?? 0;
+  final alert = AlertMode.values.asNameMap()[j['alert']] ?? AlertMode.notify;
+  final before = (j['before'] as num?)?.toInt() ?? 0;
+  final id = newId();
+  final title = t.key == 'other'
+      ? (who.isEmpty ? 'مناسبة' : 'مناسبة $who')
+      : who.isEmpty
+      ? t.label
+      : '${t.label} $who';
+  final o = OneOff(
+    id: id,
+    kind: OneOffKind.event,
+    title: title,
+    date: date,
+    start: time,
+    duration: t.duration.clamp(15, minutesPerDay - time),
+    icon: t.iconName,
+    personId: personId,
+    note: place.isEmpty ? null : place,
+  );
+  await ctrl.addOneOff(o);
+  String? prepId;
+  if (prepBefore > 0 && time - prepBefore >= 0) {
+    final r = OneOff(
+      id: newId(),
+      kind: OneOffKind.reminder,
+      title: 'تجهّز: $title',
+      date: date,
+      start: time - prepBefore,
+      duration: 5,
+      icon: t.iconName,
+      note: prep.isEmpty ? null : prep.join('، '),
+    );
+    await ctrl.addOneOff(r);
+    prepId = r.id;
+    if (alert != AlertMode.notify) await setAlertMode(ref, r.itemKey, alert);
+  }
+  String? msgId;
+  if (j['msg'] == true) {
+    // التهنئة قبلها بساعة، والشكر بعدها، والتبليغ قبلها بساعتين.
+    final at = switch (t.key) {
+      'dinner' => (time + t.duration + 30).clamp(0, minutesPerDay - 5),
+      'visit' => (time - 120).clamp(0, minutesPerDay - 5),
+      _ => (time - 60).clamp(0, minutesPerDay - 5),
+    };
+    final person = ref
+        .read(appDataProvider)
+        .people
+        .where((p) => p.id == personId)
+        .firstOrNull;
+    final m = OneOff(
+      id: newId(),
+      kind: person == null ? OneOffKind.reminder : OneOffKind.contact,
+      title: person == null
+          ? '${t.msgVerb}: $title'
+          : '${t.msgVerb} ${person.name}',
+      date: date,
+      start: at,
+      duration: 5,
+      icon: person == null ? t.iconName : 'message',
+      personId: person?.id,
+      note: occMessages(t, who).first,
+      parent: o.itemKey,
+    );
+    await ctrl.addOneOff(m);
+    msgId = m.id;
+  }
+  await ctrl.setMeta(
+    occMetaKey(id),
+    jsonEncode({
+      't': t.key,
+      if (who.isNotEmpty) 'w': who,
+      'p': ?personId,
+      'prep': prep,
+      'done': [
+        for (final x in done)
+          if (prep.contains(x)) x,
+      ],
+      'pb': prepBefore,
+      'r': ?prepId,
+      'm': ?msgId,
+    }),
+  );
+  if (alert != AlertMode.notify) await setAlertMode(ref, o.itemKey, alert);
+  if (before > 0) await setBeforeDays(ref, beforeKeyForOneOff(id), before);
+  return id;
 }
 
 class _TypeTile extends StatelessWidget {
@@ -695,6 +809,11 @@ class OccasionDetails extends ConsumerWidget {
               ),
             ],
           ),
+          if (seriesOf(data.meta, oneOffId) case final sr?)
+            Text(
+              'تتكرر ${sr.repeat.label}',
+              style: T.meta.copyWith(color: c.ink2),
+            ),
           if (p.prepBefore > 0 && p.o.start != null)
             Text(
               'التجهّز ${fmtTime(p.o.start! - p.prepBefore)}',
