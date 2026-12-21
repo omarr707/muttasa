@@ -15,6 +15,7 @@ import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/features/challenges/challenges.dart';
 import 'package:muttasa/features/routine/study.dart';
 import 'package:muttasa/features/day/occasion.dart' show occOf;
 import 'package:muttasa/features/day/series.dart' show Repeat, seriesOf;
@@ -1968,6 +1969,93 @@ void main() {
     // 11:30 م وهو في الزواج: ما ندخل وضع النوم.
     expect(find.text('زواج خالد'), findsWidgets);
     await shot(tester, 'late_wedding');
+  });
+
+  testWidgets('التحديات: المشي من سجلاتك، إنجازاتنا، وتحدي جديد', (tester) async {
+    const today = Day(2026, 11, 26);
+    ItemLog walk(Day d, int m) => ItemLog(
+      date: d,
+      itemKey: 'habit:walk',
+      status: ItemStatus.done,
+      actualSeconds: m * 60,
+      category: 'sport',
+      title: 'المشي',
+    );
+    final live = Challenge(
+      id: 'c1',
+      src: 'habit:walk',
+      title: 'المشي',
+      icon: 'walk',
+      metric: ChallengeMetric.amount,
+      target: 20,
+      unit: ChallengeUnit.minutes,
+      days: 7,
+      goal: 6,
+      start: today.add(-3),
+    );
+    final old = Challenge(
+      id: 'c0',
+      src: 'habit:walk',
+      title: 'المشي',
+      icon: 'walk',
+      metric: ChallengeMetric.days,
+      days: 7,
+      goal: 7,
+      start: today.add(-12),
+    );
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        meta: {...d.meta, challengesKey: encodeChallenges([old, live])},
+        logs: {
+          ...d.logs,
+          for (final l in [
+            for (var i = 12; i >= 6; i--) walk(today.add(-i), 30),
+            walk(today.add(-3), 25),
+            walk(today.add(-2), 10),
+          ])
+            recordKey(l.date, l.itemKey): l,
+        },
+      ),
+    );
+    // شريحة التحدي في يومي.
+    // (فوق «الحين»، فيمكن تكون خارج الشاشة.)
+    expect(
+      find.text(nums('المشي 1/6'), skipOffstage: false),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('حقيبتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التحديات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'challenges_now');
+    await tester.tap(find.text('تحدي المشي').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('يوم 4 من 7'), findsWidgets);
+    await shot(tester, 'challenge_detail');
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إنجازاتنا'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('فزت'), findsOneWidget);
+    await shot(tester, 'challenges_done');
+    await tester.tap(find.text(nums('الحالية (1)')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تحدي جديد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الماء'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'challenge_new');
+    await tester.tap(find.text('ابدأ التحدي'));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    final list = challengesOf(data.meta);
+    expect(list.length, 3);
+    expect(list.last.src, 'water');
+    expect(list.last.unit, ChallengeUnit.liters);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {

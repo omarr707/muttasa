@@ -3,6 +3,7 @@ import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import '../challenges/challenges_page.dart' show NewChallengePage;
 
 import '../../core/theme.dart';
 import '../../core/pickers.dart';
@@ -46,6 +47,7 @@ enum _Extra {
   hobby,
   home,
   carwash,
+  challenge,
 }
 
 class _Tile {
@@ -74,6 +76,12 @@ const _setup = [
   _Tile('مذاكرة', Icons.school_outlined, 'مواد واختبارات', extra: _Extra.study),
   _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
   _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
+  _Tile(
+    'تحدي',
+    Icons.emoji_events_outlined,
+    'أسبوع أو شهر على عادة',
+    extra: _Extra.challenge,
+  ),
   _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
   _Tile(
     'خطة البيت',
@@ -338,6 +346,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return pickFromLibraryGroup(context, ref, 'hobbies', 'وش هوايتك؟');
     case _Extra.home:
       return pushPage(context, const HomePlanPage());
+    case _Extra.challenge:
+      return pushPage(context, const NewChallengePage());
     case _Extra.carwash:
       return addOrEditLibraryEntry(context, ref, 'car:wash');
     case _Extra.nap:

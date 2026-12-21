@@ -20,6 +20,9 @@ import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
+import '../challenges/challenges.dart' show ChallengeProgress;
+import '../challenges/challenges_page.dart'
+    show ChallengeDetailPage, challengeProgressProvider;
 import 'add_sheet.dart';
 import 'sudden.dart' show SuddenFab, isSudden, showSuddenSheet;
 import 'breathe_sheet.dart';
@@ -1606,7 +1609,15 @@ class _HabitChips extends ConsumerWidget {
         ref.watch(
           appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
         );
-    if (quits.isEmpty && meals.isEmpty) {
+    // التحديات الشغّالة اليوم: «مشي 3/7»، وتتعلّم ✓ لما يتمّ يومها.
+    final challenges = date == today
+        ? ref
+              .watch(challengeProgressProvider)
+              .where((p) => p.todayIndex >= 0)
+              .take(3)
+              .toList()
+        : const <ChallengeProgress>[];
+    if (quits.isEmpty && meals.isEmpty && challenges.isEmpty) {
       return const SizedBox.shrink();
     }
     Widget chip({
@@ -1701,6 +1712,16 @@ class _HabitChips extends ConsumerWidget {
                 onTap: () => urgeFor(context, ref, date),
               ),
             ],
+            for (final p in challenges)
+              chip(
+                icon: Icons.emoji_events_outlined,
+                label: nums(
+                  '${p.challenge.title} ${p.met}/${p.challenge.goal}',
+                ),
+                done: p.todayMet,
+                onTap: () =>
+                    pushPage(context, ChallengeDetailPage(id: p.challenge.id)),
+              ),
           ],
         ),
       ),
