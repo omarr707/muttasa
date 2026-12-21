@@ -6,6 +6,9 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/widgets.dart';
 import '../../services/plus.dart' show plusUnlockedProvider;
 import '../../state/providers.dart';
+import '../challenges/challenges.dart' show challengesOf;
+import '../challenges/challenges_page.dart' show openChallenges;
+import '../home/baitna_page.dart' show openBaitna;
 import '../car/car_model.dart' show carDues, carOf;
 import '../car/car_page.dart' show openCarPage;
 import '../day/night.dart' show JournalPage, allJournal;
@@ -29,10 +32,7 @@ class BagScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: const [
-            TabTitle(
-              'حقيبتي',
-              subtitle: 'قوائمك وأغراضك في مكان واحد.',
-            ),
+            TabTitle('حقيبتي', subtitle: 'قوائمك وأغراضك في مكان واحد.'),
             SectionTitle('التسوّق'),
             ShopSection(),
             SectionTitle('أغراضي'),
@@ -62,8 +62,25 @@ class _Rows extends ConsumerWidget {
     final notes = allJournal(meta).length;
     final people = ref.watch(appDataProvider.select((d) => d.people));
     final occasions = people.fold<int>(0, (a, p) => a + p.occasions.length);
+    final live = challengesOf(meta).where((c) => !c.overOn(today)).length;
     return SettingsGroup(
       children: [
+        SettingsRow(
+          icon: Icons.home_outlined,
+          title: 'بيتنا وأصحابي',
+          subtitle: meta['grp.has'] == '1'
+              ? 'الطلبات والمقاضي والمناسبات المشتركة'
+              : 'شارك أهلك: «جيب الحليب»، مقاضي، مناسبات، تحديات',
+          onTap: () => openBaitna(context),
+        ),
+        SettingsRow(
+          icon: Icons.emoji_events_outlined,
+          title: 'التحديات',
+          subtitle: live == 0
+              ? 'أسبوع مشي أو ماء أو ورد… وينحسب من تسجيلك'
+              : nums('$live تحدي شغّال'),
+          onTap: () => openChallenges(context),
+        ),
         SettingsRow(
           icon: Icons.checklist,
           title: 'قوائمي',
@@ -94,9 +111,7 @@ class _Rows extends ConsumerWidget {
         SettingsRow(
           icon: Icons.menu_book_outlined,
           title: 'دفتري',
-          subtitle: notes == 0
-              ? 'سطر كل ليلة عن يومك'
-              : nums('$notes صفحة'),
+          subtitle: notes == 0 ? 'سطر كل ليلة عن يومك' : nums('$notes صفحة'),
           onTap: () => pushPage(context, const JournalPage()),
         ),
         SettingsRow(

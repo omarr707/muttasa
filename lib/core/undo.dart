@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../features/challenges/challenges.dart'
+    show challengesKey, challengeNewsOf;
 import '../state/providers.dart';
 import 'widgets.dart';
 
@@ -24,6 +26,23 @@ class UndoSnap {
   final Map<String, String> _meta;
   final Map<String, ItemLog> _logs;
   final Set<String> _oneOffs;
+
+  /// التحديات اللي تمّ يومها بعد هاللقطة.
+  List<String> challengeNews() {
+    try {
+      final now = _c.read(appDataProvider);
+      if (!now.meta.containsKey(challengesKey)) return const [];
+      final engine = _c.read(engineProvider);
+      return challengeNewsOf(
+        now.copyWith(meta: _meta, logs: _logs),
+        now,
+        _c.read(todayProvider),
+        fasting: (d) => engine.fastingOn(d) != null,
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Future<void> restore() async {
     final ctrl = _c.read(appDataProvider.notifier);
@@ -59,5 +78,14 @@ class UndoSnap {
 }
 
 /// رسالة بعد التسجيل فيها «تراجع».
-void undoToast(BuildContext context, UndoSnap snap, String msg) =>
-    toast(context, msg, actionLabel: 'تراجع', onAction: snap.restore);
+/// لو التسجيل كمّل يوم تحدي شغّال، نضيف سطره («تحدي المشي: 3 من 7 ✓»):
+/// سجّل مرة وحدة، والتحدي ينحسب لحاله.
+void undoToast(BuildContext context, UndoSnap snap, String msg) {
+  final news = snap.challengeNews();
+  toast(
+    context,
+    news.isEmpty ? msg : '$msg\n${news.join('\n')}',
+    actionLabel: 'تراجع',
+    onAction: snap.restore,
+  );
+}

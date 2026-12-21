@@ -3,6 +3,7 @@ import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import '../challenges/challenges_page.dart' show NewChallengePage;
 
 import '../../core/theme.dart';
 import '../../core/pickers.dart';
@@ -27,7 +28,7 @@ import 'series.dart';
 import 'sleep_now.dart';
 import '../routine/study.dart' show StudyHubPage;
 import 'sudden.dart' show showSuddenSheet;
-import 'occasion.dart' show openOccasionPage;
+import 'occasion.dart' show openOccasionPage, lateNote, NoteBox;
 
 enum _Extra {
   list,
@@ -46,6 +47,7 @@ enum _Extra {
   hobby,
   home,
   carwash,
+  challenge,
 }
 
 class _Tile {
@@ -74,6 +76,12 @@ const _setup = [
   _Tile('مذاكرة', Icons.school_outlined, 'مواد واختبارات', extra: _Extra.study),
   _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
   _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
+  _Tile(
+    'تحدي',
+    Icons.emoji_events_outlined,
+    'أسبوع أو شهر على عادة',
+    extra: _Extra.challenge,
+  ),
   _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
   _Tile(
     'خطة البيت',
@@ -338,6 +346,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return pickFromLibraryGroup(context, ref, 'hobbies', 'وش هوايتك؟');
     case _Extra.home:
       return pushPage(context, const HomePlanPage());
+    case _Extra.challenge:
+      return pushPage(context, const NewChallengePage());
     case _Extra.carwash:
       return addOrEditLibraryEntry(context, ref, 'car:wash');
     case _Extra.nap:
@@ -645,7 +655,16 @@ class _AddFormState extends ConsumerState<_AddForm> {
               final d = (e - s) % minutesPerDay;
               _duration = d == 0 ? 15 : d;
             }),
-          )
+          ),
+        if (!isReminder && _timed)
+          if (lateNote(ref.watch(engineProvider), _start, _duration)
+              case final n?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: NoteBox(n, icon: Icons.nights_stay_outlined),
+            ),
+        if (isReminder || _timed)
+          const SizedBox.shrink()
         else ...[
           Wrap(
             spacing: 6,

@@ -15,6 +15,8 @@ import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
+import 'package:muttasa/features/challenges/challenges.dart';
+import 'package:muttasa/features/home/groups.dart';
 import 'package:muttasa/features/routine/study.dart';
 import 'package:muttasa/features/day/occasion.dart' show occOf;
 import 'package:muttasa/features/day/series.dart' show Repeat, seriesOf;
@@ -30,6 +32,11 @@ class FixedClock extends Clock {
 
   @override
   void refresh() {}
+}
+
+class LateClock extends FixedClock {
+  @override
+  DateTime build() => DateTime(2026, 11, 26, 23, 30);
 }
 
 class EveningClock extends FixedClock {
@@ -388,6 +395,7 @@ void main() {
     AppData? data,
     FixedClock Function()? clock,
     double textScale = 1,
+    GroupsRemote? groups,
   }) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
@@ -412,6 +420,7 @@ void main() {
           clockProvider.overrideWith(
             clock ?? (friday ? FridayClock.new : FixedClock.new),
           ),
+          if (groups != null) groupsRemoteProvider.overrideWithValue(groups),
         ],
         child: const MuttasaApp(notifications: false),
       ),
@@ -512,6 +521,50 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/rails_timeline.png'),
     );
+    // وقت الصيام: ما فيه «سناك»، والوجبات كلها داخل نافذة الأكل.
+    expect(find.text('سناك'), findsNothing);
+    final ctx = tester.element(find.byType(CustomScrollView).first);
+    final container = ProviderScope.containerOf(ctx);
+    final plan = container.read(dayPlanProvider(container.read(todayProvider)));
+    for (final m in plan.items.where((i) => i.kind == ItemKind.meal)) {
+      expect(m.start, greaterThanOrEqualTo(13 * 60), reason: m.title);
+    }
+    // «أكلت شي» وقت الصيام: تنبيه فوق.
+    await tester.tap(find.text('صار شي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أكلت شي'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('أنت صايم الحين'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/snack_fasting.png'),
+    );
+    // ضغطة على «صايم · باقي»: خيارات الصيام.
+    Navigator.of(
+      tester.element(find.textContaining('أنت صايم الحين')),
+      rootNavigator: true,
+    ).pop();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('صايم · باقي'));
+    await tester.pumpAndSettle();
+    expect(find.text('فطرت قبل الوقت'), findsOneWidget);
+    expect(find.text('بدون صيام اليوم'), findsOneWidget);
+    expect(find.text('أوقف الصيام المتقطع'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/fast_sheet.png'),
+    );
+    await tester.tap(find.text('أجّله ساعة'));
+    await tester.pumpAndSettle();
+    final moved = container.read(
+      dayPlanProvider(container.read(todayProvider)),
+    );
+    for (final m in moved.items.where((i) => i.kind == ItemKind.meal)) {
+      expect(m.start, greaterThanOrEqualTo(14 * 60), reason: m.title);
+    }
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('في نفس الوقت: بطاقة وحدة', (tester) async {
@@ -1801,7 +1854,8 @@ void main() {
         meta: {
           ...base.meta,
           examMetaKey('x1'): '{"s":"رياضيات","l":"الفصل 2 و3"}',
-          hwMetaKey('h1'): '{"s":"علوم","w":"تمارين صفحة 40","due":"2026-11-27"}',
+          hwMetaKey('h1'):
+              '{"s":"علوم","w":"تمارين صفحة 40","due":"2026-11-27"}',
         },
       ),
     );
@@ -1836,6 +1890,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('كل أسبوع'));
     await tester.pumpAndSettle();
+    // الزواج لين 12: بعد موعد النوم، فنقول إن النوم يتأخّر.
+    expect(find.textContaining('بعد موعد نومك'), findsOneWidget);
     await shot(tester, 'occasion_new');
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
@@ -1851,6 +1907,7 @@ void main() {
     expect(p, isNotNull);
     expect(p!.prepId, isNotNull);
     expect(p.msgId, isNotNull);
+    expect(occ.firstWhere((o) => o.kind == OneOffKind.event).duration, 180);
     // تتكرر كل أسبوع: مرات جاية مربوطة بسلسلتها.
     final events = occ.where((o) => o.kind == OneOffKind.event).toList();
     expect(events.length, greaterThan(3));
@@ -1884,6 +1941,249 @@ void main() {
     final visit = after.oneOffs.where((o) => o.note == 'sudden:occasion');
     expect(visit, isNotEmpty);
     expect(after.meta['sudden.once.${visit.first.id}'], '1');
+  });
+
+  testWidgets('سهرة: زواج لين 3 الفجر، النوم بعده', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      clock: LateClock.new,
+      data: d.copyWith(
+        oneOffs: [
+          ...d.oneOffs,
+          const OneOff(
+            id: 'late1',
+            kind: OneOffKind.event,
+            title: 'زواج خالد',
+            date: Day(2026, 11, 26),
+            start: 21 * 60,
+            duration: 6 * 60,
+            icon: 'occ.wedding',
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final container = ProviderScope.containerOf(ctx);
+    final plan = container.read(dayPlanProvider(const Day(2026, 11, 26)));
+    expect(plan.bedtime, greaterThanOrEqualTo(minutesPerDay + 3 * 60 + 15));
+    final next = container.read(dayPlanProvider(const Day(2026, 11, 27)));
+    expect(next.items.any((i) => i.key == 'late#tail'), isTrue);
+    // 11:30 م وهو في الزواج: ما ندخل وضع النوم.
+    expect(find.text('زواج خالد'), findsWidgets);
+    await shot(tester, 'late_wedding');
+  });
+
+  testWidgets('التحديات: المشي من سجلاتك، إنجازاتنا، وتحدي جديد', (
+    tester,
+  ) async {
+    const today = Day(2026, 11, 26);
+    ItemLog walk(Day d, int m) => ItemLog(
+      date: d,
+      itemKey: 'habit:walk',
+      status: ItemStatus.done,
+      actualSeconds: m * 60,
+      category: 'sport',
+      title: 'المشي',
+    );
+    final live = Challenge(
+      id: 'c1',
+      src: 'habit:walk',
+      title: 'المشي',
+      icon: 'walk',
+      metric: ChallengeMetric.amount,
+      target: 20,
+      unit: ChallengeUnit.minutes,
+      days: 7,
+      goal: 6,
+      start: today.add(-3),
+    );
+    final old = Challenge(
+      id: 'c0',
+      src: 'habit:walk',
+      title: 'المشي',
+      icon: 'walk',
+      metric: ChallengeMetric.days,
+      days: 7,
+      goal: 7,
+      start: today.add(-12),
+    );
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        meta: {
+          ...d.meta,
+          challengesKey: encodeChallenges([old, live]),
+        },
+        logs: {
+          ...d.logs,
+          for (final l in [
+            for (var i = 12; i >= 6; i--) walk(today.add(-i), 30),
+            walk(today.add(-3), 25),
+            walk(today.add(-2), 10),
+          ])
+            recordKey(l.date, l.itemKey): l,
+        },
+      ),
+    );
+    // شريحة التحدي في يومي.
+    // (فوق «الحين»، فيمكن تكون خارج الشاشة.)
+    expect(find.text(nums('المشي 1/6'), skipOffstage: false), findsOneWidget);
+    await tester.tap(find.text('حقيبتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التحديات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'challenges_now');
+    await tester.tap(find.text('تحدي المشي').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('يوم 4 من 7'), findsWidgets);
+    await shot(tester, 'challenge_detail');
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إنجازاتنا'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('فزت'), findsOneWidget);
+    await shot(tester, 'challenges_done');
+    await tester.tap(find.text(nums('الحالية (1)')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تحدي جديد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الماء'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'challenge_new');
+    await tester.tap(find.text('ابدأ التحدي'));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    final list = challengesOf(data.meta);
+    expect(list.length, 3);
+    expect(list.last.src, 'water');
+    expect(list.last.unit, ChallengeUnit.liters);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('بيتنا: طلبات، مقاضي، مناسبة «بحضر»، وتحدي سوا', (tester) async {
+    const today = Day(2026, 11, 26);
+    final fake = FakeGroups()
+      ..snap = GroupsSnapshot(
+        groups: const [
+          Group(
+            id: 'g1',
+            kind: GroupKind.home,
+            name: 'بيتنا',
+            members: [
+              Member(userId: 'me', name: 'عمر', owner: true),
+              Member(userId: 'w', name: 'أم خالد'),
+            ],
+          ),
+        ],
+        items: [
+          SharedItem(
+            id: 'i1-request-0000',
+            groupId: 'g1',
+            kind: SharedKind.request,
+            payload: const {'text': 'جيب الحليب'},
+            by: 'w',
+            at: DateTime(2026, 11, 26, 9),
+          ),
+          SharedItem(
+            id: 'i2-shop-0000000',
+            groupId: 'g1',
+            kind: SharedKind.shop,
+            payload: const {'text': 'خبز'},
+            by: 'w',
+            at: DateTime(2026, 11, 26, 9),
+          ),
+          SharedItem(
+            id: 'i3-event-000000',
+            groupId: 'g1',
+            kind: SharedKind.event,
+            payload: {
+              'text': 'غدا عند الوالدة',
+              'date': today.add(1).key,
+              'start': 13 * 60,
+              'dur': 120,
+              'place': 'بيت الوالد',
+            },
+            by: 'w',
+            at: DateTime(2026, 11, 26, 9),
+          ),
+          SharedItem(
+            id: 'i4-chall-000000',
+            groupId: 'g1',
+            kind: SharedKind.challenge,
+            payload: {
+              'src': 'habit:walk',
+              'title': 'المشي',
+              'icon': 'walk',
+              'd': 7,
+              'g': 7,
+              'start': today.add(-2).key,
+              'mode': 'coop',
+            },
+            by: 'w',
+            at: DateTime(2026, 11, 24, 9),
+          ),
+        ],
+        responses: const [
+          SharedResponse(
+            itemId: 'i3-event-000000',
+            userId: 'w',
+            status: 'going',
+          ),
+          SharedResponse(
+            itemId: 'i4-chall-000000',
+            userId: 'w',
+            status: 'joined',
+            value: {'met': 2, 'today': true},
+          ),
+        ],
+      );
+    await pumpApp(tester, groups: fake);
+    await tester.tap(find.text('حقيبتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بيتنا وأصحابي'));
+    await tester.pumpAndSettle();
+    expect(find.text('جيب الحليب'), findsOneWidget);
+    expect(find.textContaining('بيحضر: أم خالد'), findsOneWidget);
+    await shot(tester, 'baitna_home');
+    // «بحضر»: تدخل يومي.
+    await tester.tap(find.text('بحضر'));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    var data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    expect(fake.responses['i3-event-000000'], 'going');
+    final ev = data.oneOffs.where((o) => o.title == 'غدا عند الوالدة');
+    expect(ev.single.date, today.add(1));
+    expect(ev.single.start, 13 * 60);
+    // الطلب: «تمّ».
+    await tester.tap(find.text('جيب الحليب'));
+    await tester.pumpAndSettle();
+    expect(fake.done, contains('i1-request-0000'));
+    // تحدي سوا: انضم، وينحسب من سجلاتي.
+    await tester.ensureVisible(find.text('انضم للتحدي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('انضم للتحدي'));
+    await tester.pumpAndSettle();
+    data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    final mine = challengesOf(data.meta).single;
+    expect(mine.group, 'i4-chall-000000');
+    expect(mine.mode, ChallengeMode.coop);
+    expect(fake.responses['i4-chall-000000'], 'joined');
+    await shot(tester, 'baitna_challenge');
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('بيتنا بدون حساب: تسجيل الدخول أول', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('حقيبتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بيتنا وأصحابي'));
+    await tester.pumpAndSettle();
+    expect(find.text('سجّل دخول عشان تبدأ'), findsOneWidget);
+    await shot(tester, 'baitna_signin');
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {
@@ -1995,4 +2295,68 @@ Future<void> openSettings(WidgetTester tester) async {
   await tester.tap(find.text('روتيني').last);
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip('الإعدادات').first);
+}
+
+/// سيرفر «بيتنا» وهمي للاختبار.
+class FakeGroups implements GroupsRemote {
+  GroupsSnapshot snap = const GroupsSnapshot();
+  final responses = <String, String>{};
+  final done = <String>{};
+
+  @override
+  String? get myId => 'me';
+
+  @override
+  Future<GroupsSnapshot> fetch() async => GroupsSnapshot(
+    groups: snap.groups,
+    items: [
+      for (final i in snap.items)
+        done.contains(i.id)
+            ? SharedItem(
+                id: i.id,
+                groupId: i.groupId,
+                kind: i.kind,
+                payload: i.payload,
+                by: i.by,
+                at: i.at,
+                doneBy: 'me',
+                doneAt: DateTime(2026, 11, 26, 10),
+              )
+            : i,
+    ],
+    responses: [
+      ...snap.responses,
+      for (final e in responses.entries)
+        SharedResponse(itemId: e.key, userId: 'me', status: e.value),
+    ],
+  );
+
+  @override
+  Future<String> createGroup(GroupKind kind, String name, String me) async =>
+      'g2';
+  @override
+  Future<String> invite(String groupId) async => '123456';
+  @override
+  Future<String> join(String code, String me) async => 'g1';
+  @override
+  Future<void> leave(String groupId) async {}
+  @override
+  Future<void> rename(String groupId, String name) async {}
+  @override
+  Future<void> addItem(
+    String groupId,
+    SharedKind kind,
+    Map<String, Object?> p,
+  ) async {}
+  @override
+  Future<void> setDone(String itemId, bool d) async =>
+      d ? done.add(itemId) : done.remove(itemId);
+  @override
+  Future<void> deleteItem(String itemId) async {}
+  @override
+  Future<void> respond(
+    String itemId,
+    String status, [
+    Map<String, Object?>? value,
+  ]) async => responses[itemId] = status;
 }

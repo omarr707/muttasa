@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/settings_gear.dart';
+import '../challenges/challenges_page.dart' show ChallengesSummary;
 import '../day/stats_view.dart';
 import '../goals/goals_screen.dart';
 import '../logs/records_view.dart';
@@ -46,7 +47,13 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
               child: switch (_part) {
                 _Part.stats => SingleChildScrollView(
                   padding: const EdgeInsets.only(bottom: 120),
-                  child: StatsView(date: today),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const ChallengesSummary(),
+                      StatsView(date: today),
+                    ],
+                  ),
                 ),
                 _Part.habits => const GoalsScreen(
                   key: ValueKey('habits'),

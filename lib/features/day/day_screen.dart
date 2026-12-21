@@ -20,6 +20,9 @@ import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
+import '../challenges/challenges.dart' show ChallengeProgress;
+import '../challenges/challenges_page.dart'
+    show ChallengeDetailPage, challengeProgressProvider;
 import 'add_sheet.dart';
 import 'sudden.dart' show SuddenFab, isSudden, showSuddenSheet;
 import 'breathe_sheet.dart';
@@ -30,6 +33,7 @@ import 'friday_sheet.dart';
 import 'meals.dart';
 import '../onboarding/welcome.dart' show showWelcomeOnce, welcomePendingKey;
 import 'drinks.dart' show DrinkEntry, DrinkTile, drinkEntriesOf;
+import 'fast_sheet.dart' show fastBrokeAt;
 import 'rails.dart';
 import '../lists/task_lists.dart'
     show DueListsCard, LinkedListsBlock, rollLinkedLists;
@@ -716,6 +720,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                 RailStrip(
                                   rails: plan.rails,
                                   now: isToday ? now : null,
+                                  date: date,
+                                  broke: fastBrokeAt(ref, date),
                                 ),
                             ],
                             SeasonCards(date: date, plan: plan),
@@ -1237,7 +1243,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         return Row(
           children: [
             timeCol(e.minute, top: 8),
-            Expanded(child: RailMarkTile(mark: e)),
+            Expanded(
+              child: RailMarkTile(mark: e, date: date),
+            ),
           ],
         );
       }
@@ -1591,10 +1599,25 @@ class _HabitChips extends ConsumerWidget {
         : const <QuitPlan>[];
     final shownQuit = quits.where((q) => !q.isPrivate).firstOrNull;
     final meals = plan.items.where((i) => i.kind == ItemKind.meal).toList();
-    final snackOn = ref.watch(
-      appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
-    );
-    if (quits.isEmpty && meals.isEmpty) {
+    // وقت الصيام المتقطع: ما نعرض «سناك» (ولا يذكّرك بالأكل).
+    final fastingNow =
+        date == ref.watch(todayProvider) &&
+        fastAt(plan, ref.watch(nowMinuteProvider)) != null &&
+        fastBrokeAt(ref, date) == null;
+    final snackOn =
+        !fastingNow &&
+        ref.watch(
+          appDataProvider.select((d) => d.meta['snack.enabled'] != '0'),
+        );
+    // التحديات الشغّالة اليوم: «مشي 3/7»، وتتعلّم ✓ لما يتمّ يومها.
+    final challenges = date == today
+        ? ref
+              .watch(challengeProgressProvider)
+              .where((p) => p.todayIndex >= 0)
+              .take(3)
+              .toList()
+        : const <ChallengeProgress>[];
+    if (quits.isEmpty && meals.isEmpty && challenges.isEmpty) {
       return const SizedBox.shrink();
     }
     Widget chip({
@@ -1689,6 +1712,16 @@ class _HabitChips extends ConsumerWidget {
                 onTap: () => urgeFor(context, ref, date),
               ),
             ],
+            for (final p in challenges)
+              chip(
+                icon: Icons.emoji_events_outlined,
+                label: nums(
+                  '${p.challenge.title} ${p.met}/${p.challenge.goal}',
+                ),
+                done: p.todayMet,
+                onTap: () =>
+                    pushPage(context, ChallengeDetailPage(id: p.challenge.id)),
+              ),
           ],
         ),
       ),

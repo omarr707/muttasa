@@ -237,7 +237,8 @@ void main() {
     expect(p.unplaced.where((u) => u.key.startsWith('meal:')), isEmpty);
     for (final m in p.items.where((i) => i.kind == ItemKind.meal)) {
       expect(m.start >= 12 * 60 && m.end <= 16 * 60, isTrue, reason: '$m');
-      if (m.key == 'meal:dinner') expect(m.title, 'وجبة العشاء');
+      // الاسم حسب مكانها في نافذة الأكل.
+      if (m.key == 'meal:dinner') expect(m.title, 'آخر وجبة');
     }
   });
 }
