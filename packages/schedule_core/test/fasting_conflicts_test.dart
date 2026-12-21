@@ -54,4 +54,41 @@ void main() {
       });
     }
   }
+
+  group('تعديل الصيام لليوم', () {
+    const tue = Day(2026, 12, 1);
+    const fast = FastingConfig(firstMeal: 12 * 60);
+    DayPlan plan(DayOverride? ov) => ScheduleEngine(
+      input(
+        rules: [
+          ...basicRules,
+          rule('meal:lunch', _meal('الغداء', Window.any, 810, 30)),
+          rule('meal:dinner', _meal('العشاء', Window.night, 1170, 30)),
+          rule('fasting', fast),
+        ],
+        overrides: {recordKey(tue, fastingKey): ?ov},
+        today: tue,
+      ),
+    ).day(tue);
+
+    test('أجّله ساعة: الوجبات والخط ينتقلون', () {
+      final p = plan(
+        const DayOverride(date: tue, itemKey: fastingKey, start: 13 * 60),
+      );
+      final meals = p.items.where((i) => i.kind == ItemKind.meal);
+      expect(meals.every((m) => m.start >= 13 * 60), isTrue);
+      expect(
+        p.rails.any((r) => r.kind == RailKind.fast && r.end == 13 * 60),
+        isTrue,
+      );
+    });
+
+    test('بدون صيام اليوم: ما فيه خط صيام والفطور يرجع', () {
+      final p = plan(
+        const DayOverride(date: tue, itemKey: fastingKey, off: true),
+      );
+      expect(p.rails.where((r) => r.kind == RailKind.fast), isEmpty);
+      expect(p.items.any((i) => i.key == 'meal:breakfast'), isTrue);
+    });
+  });
 }

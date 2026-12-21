@@ -535,6 +535,32 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/snack_fasting.png'),
     );
+    // ضغطة على «صايم · باقي»: خيارات الصيام.
+    Navigator.of(
+      tester.element(find.textContaining('أنت صايم الحين')),
+      rootNavigator: true,
+    ).pop();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('صايم · باقي'));
+    await tester.pumpAndSettle();
+    expect(find.text('فطرت قبل الوقت'), findsOneWidget);
+    expect(find.text('بدون صيام اليوم'), findsOneWidget);
+    expect(find.text('أوقف الصيام المتقطع'), findsOneWidget);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/fast_sheet.png'),
+    );
+    await tester.tap(find.text('أجّله ساعة'));
+    await tester.pumpAndSettle();
+    final moved = container.read(
+      dayPlanProvider(container.read(todayProvider)),
+    );
+    for (final m in moved.items.where((i) => i.kind == ItemKind.meal)) {
+      expect(m.start, greaterThanOrEqualTo(14 * 60), reason: m.title);
+    }
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('في نفس الوقت: بطاقة وحدة', (tester) async {

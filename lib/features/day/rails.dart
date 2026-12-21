@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
+import 'fast_sheet.dart';
 
 Color railBg(MColors c, RailKind k) =>
     k == RailKind.fast ? c.amberSoft : c.waterSoft;
@@ -28,18 +30,24 @@ class FastMark {
   int get minute => end ? rail.end : rail.start;
 }
 
-class RailMarkTile extends StatelessWidget {
-  const RailMarkTile({super.key, required this.mark});
+class RailMarkTile extends ConsumerWidget {
+  const RailMarkTile({super.key, required this.mark, this.date});
   final FastMark mark;
 
+  /// اليوم: الضغطة تفتح خيارات الصيام (عدّل، أجّل، ما التزمت…).
+  final Day? date;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
+    final broke = date == null ? null : fastBrokeAt(ref, date!);
     final text = mark.end
         ? 'ينتهي صيامك ${fmtTime(mark.minute % minutesPerDay)} · وقت الأكل'
         : 'يبدأ صيامك ${fmtTime(mark.minute % minutesPerDay)}';
     return InkWell(
-      onTap: () => showRailInfo(context, mark.rail),
+      onTap: () => date == null
+          ? showRailInfo(context, mark.rail)
+          : showFastSheet(context, date!),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Row(
@@ -61,6 +69,15 @@ class RailMarkTile extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(nums(text), style: T.micro.copyWith(color: c.ink)),
+                  if (broke != null && mark.end) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      nums('· فطرت ${fmtTime(broke)}'),
+                      style: T.micro.copyWith(color: c.muted),
+                    ),
+                  ],
+                  const SizedBox(width: 2),
+                  Icon(Icons.chevron_left, size: 14, color: c.muted),
                 ],
               ),
             ),
@@ -76,8 +93,18 @@ class RailMarkTile extends StatelessWidget {
 /// شريط أفقي فوق الجدول: الصيام والاستماع بنصهم الكامل، بدل الأعمدة
 /// الجانبية اللي كانت تقص الكلام. اللي شغّال الحين يبان معه كم باقي.
 class RailStrip extends StatelessWidget {
-  const RailStrip({super.key, required this.rails, this.now});
+  const RailStrip({
+    super.key,
+    required this.rails,
+    this.now,
+    this.date,
+    this.broke,
+  });
   final List<SideRail> rails;
+  final Day? date;
+
+  /// «فطرت» اليوم: بدل «صايم · باقي».
+  final int? broke;
 
   /// null = مو اليوم.
   final int? now;
@@ -112,7 +139,9 @@ class RailStrip extends StatelessWidget {
   Widget _pill(BuildContext context, MColors c, SideRail r, bool live) {
     final fg = railFg(c, r.kind);
     final label = r.kind == RailKind.fast
-        ? (live
+        ? (broke != null
+              ? 'فطرت ${fmtTime(broke!)} · خيارات الصيام'
+              : live
               ? 'صايم · باقي ${fmtDurShort(r.end - now!)}'
               : 'صيام ${fmtRange(r.start, r.end)}')
         : (live
@@ -125,7 +154,9 @@ class RailStrip extends StatelessWidget {
       ),
       child: InkWell(
         customBorder: const StadiumBorder(),
-        onTap: () => showRailInfo(context, r),
+        onTap: () => r.kind == RailKind.fast && date != null
+            ? showFastSheet(context, date!)
+            : showRailInfo(context, r),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           child: Row(

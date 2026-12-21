@@ -30,6 +30,7 @@ import 'friday_sheet.dart';
 import 'meals.dart';
 import '../onboarding/welcome.dart' show showWelcomeOnce, welcomePendingKey;
 import 'drinks.dart' show DrinkEntry, DrinkTile, drinkEntriesOf;
+import 'fast_sheet.dart' show fastBrokeAt;
 import 'rails.dart';
 import '../lists/task_lists.dart'
     show DueListsCard, LinkedListsBlock, rollLinkedLists;
@@ -716,6 +717,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                 RailStrip(
                                   rails: plan.rails,
                                   now: isToday ? now : null,
+                                  date: date,
+                                  broke: fastBrokeAt(ref, date),
                                 ),
                             ],
                             SeasonCards(date: date, plan: plan),
@@ -1237,7 +1240,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         return Row(
           children: [
             timeCol(e.minute, top: 8),
-            Expanded(child: RailMarkTile(mark: e)),
+            Expanded(
+              child: RailMarkTile(mark: e, date: date),
+            ),
           ],
         );
       }
@@ -1594,7 +1599,8 @@ class _HabitChips extends ConsumerWidget {
     // وقت الصيام المتقطع: ما نعرض «سناك» (ولا يذكّرك بالأكل).
     final fastingNow =
         date == ref.watch(todayProvider) &&
-        fastAt(plan, ref.watch(nowMinuteProvider)) != null;
+        fastAt(plan, ref.watch(nowMinuteProvider)) != null &&
+        fastBrokeAt(ref, date) == null;
     final snackOn =
         !fastingNow &&
         ref.watch(

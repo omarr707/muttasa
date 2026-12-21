@@ -7,6 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import 'fast_sheet.dart' show fastBrokeKey, fastBrokeOf;
 import 'rails.dart' show fastAt;
 
 /// تسجيل الوجبة: وين (بيتي/برّا)، وش أكلت، وكم (صغير/وسط/كبير)، وملاحظة.
@@ -173,7 +174,8 @@ Future<void> showSnackSheet(
   if (date == ref.read(todayProvider)) {
     final now = ref.read(nowMinuteProvider);
     final r = fastAt(ref.read(dayPlanProvider(date)), now);
-    if (r != null) {
+    if (r != null &&
+        fastBrokeOf(ref.read(appDataProvider).meta, date) == null) {
       fastNote =
           'أنت صايم الحين، ونافذة الأكل بعد ${fmtDurShort(r.end - now)}. '
           'لو أكلت فعلًا سجّلها، وصيامك اليوم ينحسب لين الحين.';
@@ -199,12 +201,24 @@ Future<void> showSnackSheet(
   final before = snacksOf(ref.read(appDataProvider).meta, date);
   final list = [...before, (m, v)]..sort((a, b) => a.$1.compareTo(b.$1));
   await _saveSnacks(ref, date, list);
+  // أكل وقت الصيام: ينحسب «فطرت» لليوم (وتقدر تمسحها من علامة الصيام).
+  final broke = fastNote != null;
+  if (broke) {
+    await ref.read(appDataProvider.notifier).setMeta(fastBrokeKey(date), '$m');
+  }
   if (context.mounted) {
     toast(
       context,
-      'سجّلنا «$v» ✓',
+      broke ? 'سجّلنا «$v» · فطرت ${fmtTime(m)}' : 'سجّلنا «$v» ✓',
       actionLabel: 'تراجع',
-      onAction: () => _saveSnacks(ref, date, before),
+      onAction: () async {
+        await _saveSnacks(ref, date, before);
+        if (broke) {
+          await ref
+              .read(appDataProvider.notifier)
+              .deleteMeta(fastBrokeKey(date));
+        }
+      },
     );
   }
 }
@@ -300,10 +314,7 @@ class _SnackPageState extends State<_SnackPage> {
             ),
           )
         else
-          Text(
-            'تسجيل بس، بدون سعرات',
-            style: T.meta.copyWith(color: c.muted),
-          ),
+          Text('تسجيل بس، بدون سعرات', style: T.meta.copyWith(color: c.muted)),
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

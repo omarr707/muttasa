@@ -104,6 +104,9 @@ const _step = 5;
 
 /// مفاتيح «وصلت» و«طلعت» للدوام المرن (تعديلات اليوم).
 const workArriveKey = 'work#arrive';
+
+/// تعديل الصيام المتقطع ليوم: off = بدون صيام، start = بداية الأكل.
+const fastingKey = 'fasting';
 const workLeaveKey = 'work#leave';
 
 /// صفحات المصحف.
@@ -353,7 +356,16 @@ class ScheduleEngine {
     final f = _ruleOfKind<FastingConfig>(rulesOn(d));
     if (f == null || !f.weekdays.contains(d.weekday)) return null;
     if (contextFor(d).fasting) return null;
-    return f;
+    // تعديل اليوم بس: بدون صيام، أو وقت الأكل مقدّم/مأخّر.
+    final ov = _override(d, fastingKey);
+    if (ov?.off == true) return null;
+    final s = ov?.start;
+    if (s == null || s == f.firstMeal) return f;
+    final shift = s - f.firstMeal;
+    return f.copyWith(
+      firstMeal: s,
+      customLast: f.customLast == null ? null : f.customLast! + shift,
+    );
   }
 
   /// وقت الوصول المعتاد للدوام المرن: متوسط آخر أسبوعين، وإلا نص نطاق الوصول.
