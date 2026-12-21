@@ -77,7 +77,7 @@ class RailMarkTile extends ConsumerWidget {
                     ),
                   ],
                   const SizedBox(width: 2),
-                  Icon(Icons.chevron_left, size: 14, color: c.muted),
+                  Icon(Icons.chevron_right, size: 14, color: c.muted),
                 ],
               ),
             ),
