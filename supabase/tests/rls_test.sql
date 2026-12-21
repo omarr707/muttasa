@@ -220,4 +220,71 @@ exception when insufficient_privilege then raise notice 'ok - anon cannot run _p
 end $$;
 reset role;
 
+
+-- ---------- «بيتنا»: مجموعات ودعوات وعناصر مشتركة ----------
+insert into auth.users (id) values
+  ('00000000-0000-0000-0000-0000000000d1'), ('00000000-0000-0000-0000-0000000000d2'),
+  ('00000000-0000-0000-0000-0000000000d3');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+create temp table if not exists t_grp (id uuid, code text);
+grant all on t_grp to authenticated;
+insert into t_grp (id) select public.create_group('home', 'بيتنا', 'أبو خالد');
+update t_grp set code = public.create_invite((select id from t_grp));
+select pg_temp.ok((select code from t_grp) ~ '^[0-9]{6}$', 'invite code is 6 digits');
+insert into public.shared_items (group_id, kind, payload, created_by)
+  values ((select id from t_grp), 'request', '{"text":"جيب الحليب"}', '00000000-0000-0000-0000-0000000000d1');
+select pg_temp.ok((select count(*) from public.shared_items) = 1, 'A sees own group item');
+
+-- C ما هو عضو: ما يشوف شي، وما يقدر يضيف.
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select pg_temp.ok((select count(*) from public.shared_items) = 0, 'outsider sees no items');
+select pg_temp.ok((select count(*) from public.groups) = 0, 'outsider sees no groups');
+select pg_temp.ok((select count(*) from public.group_invites) = 0, 'nobody reads invite codes');
+do $$ begin
+  insert into public.shared_items (group_id, kind, created_by)
+    values ((select id from t_grp), 'shop', '00000000-0000-0000-0000-0000000000d3');
+  raise exception 'FAIL: outsider inserted item';
+exception when insufficient_privilege then raise notice 'ok - outsider cannot add items';
+end $$;
+do $$ begin
+  perform public.create_invite((select id from t_grp));
+  raise exception 'FAIL: outsider made invite';
+exception when insufficient_privilege then raise notice 'ok - outsider cannot invite';
+end $$;
+do $$ begin
+  perform public.join_group('999999x', 'غلط');
+  raise exception 'FAIL: bad code joined';
+exception when no_data_found then raise notice 'ok - bad code rejected';
+end $$;
+
+-- B يدخل بالكود ويعلّم الطلب «تمّ» ويرد على المناسبة.
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select pg_temp.ok(public.join_group((select code from t_grp), 'أم خالد') = (select id from t_grp), 'B joins with code');
+select pg_temp.ok((select count(*) from public.group_members) = 2, 'B sees both members');
+update public.shared_items set done_by = '00000000-0000-0000-0000-0000000000d2', done_at = now();
+select pg_temp.ok((select done_by from public.shared_items) = '00000000-0000-0000-0000-0000000000d2', 'member marks request done');
+insert into public.shared_responses (item_id, user_id, status)
+  values ((select id from public.shared_items), '00000000-0000-0000-0000-0000000000d2', 'going');
+do $$ begin
+  insert into public.shared_responses (item_id, user_id, status)
+    values ((select id from public.shared_items), '00000000-0000-0000-0000-0000000000d1', 'sorry');
+  raise exception 'FAIL: B answered for A';
+exception when insufficient_privilege then raise notice 'ok - cannot answer for someone else';
+end $$;
+update public.group_members set name = 'تغيير' where user_id = '00000000-0000-0000-0000-0000000000d1';
+reset role;
+select pg_temp.ok((select name from public.group_members where user_id = '00000000-0000-0000-0000-0000000000d1') = 'أبو خالد', 'cannot rename another member');
+
+-- A يطلع: B يصير المالك. B يطلع: المجموعة تنحذف.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select public.leave_group((select id from t_grp));
+select pg_temp.ok((select count(*) from public.shared_items) = 0, 'A no longer sees items after leaving');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select pg_temp.ok((select role from public.group_members) = 'owner', 'B becomes owner');
+select public.leave_group((select id from t_grp));
+reset role;
+select pg_temp.ok(not exists (select 1 from public.groups where id = (select id from t_grp)), 'empty group deleted');
+
 \echo ALL TESTS PASSED

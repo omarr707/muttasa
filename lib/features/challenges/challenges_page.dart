@@ -291,8 +291,6 @@ String challengeStatus(ChallengeProgress p) {
   return p.todayIndex < 0 ? nums('يبدأ ${fmtDayShort(c.start)}') : day;
 }
 
-String fmtDayShort(Day d) => '${arabicWeekdays[d.weekday]} ${nums(d.day)}';
-
 class ChallengeCard extends StatelessWidget {
   const ChallengeCard({super.key, required this.progress});
   final ChallengeProgress progress;
@@ -392,9 +390,12 @@ class _DoneCard extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 class NewChallengePage extends ConsumerStatefulWidget {
-  const NewChallengePage({super.key, this.again, this.src});
+  const NewChallengePage({super.key, this.again, this.src, this.onShare});
   final Challenge? again;
   final String? src;
+
+  /// تحدي مشترك: بدل ما ينحفظ عندك بس، ينرسل للمجموعة.
+  final Future<void> Function(Challenge c)? onShare;
   @override
   ConsumerState<NewChallengePage> createState() => _NewChallengePageState();
 }
@@ -406,6 +407,7 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
   var _days = 7;
   var _off = 0;
   var _tomorrow = false;
+  var _compete = false;
   final _srcKey = GlobalKey();
 
   @override
@@ -458,8 +460,17 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
                 days: _days,
                 goal: _days - _off,
                 start: _tomorrow ? today.add(1) : today,
+                mode: widget.onShare == null
+                    ? ChallengeMode.solo
+                    : (_compete && !src.coopOnly
+                          ? ChallengeMode.compete
+                          : ChallengeMode.coop),
               );
-              await saveChallenges(ref, [...challengesOf(data.meta), ch]);
+              if (widget.onShare != null) {
+                await widget.onShare!(ch);
+              } else {
+                await saveChallenges(ref, [...challengesOf(data.meta), ch]);
+              }
               if (!context.mounted) return;
               Navigator.of(context).pop();
               toast(
@@ -542,6 +553,21 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
               ),
           ],
         ),
+        if (widget.onShare != null && src != null) ...[
+          const FieldLabel('كيف نلعبها؟'),
+          if (src.coopOnly)
+            Text(
+              '${src.title}: نتشجّع سوا بس، بدون ترتيب ولا فائز.',
+              style: T.meta.copyWith(color: c.muted),
+            )
+          else
+            Segmented<bool>(
+              values: const [false, true],
+              labels: const ['نتشجّع سوا', 'نتنافس'],
+              selected: _compete,
+              onChanged: (v) => setState(() => _compete = v),
+            ),
+        ],
         const FieldLabel('متى نبدأ؟'),
         Segmented<bool>(
           values: const [false, true],
