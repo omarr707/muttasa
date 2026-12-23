@@ -17,6 +17,7 @@ import '../../core/theme.dart';
 import '../../core/burst.dart';
 import '../../core/widgets.dart';
 import '../../services/notifications.dart' show NotificationService;
+import '../home/sharing_page.dart' show openSharing;
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
@@ -515,9 +516,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                               ],
                             ),
                           ),
+                          IconButton(
+                            tooltip: 'مشاركة',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => openSharing(context),
+                            icon: Icon(Icons.group_outlined, color: c.accent),
+                          ),
                           if (!date.isBefore(today))
                             IconButton(
                               tooltip: 'رتّب أو خفّف يومي',
+                              visualDensity: VisualDensity.compact,
                               onPressed: () =>
                                   _dayTools(context, date, plan, isToday),
                               icon: Icon(Icons.auto_fix_high, color: c.accent),

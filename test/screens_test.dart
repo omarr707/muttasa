@@ -2108,7 +2108,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('بيتنا: طلبات، مقاضي، مناسبة «بحضر»، وتحدي سوا', (tester) async {
+  testWidgets('مشاركة: طلبات، مقاضي، مناسبة «بحضر»، وتحدي سوا', (tester) async {
     const today = Day(2026, 11, 26);
     final fake = FakeGroups()
       ..snap = GroupsSnapshot(
@@ -2186,14 +2186,19 @@ void main() {
         ],
       );
     await pumpApp(tester, groups: fake);
-    await tester.tap(find.text('حقيبتي'));
+    // «مشاركة» أيقونة فوق في «يومي».
+    await toTop(tester);
+    await tester.tap(find.byTooltip('مشاركة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بيتنا وأصحابي'));
+    expect(find.text('مجموعاتك'), findsOneWidget);
+    await shot(tester, 'share_home');
+    await tester.tap(find.text('بيتنا'));
     await tester.pumpAndSettle();
-    expect(find.text('جيب الحليب'), findsOneWidget);
+    await shot(tester, 'share_group');
+    // المناسبات: «بحضر» تدخل يومي.
+    await tester.tap(find.text('المناسبات'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('بيحضر: أم خالد'), findsOneWidget);
-    await shot(tester, 'baitna_home');
-    // «بحضر»: تدخل يومي.
     await tester.tap(find.text('بحضر'));
     await tester.pumpAndSettle();
     final ctx = tester.element(find.byType(MaterialApp).first);
@@ -2202,12 +2207,36 @@ void main() {
     final ev = data.oneOffs.where((o) => o.title == 'غدا عند الوالدة');
     expect(ev.single.date, today.add(1));
     expect(ev.single.start, 13 * 60);
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
     // الطلب: «تمّ».
+    await tester.tap(find.text('طلبات البيت'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('جيب الحليب'));
     await tester.pumpAndSettle();
     expect(fake.done, contains('i1-request-0000'));
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
+    // المقاضي: إضافة سريعة، اقتراح + كتابة، وإرسال مرة وحدة.
+    await tester.tap(find.text('المقاضي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ أضف أغراض'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حليب'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'رز بسمتي');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    await shot(tester, 'share_quick_add');
+    await tester.tap(find.textContaining('أرسل'));
+    await tester.pumpAndSettle();
+    expect([for (final (_, p) in fake.added) p['text']], ['حليب', 'رز بسمتي']);
+    expect(find.text('رز بسمتي'), findsOneWidget);
+    await shot(tester, 'share_shop');
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
     // تحدي سوا: انضم، وينحسب من سجلاتي.
-    await tester.ensureVisible(find.text('انضم للتحدي'));
+    await tester.tap(find.text('التحديات'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('انضم للتحدي'));
     await tester.pumpAndSettle();
@@ -2216,18 +2245,42 @@ void main() {
     expect(mine.group, 'i4-chall-000000');
     expect(mine.mode, ChallengeMode.coop);
     expect(fake.responses['i4-chall-000000'], 'joined');
-    await shot(tester, 'baitna_challenge');
+    await shot(tester, 'share_challenge');
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('بيتنا بدون حساب: تسجيل الدخول أول', (tester) async {
-    await pumpApp(tester);
-    await tester.tap(find.text('حقيبتي'));
+  testWidgets('مشاركة: مجموعة جاهزة وتختار أقسامها', (tester) async {
+    final fake = FakeGroups();
+    await pumpApp(tester, groups: fake);
+    await toTop(tester);
+    await tester.tap(find.byTooltip('مشاركة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بيتنا وأصحابي'));
+    await shot(tester, 'share_start');
+    await tester.tap(find.text('البيت'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'share_setup');
+    // ما يبون المقاضي هنا.
+    await tester.tap(find.text('المقاضي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أنشئها وادعُ'));
+    await tester.pumpAndSettle();
+    expect(fake.features['g2'], {GroupFeature.request, GroupFeature.event});
+    expect(find.text('ادعُ أحد'), findsOneWidget);
+    await tester.tapAt(const Offset(200, 100));
+    await tester.pumpAndSettle();
+    // صفحة المجموعة: الأقسام المختارة بس.
+    expect(find.text('طلبات البيت'), findsOneWidget);
+    expect(find.text('المقاضي'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('مشاركة بدون حساب: تسجيل الدخول أول', (tester) async {
+    await pumpApp(tester);
+    await toTop(tester);
+    await tester.tap(find.byTooltip('مشاركة'));
     await tester.pumpAndSettle();
     expect(find.text('سجّل دخول عشان تبدأ'), findsOneWidget);
-    await shot(tester, 'baitna_signin');
+    await shot(tester, 'share_signin');
   });
 
   testWidgets('مراجعة: روتيني كاملة والمكتبة', (tester) async {
@@ -2352,8 +2405,27 @@ class FakeGroups implements GroupsRemote {
 
   @override
   Future<GroupsSnapshot> fetch() async => GroupsSnapshot(
-    groups: snap.groups,
+    groups: [
+      for (final g in snap.groups)
+        Group(
+          id: g.id,
+          kind: g.kind,
+          name: g.name,
+          members: g.members,
+          features: features[g.id] ?? g.features,
+          template: g.template,
+        ),
+    ],
     items: [
+      for (final (k, p) in added)
+        SharedItem(
+          id: 'new-${p['text']}-000000',
+          groupId: 'g1',
+          kind: k,
+          payload: p,
+          by: 'me',
+          at: DateTime(2026, 11, 26, 10),
+        ),
       for (final i in snap.items)
         done.contains(i.id)
             ? SharedItem(
@@ -2376,8 +2448,23 @@ class FakeGroups implements GroupsRemote {
   );
 
   @override
-  Future<String> createGroup(GroupKind kind, String name, String me) async =>
-      'g2';
+  Future<String> createGroup(GroupKind kind, String name, String me) async {
+    snap = GroupsSnapshot(
+      groups: [
+        ...snap.groups,
+        Group(
+          id: 'g2',
+          kind: kind,
+          name: name,
+          members: [Member(userId: 'me', name: me, owner: true)],
+        ),
+      ],
+      items: snap.items,
+      responses: snap.responses,
+    );
+    return 'g2';
+  }
+
   @override
   Future<String> invite(String groupId) async => '123456';
   @override
@@ -2386,12 +2473,20 @@ class FakeGroups implements GroupsRemote {
   Future<void> leave(String groupId) async {}
   @override
   Future<void> rename(String groupId, String name) async {}
+  final features = <String, Set<GroupFeature>>{};
+  final added = <(SharedKind, Map<String, Object?>)>[];
+  @override
+  Future<void> setFeatures(
+    String groupId,
+    Set<GroupFeature> f,
+    GroupTemplate? template,
+  ) async => features[groupId] = f;
   @override
   Future<void> addItem(
     String groupId,
     SharedKind kind,
     Map<String, Object?> p,
-  ) async {}
+  ) async => added.add((kind, p));
   @override
   Future<void> setDone(String itemId, bool d) async =>
       d ? done.add(itemId) : done.remove(itemId);
