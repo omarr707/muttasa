@@ -33,6 +33,13 @@ class NotificationService {
   final taps = StreamController<NotificationTap>.broadcast();
   bool _ready = false;
   bool _exact = false;
+
+  /// آخر ضغطة إشعار: «يومي» ما تفتح الترحيب أو شاشة النوم فوقها.
+  DateTime? lastTapAt;
+  bool get tappedJustNow =>
+      lastTapAt != null &&
+      DateTime.now().difference(lastTapAt!) < const Duration(seconds: 8);
+
   NotificationTap? launchTap;
 
   static const _channels = {

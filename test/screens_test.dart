@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/app.dart';
+import 'package:muttasa/features/day/notification_open.dart';
 import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
@@ -1470,6 +1471,49 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r18_meds_sheet.png'),
     );
+  });
+
+  testWidgets('ضغطة إشعار الدواء تفتح «أخذته» فوق أي صفحة', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    // المستخدم في صفحة ثانية لما يضغط الإشعار.
+    await tester.tap(find.text('حقيبتي').last);
+    await tester.pumpAndSettle();
+    final ref = tester.element(find.byType(MuttasaApp)) as WidgetRef;
+    final today = ref.read(todayProvider);
+    final med = ref
+        .read(dayPlanProvider(today))
+        .lines
+        .firstWhere((l) => l.kind == LineKind.med && !l.done);
+    final router = ref.read(routerProvider);
+    router.go('/day?focus=${Uri.encodeQueryComponent(med.key)}&n=1');
+    await tester.pumpAndSettle();
+    final nav = router.routerDelegate.navigatorKey.currentContext!;
+    expect(openFromNotification(nav, ref, today, med.key), isTrue);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.widgetWithText(FilledButton, 'أخذتها كلها'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final after = ref
+        .read(dayPlanProvider(today))
+        .lines
+        .firstWhere((l) => l.key == med.key);
+    expect(after.done, isTrue);
+  });
+
+  testWidgets('ضغطة إشعار عنصر تفتح ورقته', (tester) async {
+    await pumpApp(tester);
+    final ref = tester.element(find.byType(MuttasaApp)) as WidgetRef;
+    final today = ref.read(todayProvider);
+    final item = ref.read(dayPlanProvider(today)).items.first;
+    final router = ref.read(routerProvider);
+    final nav = router.routerDelegate.navigatorKey.currentContext!;
+    expect(openFromNotification(nav, ref, today, item.key), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
   });
 
   testWidgets('الجولة 18: أدويتي وإضافة دواء', (tester) async {

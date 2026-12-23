@@ -16,6 +16,7 @@ import 'reward_card.dart';
 import '../../core/theme.dart';
 import '../../core/burst.dart';
 import '../../core/widgets.dart';
+import '../../services/notifications.dart' show NotificationService;
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
@@ -25,7 +26,6 @@ import '../challenges/challenges_page.dart'
     show ChallengeDetailPage, challengeProgressProvider;
 import 'add_sheet.dart';
 import 'sudden.dart' show SuddenFab, isSudden, showSuddenSheet;
-import 'breathe_sheet.dart';
 import 'flex_work.dart';
 import 'free_time_sheet.dart';
 import 'friend_line.dart';
@@ -41,13 +41,11 @@ import 'season_card.dart';
 import 'item_card.dart';
 import 'hour_grid.dart';
 import 'hours.dart';
-import '../meds/meds.dart' show showMedSheet;
 import 'first_run.dart' show FirstTipsCard, NotifPermissionCard;
 import 'sleep_now.dart' show NapEntry, NapTile, SleepBanner, napsOf;
 import 'item_sheet.dart';
 import 'light_day_sheet.dart';
 import 'missed_sheet.dart';
-import 'move_sheet.dart';
 import 'now_tag.dart';
 import 'outing_slot.dart';
 import 'sleep_log.dart' show WakeCard;
@@ -59,7 +57,6 @@ import 'parent_frame.dart';
 import 'reorder_sheet.dart';
 import '../../core/reveal.dart';
 import '../settings/settings_gear.dart';
-import 'water_sheet.dart';
 
 enum _Filter { all, done }
 
@@ -127,7 +124,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       // الترحيب والرجوع وحفظ الحساب: بعد ما تقفل، ننزل للحين برضو
       // (قبل كان يوقف فوق، ومؤشر «الحين» ما يبان بعد تسجيل الدخول).
       var shown = false;
-      if (ref.read(appDataProvider).meta[welcomePendingKey] == '1') {
+      // جاي من إشعار: يفتح الشي نفسه، بدون ترحيب فوقه.
+      final fromTap =
+          widget.focusKey != null || NotificationService.instance.tappedJustNow;
+      if (fromTap) {
+        shown = true;
+      } else if (ref.read(appDataProvider).meta[welcomePendingKey] == '1') {
         await showWelcomeOnce(context, ref);
         shown = true;
       } else if (await maybeWelcomeBack(context, ref)) {
@@ -142,7 +144,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       _scrollTo(widget.focusKey);
       // البيانات ممكن توصل بعد أول رسم (استرجاع الحساب): نعيد المحاولة.
       _retryTimer = Timer(const Duration(milliseconds: 900), () {
-        if (mounted && !_userScrolled) _scrollTo(widget.focusKey);
+        if (mounted && !_userScrolled) _scrollTo(widget.focusKey, tries: 1);
       });
     });
     _life = AppLifecycleListener(
@@ -228,7 +230,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
   /// فتح التطبيق وهو نايم: شاشة النوم مباشرة («صحيت»).
   bool _openNightIfAsleep() {
-    if (!mounted || widget.focusKey != null || !isAsleep(ref)) return false;
+    if (!mounted ||
+        widget.focusKey != null ||
+        NotificationService.instance.tappedJustNow ||
+        !isAsleep(ref)) {
+      return false;
+    }
     final loc = GoRouter.of(context).state.matchedLocation;
     if (loc == '/night') return false;
     unawaited(context.push('/night'));
@@ -247,41 +254,17 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     }
   }
 
-  /// الإشعار يفتح الشي نفسه: الماء والحركة والتنفّس والتدوين والنوم
-  /// بنافذتها، وأي عنصر ثاني بورقته بعد ما نمرّر له.
+  /// الإشعار: فتح الشي نفسه صار من فوق (app.dart › openFromNotification)
+  /// عشان يطلع فوق أي صفحة. هنا بس اللي يخص «يومي» نفسها.
   bool _openFromNotification(String key) {
-    final date = ref.read(selectedDayProvider);
-    final plan = ref.read(dayPlanProvider(date));
-    if (key.startsWith('water#')) {
-      showWaterSheet(context, ref, date);
-      return true;
-    }
-    if (key.startsWith('stand#')) {
-      showMoveDialog(context, ref, date, lineKey: key);
-      return true;
-    }
-    if (key.startsWith('breathe#')) {
-      showBreatheDialog(context, ref, date, lineKey: key);
-      return true;
-    }
-    if (key.startsWith('med:')) {
-      final l = plan.lines.where((l) => l.key == key).firstOrNull;
-      if (l != null) showMedSheet(context, ref, date, l.minute);
-      return true;
-    }
     if (key == 'sleepnow-alarm' || key == 'open-app') {
       if (_scroll.hasClients) _scroll.jumpTo(0);
       return true;
     }
-    if (key == 'journal' || key == 'sleep') {
+    if (key == 'sleep') {
       unawaited(context.push('/night'));
       return true;
     }
-    final item = plan.byKey(key);
-    if (item == null) return false;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) showItemSheet(context, ref, item, date);
-    });
     return false;
   }
 

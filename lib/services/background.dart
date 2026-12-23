@@ -52,7 +52,7 @@ void backgroundDispatcher() {
 
 /// يفتح البيانات ويعيد جدولة التنبيهات للأيام الجاية.
 Future<void> refreshNotificationsInBackground() async {
-  final c = ProviderContainer(overrides: await boot());
+  final c = ProviderContainer(overrides: await boot(waitForUnlock: false));
   try {
     final data = c.read(appDataProvider);
     if (!data.onboarded) return;

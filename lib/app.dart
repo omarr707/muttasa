@@ -16,6 +16,7 @@ import 'core/art/scene.dart';
 import 'core/theme.dart';
 import 'features/day/now_tag.dart' show scrollToNowProvider;
 import 'features/meds/meds.dart' show takeMed, snoozeMed;
+import 'features/day/notification_open.dart' show openFromNotification;
 import 'router.dart';
 import 'services/backend.dart';
 import 'services/contact_actions.dart';
@@ -76,6 +77,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     final launch = NotificationService.instance.launchTap;
     if (launch != null) {
       NotificationService.instance.launchTap = null;
+      NotificationService.instance.lastTapAt = DateTime.now();
       WidgetsBinding.instance.addPostFrameCallback((_) => _handleTap(launch));
     }
   }
@@ -184,6 +186,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
 
   Future<void> _handleTap(NotificationTap t) async {
     _tapAt = DateTime.now();
+    NotificationService.instance.lastTapAt = _tapAt;
     final ctrl = ref.read(appDataProvider.notifier);
     final plan = ref.read(dayPlanProvider(t.date));
     final item = plan.byKey(t.itemKey);
@@ -222,13 +225,21 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     // وكانت تفتح «يومي» بدون ما تفتح نافذتها. والرقم يخلي نفس التنبيه
     // مرتين يفتح مرتين.
     _tapSeq++;
-    ref
-        .read(routerProvider)
-        .go(
-          t.itemKey == 'open-app'
-              ? '/day'
-              : '/day?focus=${Uri.encodeQueryComponent(t.itemKey)}&n=$_tapSeq',
-        );
+    final router = ref.read(routerProvider);
+    router.go(
+      t.itemKey == 'open-app'
+          ? '/day'
+          : '/day?focus=${Uri.encodeQueryComponent(t.itemKey)}&n=$_tapSeq',
+    );
+    // سوّاها من زر الإشعار نفسه: خلاص.
+    if (t.action != null || t.itemKey == 'open-app') return;
+    // نفتح الشي نفسه فوق كل شي (صفحة ثانية، ترحيب، شاشة النوم)، بعد ما
+    // تستقر «يومي». قبل كانت تنفتح من «يومي» وتضيع تحت الصفحات المفتوحة.
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final nav = router.routerDelegate.navigatorKey.currentContext;
+    if (nav == null || !nav.mounted) return;
+    openFromNotification(nav, ref, t.date, t.itemKey);
   }
 
   @override
