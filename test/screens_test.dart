@@ -390,6 +390,9 @@ void main() {
   setUpAll(() async {
     tzdata.initializeTimeZones();
     await loadFonts();
+    if (storeShotMode != null) {
+      goldenFileComparator = _StoreShotComparator(storeShotMode!);
+    }
   });
 
   Future<void> pumpApp(
@@ -402,8 +405,9 @@ void main() {
     GroupsRemote? groups,
     List<Override> extra = const [],
   }) async {
-    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
-    tester.view.devicePixelRatio = 2;
+    final shot = storeShotSize();
+    tester.view.physicalSize = shot.$1 * shot.$2;
+    tester.view.devicePixelRatio = shot.$2;
     tester.platformDispatcher.platformBrightnessTestValue = brightness;
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
@@ -2705,4 +2709,33 @@ class FakeGroups implements GroupsRemote {
     String status, [
     Map<String, Object?>? value,
   ]) async => responses[itemId] = status;
+}
+
+/// صور المتجر: `STORE_SHOT=phone` (1320×2868) أو `STORE_SHOT=ipad`
+/// (2064×2752) يرسم نفس الشاشات بمقاس الجهاز ويحفظها في build/store/
+/// بدل مقارنتها بالصور المرجعية.
+final String? storeShotMode = Platform.environment['STORE_SHOT'];
+
+(Size, double) storeShotSize() => switch (storeShotMode) {
+  'phone' => (const Size(440, 956), 3.0),
+  'ipad' => (const Size(825.6, 1100.8), 2.5),
+  _ => (const Size(390, 844), 2.0),
+};
+
+class _StoreShotComparator extends GoldenFileComparator {
+  _StoreShotComparator(this.mode);
+  final String mode;
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    await update(golden, imageBytes);
+    return true;
+  }
+
+  @override
+  Future<void> update(Uri golden, Uint8List imageBytes) async {
+    final f = File('build/store/$mode/${golden.pathSegments.last}');
+    await f.create(recursive: true);
+    await f.writeAsBytes(imageBytes);
+  }
 }
