@@ -17,6 +17,7 @@ import '../../core/theme.dart';
 import '../../core/burst.dart';
 import '../../core/widgets.dart';
 import '../../services/notifications.dart' show NotificationService;
+import '../search/search_page.dart' show openSearch;
 import '../home/sharing_page.dart' show openSharing;
 import '../settings/people_bulk.dart' show openAddPeople;
 import '../../state/providers.dart';
@@ -597,6 +598,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                   fold ? 'كل الساعات' : 'اطوِ الفاضي',
                                 ),
                               ),
+                            IconButton(
+                              tooltip: 'بحث',
+                              visualDensity: VisualDensity.compact,
+                              color: c.ink2,
+                              onPressed: () => openSearch(context),
+                              icon: const Icon(Icons.search, size: 20),
+                            ),
                             IconButton(
                               tooltip: _grid ? 'قائمة' : 'رتّب يومي',
                               visualDensity: VisualDensity.compact,

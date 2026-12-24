@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/core/usage.dart';
+import 'package:muttasa/features/search/search_page.dart';
 import 'package:muttasa/services/review.dart';
 
 void main() {
@@ -41,5 +42,11 @@ void main() {
       ReviewAsk.due(daysSinceJoin: 200, daysSinceAsked: 130, strongWeek: true),
       isTrue,
     );
+  });
+  test('البحث يتجاهل الهمزات والتشكيل والتاء المربوطة', () {
+    expect(matchesQuery('أسامة', 'اسامه'), isTrue);
+    expect(matchesQuery('المشيّ بعد العصر', 'مشي عصر'), isTrue);
+    expect(matchesQuery('قراءة', 'مشي'), isFalse);
+    expect(matchesQuery('أي شي', '  '), isFalse);
   });
 }

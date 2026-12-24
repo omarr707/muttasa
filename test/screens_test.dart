@@ -2523,6 +2523,26 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('البحث: عادة وشخص وسجل', (tester) async {
+    await pumpApp(tester);
+    await toTop(tester);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/search_header.png'),
+    );
+    await tester.tap(find.byTooltip('بحث').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'ماء');
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/search_results.png'),
+    );
+    await tester.enterText(find.byType(TextField).last, 'امي');
+    await tester.pumpAndSettle();
+    expect(find.text('أمي'), findsWidgets);
+  });
 }
 
 /// الإعدادات صارت أيقونة ⚙︎ فوق: نفتحها من «روتيني» (يومي ممكن يكون نازل).

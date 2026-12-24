@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../search/search_page.dart' show SearchButton;
 
 /// أيقونة ⚙︎ فوق في كل تبويب: تفتح «الإعدادات» (ما صارت تبويب).
 class SettingsGear extends StatelessWidget {
@@ -46,6 +47,7 @@ class TabTitle extends StatelessWidget {
           ],
         ),
       ),
+      const SearchButton(),
       const SettingsGear(),
     ],
   );
