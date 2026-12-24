@@ -605,8 +605,26 @@ class AppController extends Notifier<AppData> {
     state = state.copyWith(contacts: c);
   }
 
+  /// مرة وحدة: «لفتة بدون مناسبة» تتفعّل للزوج/الزوجة والوالدين المضافين قبلها.
+  Future<void> _enableSurpriseOnce() async {
+    if (state.meta['mig.surprise'] != null) return;
+    await setMeta('mig.surprise', '1');
+    final list = [
+      for (final p in state.people)
+        (p.relation.spouse || p.relation == Relation.parent) &&
+                !p.features.contains('surprise')
+            ? p.copyWith(features: {...p.features, 'surprise'})
+            : p,
+    ];
+    if (list.any((p) => !state.people.contains(p))) {
+      await _repo.savePeople(list);
+      state = state.copyWith(people: list);
+    }
+  }
+
   /// مرة وحدة: «لفتة حب» تتفعّل للزوج أو الزوجة المضافين قبلها.
   Future<void> enableLoveTouchOnce() async {
+    await _enableSurpriseOnce();
     if (state.meta['mig.loveTouch'] != null) return;
     await setMeta('mig.loveTouch', '1');
     final list = [
