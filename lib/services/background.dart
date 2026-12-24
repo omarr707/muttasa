@@ -9,6 +9,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../main.dart' show boot;
 import '../state/providers.dart';
+import 'badge.dart';
 import 'home_widget_sync.dart';
 import 'notifications.dart';
 
@@ -82,6 +83,10 @@ Future<void> refreshNotificationsInBackground() async {
     await syncHomeWidget(
       c.read(engineProvider).day(c.read(todayProvider)),
       c.read(nowMinuteProvider),
+    );
+    await syncBadge(
+      data.meta,
+      c.read(engineProvider).day(c.read(todayProvider)),
     );
   } finally {
     c.dispose();

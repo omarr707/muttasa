@@ -1,6 +1,7 @@
 import 'features/day/add_sheet.dart' show showAddSheet;
 import 'features/day/sleep_now.dart' show showSleepNowSheet;
 import 'features/day/sudden.dart' show showSuddenSheet;
+import 'services/badge.dart';
 import 'services/shortcuts.dart';
 import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
@@ -199,6 +200,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
           ..addAll(plusNotifications(ref.read(appDataProvider).meta, today)),
       );
       unawaited(syncHomeWidget(engine.day(today), now));
+      unawaited(syncBadge(ref.read(appDataProvider).meta, engine.day(today)));
     });
   }
 

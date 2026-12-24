@@ -275,10 +275,14 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
             ),
             const SizedBox(height: 12),
             if (data.people.isEmpty)
-              const EmptyArt(
+              EmptyArt(
                 kind: EmptyArtKind.people,
                 title: 'أضف شخص يهمك',
                 body: 'ونذكرك تتواصل معه على راحتك، في وقت يناسبك كل أسبوع.',
+                action: PillButton(
+                  label: 'اختر من جهات الاتصال',
+                  onPressed: () => openAddPeople(context),
+                ),
               )
             else
               SettingsGroup(
