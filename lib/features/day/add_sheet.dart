@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
+import '../../core/usage.dart';
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -157,7 +158,10 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     isScrollControlled: true,
     builder: (ctx) {
       final c = ctx.c;
-      final hasCar = carOf(ref.read(appDataProvider).meta) != null;
+      final meta = ref.read(appDataProvider).meta;
+      final hasCar = carOf(meta) != null;
+      final setup = byUsage(meta, 'add', _setup, (t) => t.title);
+      final rows = byUsage(meta, 'add', _rows, (t) => t.title);
       Widget big(_Tile t) => Expanded(
         child: Material(
           color: c.card,
@@ -246,7 +250,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
               OptionGrid(
                 columns: 3,
                 children: [
-                  for (final t in _setup)
+                  for (final t in setup)
                     if (t.extra != _Extra.carwash || hasCar)
                       Material(
                         color: c.card,
@@ -290,7 +294,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
               const SizedBox(height: 14),
               Text('لمرة وحدة', style: T.label.copyWith(color: c.muted)),
               const SizedBox(height: 4),
-              for (final (k, t) in _rows.indexed) ...[
+              for (final (k, t) in rows.indexed) ...[
                 if (k > 0) Divider(height: 1, color: c.line),
                 row(t),
               ],
@@ -301,6 +305,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     },
   );
   if (picked == null || !context.mounted) return;
+  await noteUse(ref, 'add', picked.title);
+  if (!context.mounted) return;
   final kind = picked.kind;
   final fun = picked.extra == _Extra.fun;
   final outings = picked.extra == _Extra.outings;

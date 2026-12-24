@@ -799,26 +799,30 @@ class _MedEditorState extends State<MedEditor> {
           ),
         ),
         const FieldLabel('كم مرة؟'),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
+        OptionGrid(
+          columns: 3,
           children: [
             for (final f in MedFreq.values)
               if (moreFreq || (f != MedFreq.monthly && f != MedFreq.everyN))
-                chip(f.label, m.freq == f, () {
-                  var n = m.copyWith(freq: f);
-                  if (f == MedFreq.weekly && m.days.length != 1) {
-                    n = n.copyWith(days: {widget.today.weekday});
-                  }
-                  if (f == MedFreq.monthly) {
-                    n = n.copyWith(monthDay: widget.today.day);
-                  }
-                  _set(n);
-                }),
+                OptionTile(
+                  label: f.label,
+                  selected: m.freq == f,
+                  onTap: () {
+                    var n = m.copyWith(freq: f);
+                    if (f == MedFreq.weekly && m.days.length != 1) {
+                      n = n.copyWith(days: {widget.today.weekday});
+                    }
+                    if (f == MedFreq.monthly) {
+                      n = n.copyWith(monthDay: widget.today.day);
+                    }
+                    _set(n);
+                  },
+                ),
             if (!moreFreq)
-              ActionChip(
-                label: const Text('غيره…'),
-                onPressed: () => setState(() => _moreFreq = true),
+              OptionTile(
+                label: 'غيره…',
+                selected: false,
+                onTap: () => setState(() => _moreFreq = true),
               ),
           ],
         ),

@@ -217,7 +217,7 @@ Future<void> endSleep(
     final m = await pickTime(
       context,
       initial: plannedBed % minutesPerDay,
-      title: 'متى نمت تقريبًا؟',
+      title: g('متى نمت تقريبًا؟', 'متى نمتي تقريبًا؟'),
     );
     if (m == null) return;
     // بعد منتصف الليل (قبل الظهر) = صباح اليوم التالي.
@@ -276,7 +276,7 @@ class FeelPicker extends ConsumerWidget {
     return Row(
       children: [
         Text(
-          'كيف صحيت؟',
+          g('كيف صحيت؟', 'كيف صحيتي؟'),
           style: T.micro.copyWith(color: muted, fontWeight: FontWeight.w400),
         ),
         const SizedBox(width: 8),
@@ -427,7 +427,10 @@ class WakeCard extends ConsumerWidget {
           children: [
             Expanded(
               child: Text(
-                'سجّل صحيانك ونحسب نومك الفعلي.',
+                g(
+                  'سجّل صحيانك ونحسب نومك الفعلي.',
+                  'سجّلي صحيانك ونحسب نومك الفعلي.',
+                ),
                 style: T.micro.copyWith(
                   color: c.muted,
                   fontWeight: FontWeight.w400,
@@ -492,7 +495,7 @@ Future<void> editWake(BuildContext context, WidgetRef ref, Day night) async {
   final m = await pickTime(
     context,
     initial: _bedMinute(night, log.end!) % minutesPerDay,
-    title: 'متى صحيت؟',
+    title: g('متى صحيت؟', 'متى صحيتي؟'),
   );
   if (m == null) return;
   final base = DateTime(night.year, night.month, night.day);

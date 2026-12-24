@@ -8,12 +8,12 @@ import '../../services/plus.dart' show plusUnlockedProvider;
 import '../../state/providers.dart';
 import '../challenges/challenges.dart' show challengesOf;
 import '../challenges/challenges_page.dart' show openChallenges;
-import '../home/baitna_page.dart' show openBaitna;
 import '../car/car_model.dart' show carDues, carOf;
 import '../car/car_page.dart' show openCarPage;
 import '../day/night.dart' show JournalPage, allJournal;
 import '../lists/task_lists.dart' show taskListsProvider;
-import '../settings/contacts_screens.dart' show OccasionsPage;
+import '../settings/contacts_screens.dart'
+    show ContactsSettingsPage, OccasionsPage;
 import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 import '../settings/settings_gear.dart';
 import '../settings/settings_screen.dart' show pushPage;
@@ -66,12 +66,14 @@ class _Rows extends ConsumerWidget {
     return SettingsGroup(
       children: [
         SettingsRow(
-          icon: Icons.home_outlined,
-          title: 'بيتنا وأصحابي',
-          subtitle: meta['grp.has'] == '1'
-              ? 'الطلبات والمقاضي والمناسبات المشتركة'
-              : 'شارك أهلك: «جيب الحليب»، مقاضي، مناسبات، تحديات',
-          onTap: () => openBaitna(context),
+          icon: Icons.people_outline,
+          title: 'التواصل',
+          subtitle: people.isEmpty
+              ? 'أهلك وأصحابك: نذكّرك تتصل أو تزور'
+              : nums(
+                  '${people.length} ${people.length <= 10 ? 'أشخاص' : 'شخص'}',
+                ),
+          onTap: () => pushPage(context, const ContactsSettingsPage()),
         ),
         SettingsRow(
           icon: Icons.emoji_events_outlined,

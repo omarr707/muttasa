@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/usage.dart';
 import '../../core/pickers.dart';
 import '../../core/reveal.dart';
 import '../../core/theme.dart';
@@ -367,7 +368,12 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
         OptionGrid(
           columns: 4,
           children: [
-            for (final x in occTypes)
+            for (final x in byUsage(
+              ref.watch(appDataProvider).meta,
+              'occ',
+              occTypes,
+              (o) => o.key,
+            ))
               _TypeTile(type: x, selected: t == x, onTap: () => _pickType(x)),
           ],
         ),
@@ -469,24 +475,17 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
         ),
         if (t != null && t.prep.isNotEmpty) ...[
           const FieldLabel('وش تجهّز؟'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+          OptionGrid(
+            columns: 2,
             children: [
               for (final (p, buy) in t.prep)
-                FilterChip(
-                  label: Text(p),
-                  avatar: buy
-                      ? Icon(
-                          Icons.shopping_cart_outlined,
-                          size: 16,
-                          color: c.ink2,
-                        )
-                      : null,
+                OptionTile(
+                  label: p,
+                  icon: buy ? Icons.shopping_cart_outlined : null,
                   selected: _prep.contains(p),
-                  showCheckmark: false,
-                  onSelected: (on) =>
-                      setState(() => on ? _prep.add(p) : _prep.remove(p)),
+                  onTap: () => setState(
+                    () => _prep.contains(p) ? _prep.remove(p) : _prep.add(p),
+                  ),
                 ),
             ],
           ),
@@ -540,6 +539,8 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
 
   Future<void> _save() async {
     final t = _type!;
+    if (widget.edit == null) await noteUse(ref, 'occ', t.key);
+    if (!mounted) return;
     final edit = widget.edit;
     final today = ref.read(todayProvider);
     final payload = _payload();

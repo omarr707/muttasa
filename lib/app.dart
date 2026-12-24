@@ -1,3 +1,9 @@
+import 'features/day/add_sheet.dart' show showAddSheet;
+import 'features/day/sleep_now.dart' show showSleepNowSheet;
+import 'features/day/sudden.dart' show showSuddenSheet;
+import 'services/badge.dart';
+import 'services/live_activity.dart';
+import 'services/shortcuts.dart';
 import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
 import 'features/day/remind_before.dart' show beforeNotifications;
@@ -16,6 +22,7 @@ import 'core/art/scene.dart';
 import 'core/theme.dart';
 import 'features/day/now_tag.dart' show scrollToNowProvider;
 import 'features/meds/meds.dart' show takeMed, snoozeMed;
+import 'features/day/notification_open.dart' show openFromNotification;
 import 'router.dart';
 import 'services/backend.dart';
 import 'services/contact_actions.dart';
@@ -68,6 +75,30 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     if (widget.notifications) {
       _taps = NotificationService.instance.taps.stream.listen(_handleTap);
       _takeLaunchTap();
+      AppShortcuts.init(_handleShortcut);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => LiveActivity.sync(ref.read(appDataProvider)),
+      );
+    }
+  }
+
+  /// اختصار من أيقونة التطبيق: نفتح «يومي» وبعدها الورقة نفسها.
+  Future<void> _handleShortcut(String type) async {
+    final router = ref.read(routerProvider);
+    final today = ref.read(todayProvider);
+    ref.read(selectedDayProvider.notifier).set(today);
+    router.go('/day');
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final nav = router.routerDelegate.navigatorKey.currentContext;
+    if (nav == null || !nav.mounted) return;
+    switch (type) {
+      case 'sudden':
+        await showSuddenSheet(nav, ref);
+      case 'add':
+        await showAddSheet(nav, ref, today);
+      case 'sleep':
+        await showSleepNowSheet(nav, ref);
     }
   }
 
@@ -76,6 +107,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     final launch = NotificationService.instance.launchTap;
     if (launch != null) {
       NotificationService.instance.launchTap = null;
+      NotificationService.instance.lastTapAt = DateTime.now();
       WidgetsBinding.instance.addPostFrameCallback((_) => _handleTap(launch));
     }
   }
@@ -97,6 +129,11 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       if (widget.notifications) _takeLaunchTap();
       _onOpen();
       _checkSaver();
+      if (widget.notifications) {
+        AppShortcuts.takePending().then((t) {
+          if (t != null && mounted) _handleShortcut(t);
+        });
+      }
       // رجع بعد أكثر من دقيقتين: نمرّر للعنصر الحالي. أقل من كذا: مكانه.
       final away = _pausedAt == null
           ? Duration.zero
@@ -172,6 +209,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
           ..addAll(plusNotifications(ref.read(appDataProvider).meta, today)),
       );
       unawaited(syncHomeWidget(engine.day(today), now));
+      unawaited(syncBadge(ref.read(appDataProvider).meta, engine.day(today)));
     });
   }
 
@@ -184,6 +222,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
 
   Future<void> _handleTap(NotificationTap t) async {
     _tapAt = DateTime.now();
+    NotificationService.instance.lastTapAt = _tapAt;
     final ctrl = ref.read(appDataProvider.notifier);
     final plan = ref.read(dayPlanProvider(t.date));
     final item = plan.byKey(t.itemKey);
@@ -222,13 +261,21 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     // وكانت تفتح «يومي» بدون ما تفتح نافذتها. والرقم يخلي نفس التنبيه
     // مرتين يفتح مرتين.
     _tapSeq++;
-    ref
-        .read(routerProvider)
-        .go(
-          t.itemKey == 'open-app'
-              ? '/day'
-              : '/day?focus=${Uri.encodeQueryComponent(t.itemKey)}&n=$_tapSeq',
-        );
+    final router = ref.read(routerProvider);
+    router.go(
+      t.itemKey == 'open-app'
+          ? '/day'
+          : '/day?focus=${Uri.encodeQueryComponent(t.itemKey)}&n=$_tapSeq',
+    );
+    // سوّاها من زر الإشعار نفسه: خلاص.
+    if (t.action != null || t.itemKey == 'open-app') return;
+    // نفتح الشي نفسه فوق كل شي (صفحة ثانية، ترحيب، شاشة النوم)، بعد ما
+    // تستقر «يومي». قبل كانت تنفتح من «يومي» وتضيع تحت الصفحات المفتوحة.
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final nav = router.routerDelegate.navigatorKey.currentContext;
+    if (nav == null || !nav.mounted) return;
+    openFromNotification(nav, ref, t.date, t.itemKey);
   }
 
   @override
@@ -240,11 +287,16 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       (_, _) => _scheduleSoon(),
     );
     ref.listen(todayProvider, (_, _) => _onOpen());
+    if (widget.notifications) {
+      ref.listen(appDataProvider, (_, d) => LiveActivity.sync(d));
+    }
     // يبقي الحساب والمزامنة شغّالة طول ما التطبيق مفتوح.
     ref.watch(cloudProvider.select((c) => c.signedIn));
     final router = ref.watch(routerProvider);
     final s = ref.watch(appDataProvider.select((d) => d.settings));
     useArabicDigits = s.arabicDigits;
+    femaleUser =
+        ref.watch(appDataProvider.select((d) => d.profile?.gender)) == 'female';
     return MaterialApp.router(
       title: 'مُتَّسَع',
       debugShowCheckedModeBanner: false,

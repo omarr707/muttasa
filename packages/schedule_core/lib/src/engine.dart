@@ -835,7 +835,9 @@ class ScheduleEngine {
                 ruleKey: r.key,
                 kind: ItemKind.task,
                 title: h.title,
-                subtitle: h.kind.hasReading ? 'سجّل القراءة' : null,
+                subtitle: h.kind.hasReading
+                    ? g('سجّل القراءة', 'سجّلي القراءة')
+                    : null,
                 icon: h.kind.icon,
                 start: times[k],
                 end: times[k] + 5,
@@ -1558,6 +1560,35 @@ class ScheduleEngine {
             ),
           );
         }
+      }
+    }
+    // «بكرة»: سطر بعد العشاء للمواعيد المهمة بكرة (مناسبة، اختبار، موعد
+    // بوقت). مو للروتين. ✕ يسجّله منجز فينشال.
+    {
+      final tomorrow = d.add(1);
+      final lastMin = (bed < minutesPerDay ? bed : minutesPerDay) - 30;
+      final isha = prayersFor(d).isha + 25;
+      final at = isha < lastMin ? isha : lastMin;
+      for (final o in input.oneOffs) {
+        if (o.date != tomorrow ||
+            o.kind != OneOffKind.event ||
+            o.parent != null) {
+          continue;
+        }
+        final key = tomorrowLineKey(o.id);
+        if (_log(d, key) != null) continue;
+        lines.add(
+          ReminderLine(
+            key: key,
+            kind: LineKind.custom,
+            minute: at,
+            title: 'بكرة: ${o.title}',
+            subtitle: [
+              if (o.start != null) fmtTime(o.start!),
+              if ((o.note ?? '').trim().isNotEmpty) o.note!.trim(),
+            ].join(' · '),
+          ),
+        );
       }
     }
     // التدوين: سؤال واحد قبل النوم بـ 20 د. اختياري وما يدخل في الإنجاز.
@@ -2689,7 +2720,9 @@ class ScheduleEngine {
       final flex = _Flex(
         key: key,
         kind: ItemKind.contact,
-        title: call ? 'اتصل ب$name' : 'أرسل إلى ${p.name}',
+        title: call
+            ? g('اتصل ب$name', 'اتصلي ب$name')
+            : g('أرسل إلى ${p.name}', 'أرسلي إلى ${p.name}'),
         subtitle: call ? sub : contactDraft(p, c.windowStart),
         icon: call ? 'call' : 'message',
         duration: call ? 15 : 5,
@@ -2746,6 +2779,43 @@ class ScheduleEngine {
           ),
         );
       }
+    }
+    // «لفتة بدون مناسبة»: مرة بالشهر، يوم مفاجئ ثابت للشخص، والفكرة تتغيّر.
+    for (final p in input.people.where(
+      (p) =>
+          (p.relation.spouse || p.relation == Relation.parent) &&
+          p.features.contains('surprise'),
+    )) {
+      if (d.day != surpriseDay(p, d.year, d.month)) continue;
+      final ideas = surpriseIdeas(p, female: _p.gender == 'female');
+      final t = ideas[(d.year * 12 + d.month) % ideas.length];
+      final end = bed.clamp(0, minutesPerDay);
+      final workEnds = [
+        for (final b in busy)
+          if (b.kind == BusyKind.work && b.key != 'work#tail') b.span.end,
+      ];
+      final from = workEnds.isEmpty
+          ? (16 * 60).clamp(wake, end)
+          : workEnds.reduce((a, b) => a > b ? a : b).clamp(wake, end);
+      out.add(
+        _Flex(
+          key: 'surprise:${p.id}',
+          kind: ItemKind.contact,
+          title: t.$1,
+          subtitle: p.giftBudget == null
+              ? t.$2
+              : '${t.$2} · حوالي ${p.giftBudget} ر.س',
+          icon: 'gift',
+          duration: 15,
+          window: Window.any,
+          span: Span(from, end),
+          preferred: from,
+          track: TrackMode.confirm,
+          category: 'contacts',
+          isExtra: true,
+          personId: p.id,
+        ),
+      );
     }
     // «لفتة حب»: مرتين بالأسبوع (الأحد والأربعاء)، تتنقل بين الأفكار.
     for (final p in input.people.where(
@@ -2933,7 +3003,7 @@ class ScheduleEngine {
             minute: times[i],
             title: i == 0 && !fasting && times[i] <= wake + 10
                 ? 'كوب ماء على الريق'
-                : 'اشرب ماء',
+                : g('اشرب ماء', 'اشربي ماء'),
             done: cupsDone >= need,
           ),
         );

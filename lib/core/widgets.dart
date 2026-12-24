@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'pickers.dart' show OptionGrid, OptionTile;
 import 'theme.dart';
 
 export 'form_sheet.dart';
@@ -511,20 +512,34 @@ class ChoiceChips<V> extends StatelessWidget {
   final bool Function(V) selected;
   final ValueChanged<V> onSelected;
 
+  /// خانات متساوية (نفس «المدة» و«متى؟»)، عدد الأعمدة حسب أطول اسم،
+  /// بدل أزرار متفرقة بأطوال مختلفة.
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
-      for (final v in values)
-        ChoiceChip(
-          label: Text(label(v)),
-          selected: selected(v),
-          showCheckmark: false,
-          onSelected: (_) => onSelected(v),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final longest = values.fold<int>(0, (m, v) {
+      final n = label(v).length;
+      return n > m ? n : m;
+    });
+    var cols = longest <= 5
+        ? 4
+        : longest <= 10
+        ? 3
+        : 2;
+    if (values.length < cols) cols = values.length < 2 ? 2 : values.length;
+    // ٤ خيارات في ٣ أعمدة تترك واحد لحاله: نخليها عمودين.
+    if (cols == 3 && values.length == 4) cols = longest <= 7 ? 4 : 2;
+    return OptionGrid(
+      columns: cols,
+      children: [
+        for (final v in values)
+          OptionTile(
+            label: label(v),
+            selected: selected(v),
+            onTap: () => onSelected(v),
+          ),
+      ],
+    );
+  }
 }
 
 /// أيام الأسبوع: سبع دوائر بالحرف الأول من السبت، وتحتها ملخص واختصارات.

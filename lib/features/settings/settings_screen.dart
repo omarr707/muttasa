@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../services/badge.dart' show badgeKey, badgeOn;
 import '../../services/backend.dart' show telemetryOffKey;
 import 'feedback_sheet.dart';
 import '../../core/pickers.dart';
@@ -908,6 +909,13 @@ class AppearancePage extends ConsumerWidget {
               subtitle: 'خفيف مع «تمّ» والوسام',
               toggle: s.haptics,
               onToggle: (v) => ctrl.updateSettings(s.copyWith(haptics: v)),
+            ),
+            SettingsRow(
+              icon: Icons.looks_one_outlined,
+              title: 'رقم على أيقونة التطبيق',
+              subtitle: 'كم شي باقي لك اليوم',
+              toggle: badgeOn(ref.watch(appDataProvider).meta),
+              onToggle: (v) => ctrl.setMeta(badgeKey, v ? '1' : '0'),
             ),
             SettingsRow(
               icon: Icons.animation,

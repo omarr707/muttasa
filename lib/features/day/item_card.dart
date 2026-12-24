@@ -9,6 +9,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/contact_actions.dart';
+import '../../services/fx.dart';
 import '../../state/providers.dart';
 import '../goals/amount_sheet.dart';
 import '../meds/meds.dart' show MedLineTile;
@@ -354,198 +355,236 @@ class ItemCard extends ConsumerWidget {
         !(isToday && i.start <= now) &&
         AlertBadge.shows(ref, i, date);
 
-    return Semantics(
-      label: '${i.title}، ${fmtRange(i.start, i.end % minutesPerDay)}',
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 200),
-        opacity: off || i.partner ? .7 : 1,
-        child: PrayerEdge(
-          on: prayer,
-          child: Stack(
-            children: [
-              Material(
-                color: done && !hereDone ? c.sunk : c.card,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(R.md),
-                  side: BorderSide(
-                    color: done && !hereDone ? Colors.transparent : border,
-                    width: borderW,
+    // السحب: يمين «تمّ»، يسار «أجّل» (لليوم بس، وللي ما تحتاج تفاصيل).
+    final swipeDone =
+        isToday &&
+        canCheck &&
+        !done &&
+        !contact &&
+        healthKind == null &&
+        !outing &&
+        i.track != TrackMode.start &&
+        nested.isEmpty;
+    final swipeLater =
+        isToday &&
+        !done &&
+        !off &&
+        i.kind != ItemKind.prayer &&
+        (!i.fixed || i.oneOffId != null);
+    return SwipeCard(
+      id: '${date.key}|${i.key}',
+      onDone: swipeDone
+          ? () async {
+              await ctrl.markDone(date, i);
+              if (context.mounted) {
+                toast(
+                  context,
+                  'تمّت ✓ ${i.title}',
+                  actionLabel: 'تراجع',
+                  onAction: () => ctrl.undo(date, i.key),
+                );
+              }
+            }
+          : null,
+      onLater: swipeLater
+          ? () => showPostponeSheet(context, ref, i, date)
+          : null,
+      child: Semantics(
+        label: '${i.title}، ${fmtRange(i.start, i.end % minutesPerDay)}',
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 200),
+          opacity: off || i.partner ? .7 : 1,
+          child: PrayerEdge(
+            on: prayer,
+            child: Stack(
+              children: [
+                Material(
+                  color: done && !hereDone ? c.sunk : c.card,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(R.md),
+                    side: BorderSide(
+                      color: done && !hereDone ? Colors.transparent : border,
+                      width: borderW,
+                    ),
                   ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => showItemSheet(context, ref, i, date),
-                  onLongPress: () => showItemSheet(context, ref, i, date),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: compact ? 48 : 58,
-                        ),
-                        child: Padding(
-                          padding: EdgeInsetsDirectional.fromSTEB(
-                            compact ? 8 : 10,
-                            compact ? 6 : 10,
-                            badge ? 22 : 8,
-                            compact ? 6 : 10,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => showItemSheet(context, ref, i, date),
+                    onLongPress: () => showItemSheet(context, ref, i, date),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: compact ? 48 : 58,
                           ),
-                          child: LayoutBuilder(
-                            builder: (context, box) => Row(
-                              children: [
-                                IconSquare(
-                                  iconFor(i.icon),
-                                  bg: iconBg,
-                                  fg: iconFg,
-                                  size: compact ? 30 : 34,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        i.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: T.cardTitle.copyWith(
-                                          color: done || off ? c.muted : c.ink,
-                                          decoration:
-                                              i.status == ItemStatus.skipped
-                                              ? TextDecoration.lineThrough
-                                              : null,
-                                        ),
-                                      ),
-                                      Row(
-                                        children: [
-                                          if (missedDot) ...[
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                color: c.amber,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                          ],
-                                          Expanded(
-                                            child: Text(
-                                              meta,
-                                              // فكرة الهدية تنكتب كاملة في سطرين.
-                                              maxLines: i.icon == 'gift'
-                                                  ? 3
-                                                  : 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: T.meta.copyWith(
-                                                color: c.muted,
-                                              ),
-                                            ),
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.fromSTEB(
+                              compact ? 8 : 10,
+                              compact ? 6 : 10,
+                              badge ? 22 : 8,
+                              compact ? 6 : 10,
+                            ),
+                            child: LayoutBuilder(
+                              builder: (context, box) => Row(
+                                children: [
+                                  IconSquare(
+                                    iconFor(i.icon),
+                                    bg: iconBg,
+                                    fg: iconFg,
+                                    size: compact ? 30 : 34,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          i.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: T.cardTitle.copyWith(
+                                            color: done || off
+                                                ? c.muted
+                                                : c.ink,
+                                            decoration:
+                                                i.status == ItemStatus.skipped
+                                                ? TextDecoration.lineThrough
+                                                : null,
                                           ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                // في الإطار الضيق (مع الأشرطة الجانبية) نشيل شارة الوقت.
-                                // «أنت هنا» في ركن البطاقة فوق زرها.
-                                if (tag != null &&
-                                    (tag.state == NowState.inside ||
-                                        box.maxWidth >= 240)) ...[
-                                  const SizedBox(width: 6),
-                                  Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      NowTagPill(target: tag),
-                                      if (action != null) ...[
-                                        const SizedBox(height: 6),
-                                        action,
+                                        ),
+                                        Row(
+                                          children: [
+                                            if (missedDot) ...[
+                                              Container(
+                                                width: 6,
+                                                height: 6,
+                                                decoration: BoxDecoration(
+                                                  color: c.amber,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                            ],
+                                            Expanded(
+                                              child: Text(
+                                                meta,
+                                                // فكرة الهدية تنكتب كاملة في سطرين.
+                                                maxLines: i.icon == 'gift'
+                                                    ? 3
+                                                    : 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: T.meta.copyWith(
+                                                  color: c.muted,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ],
-                                    ],
+                                    ),
                                   ),
-                                ] else if (action != null) ...[
-                                  const SizedBox(width: 6),
-                                  action,
+                                  // في الإطار الضيق (مع الأشرطة الجانبية) نشيل شارة الوقت.
+                                  // «أنت هنا» في ركن البطاقة فوق زرها.
+                                  if (tag != null &&
+                                      (tag.state == NowState.inside ||
+                                          box.maxWidth >= 240)) ...[
+                                    const SizedBox(width: 6),
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        NowTagPill(target: tag),
+                                        if (action != null) ...[
+                                          const SizedBox(height: 6),
+                                          action,
+                                        ],
+                                      ],
+                                    ),
+                                  ] else if (action != null) ...[
+                                    const SizedBox(width: 6),
+                                    action,
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      if (tag?.state == NowState.inside && i.end > i.start)
-                        LinearProgressIndicator(
-                          value: ((now - i.start) / (i.end - i.start)).clamp(
-                            0,
-                            1,
+                        if (tag?.state == NowState.inside && i.end > i.start)
+                          LinearProgressIndicator(
+                            value: ((now - i.start) / (i.end - i.start)).clamp(
+                              0,
+                              1,
+                            ),
+                            minHeight: 3,
+                            backgroundColor: c.nowSoft,
+                            color: c.now,
                           ),
-                          minHeight: 3,
-                          backgroundColor: c.nowSoft,
-                          color: c.now,
-                        ),
-                      for (final cp in companionsOf(
-                        ref.watch(dayPlanProvider(date)),
-                        i,
-                      ))
-                        CompanionLine(
-                          item: cp,
-                          onTap: () => showItemSheet(context, ref, cp, date),
-                        ),
-                      if (ask)
-                        AskRow(
-                          item: i,
-                          date: date,
-                          late: (late || napLate) && !isNow,
-                        ),
-                      if (remindNow)
-                        RemindLine(text: askQuestion(i, late: false)),
-                      if (draftLine)
-                        _DraftLine(
-                          text: i.subtitle!,
-                          onTap: i.personId == null
-                              ? null
-                              : () => showMessageSheet(context, ref, i, date),
-                        ),
-                      if (i.key.startsWith('contact:') &&
-                          !i.key.contains('+') &&
-                          i.personId != null &&
-                          !done &&
-                          !isFuture &&
-                          !off)
-                        _SwapRow(item: i, date: date),
-                      if (running ||
-                          (i.log?.timerAccumSeconds ?? 0) > 0 && !done)
-                        _TimerRow(item: i, date: date),
-                      if (i.pagesFrom != null && !done && !isFuture && !off)
-                        _PagesRow(item: i, date: date),
-                      if (i.subs.isNotEmpty)
-                        _Subs(item: i, date: date, enabled: !isFuture),
-                      // «تمّ» أولًا، والتفاصيل بعدين: «+ أضف تفاصيل» أو ملخصها.
-                      if (done && hasDetails(i) && !remind && !off)
-                        DetailsRow(item: i, date: date),
-                      if (nested.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            22,
-                            0,
-                            8,
-                            8,
+                        for (final cp in companionsOf(
+                          ref.watch(dayPlanProvider(date)),
+                          i,
+                        ))
+                          CompanionLine(
+                            item: cp,
+                            onTap: () => showItemSheet(context, ref, cp, date),
                           ),
-                          child: ChildItems(items: nested, date: date),
-                        ),
-                    ],
+                        if (ask)
+                          AskRow(
+                            item: i,
+                            date: date,
+                            late: (late || napLate) && !isNow,
+                          ),
+                        if (remindNow)
+                          RemindLine(text: askQuestion(i, late: false)),
+                        if (draftLine)
+                          _DraftLine(
+                            text: i.subtitle!,
+                            onTap: i.personId == null
+                                ? null
+                                : () => showMessageSheet(context, ref, i, date),
+                          ),
+                        if (i.key.startsWith('contact:') &&
+                            !i.key.contains('+') &&
+                            i.personId != null &&
+                            !done &&
+                            !isFuture &&
+                            !off)
+                          _SwapRow(item: i, date: date),
+                        if (running ||
+                            (i.log?.timerAccumSeconds ?? 0) > 0 && !done)
+                          _TimerRow(item: i, date: date),
+                        if (i.pagesFrom != null && !done && !isFuture && !off)
+                          _PagesRow(item: i, date: date),
+                        if (i.subs.isNotEmpty)
+                          _Subs(item: i, date: date, enabled: !isFuture),
+                        // «تمّ» أولًا، والتفاصيل بعدين: «+ أضف تفاصيل» أو ملخصها.
+                        if (done && hasDetails(i) && !remind && !off)
+                          DetailsRow(item: i, date: date),
+                        if (nested.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              22,
+                              0,
+                              8,
+                              8,
+                            ),
+                            child: ChildItems(items: nested, date: date),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (badge)
-                PositionedDirectional(
-                  top: compact ? 5 : 7,
-                  end: 6,
-                  child: AlertBadge(item: i, date: date),
-                ),
-            ],
+                if (badge)
+                  PositionedDirectional(
+                    top: compact ? 5 : 7,
+                    end: 6,
+                    child: AlertBadge(item: i, date: date),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1149,6 +1188,9 @@ class ReminderLineTile extends ConsumerWidget {
     if (line.kind == LineKind.med) {
       return MedLineTile(line: line, date: date, showTime: showTime);
     }
+    if (isTomorrowLine(line.key)) {
+      return TomorrowLine(line: line, date: date);
+    }
     final c = context.c;
     final today = ref.watch(todayProvider);
     final icon = switch (line.kind) {
@@ -1356,3 +1398,167 @@ Future<Person?> pickPerson(BuildContext context, List<Person> people) =>
         ),
       ),
     );
+
+/// بطاقة تنسحب: الإصبع لليمين = «تمّ» (أخضر)، لليسار = «أجّل».
+/// البطاقة ترجع مكانها، والحالة تتغير من الإجراء نفسه.
+class SwipeCard extends ConsumerWidget {
+  const SwipeCard({
+    super.key,
+    required this.id,
+    required this.child,
+    this.onDone,
+    this.onLater,
+  });
+  final String id;
+  final Widget child;
+  final Future<void> Function()? onDone;
+  final Future<void> Function()? onLater;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (onDone == null && onLater == null) return child;
+    final c = context.c;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    // في العربي «من البداية للنهاية» = الإصبع يمشي لليسار.
+    final right = rtl
+        ? DismissDirection.endToStart
+        : DismissDirection.startToEnd;
+    final left = rtl
+        ? DismissDirection.startToEnd
+        : DismissDirection.endToStart;
+    Widget bg(Color bg, Color fg, IconData icon, String label, bool atLeft) =>
+        Container(
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(R.md),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          alignment: atLeft ? Alignment.centerLeft : Alignment.centerRight,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: fg, size: 22),
+              const SizedBox(width: 6),
+              Text(label, style: T.label.copyWith(color: fg)),
+            ],
+          ),
+        );
+    final doneBg = bg(c.good, Colors.white, Icons.check, 'تمّ', true);
+    final laterBg = bg(
+      c.accentSoft,
+      c.accent,
+      Icons.schedule_send_outlined,
+      'أجّل',
+      false,
+    );
+    final dir = onDone != null && onLater != null
+        ? DismissDirection.horizontal
+        : onDone != null
+        ? right
+        : left;
+    // background = startToEnd، secondaryBackground = endToStart.
+    final startBg = right == DismissDirection.startToEnd ? doneBg : laterBg;
+    final endBg = right == DismissDirection.startToEnd ? laterBg : doneBg;
+    return Dismissible(
+      key: ValueKey('swipe|$id'),
+      direction: dir,
+      dismissThresholds: const {
+        DismissDirection.startToEnd: .3,
+        DismissDirection.endToStart: .3,
+      },
+      background:
+          dir == DismissDirection.horizontal ||
+              dir == DismissDirection.startToEnd
+          ? startBg
+          : endBg,
+      secondaryBackground: dir == DismissDirection.horizontal ? endBg : null,
+      confirmDismiss: (d) async {
+        if (ref.read(appDataProvider).settings.haptics) Fx.tap();
+        if (d == right) {
+          await onDone?.call();
+        } else {
+          await onLater?.call();
+        }
+        return false;
+      },
+      child: child,
+    );
+  }
+}
+
+/// «بكرة: زواج خالد»: سطر ملوّن بعد العشاء لموعد مهم بكرة.
+/// الضغط يفتح بكرة، و✕ يسكّره.
+class TomorrowLine extends ConsumerWidget {
+  const TomorrowLine({super.key, required this.line, required this.date});
+  final ReminderLine line;
+  final Day date;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final fg = c.accent;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(R.md),
+          onTap: () => ref.read(selectedDayProvider.notifier).set(date.add(1)),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(R.md),
+              border: Border.all(color: fg.withValues(alpha: .45)),
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                colors: [c.accentSoft, c.card],
+              ),
+            ),
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
+            child: Row(
+              children: [
+                Icon(Icons.event_outlined, size: 18, color: fg),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        line.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.label.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if ((line.subtitle ?? '').isNotEmpty)
+                        Text(
+                          nums(line.subtitle!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: T.micro.copyWith(
+                            color: c.muted,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'سكّر',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close, size: 18, color: c.muted),
+                  onPressed: () => ref
+                      .read(appDataProvider.notifier)
+                      .toggleLine(date, line.key, true),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

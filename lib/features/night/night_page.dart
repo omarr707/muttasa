@@ -312,7 +312,6 @@ class _Pill extends StatelessWidget {
 // المساء
 // ---------------------------------------------------------------------------
 
-
 String dayRateKey(Day d) => 'day.rate.${d.key}';
 
 class _Evening extends ConsumerStatefulWidget {
@@ -399,7 +398,7 @@ class _EveningState extends ConsumerState<_Evening> {
                 title: 'راجع يومي',
                 sub: reviewCount == 0
                     ? 'كل شي بدأ وقته'
-                    : 'سوّيت ولا لا؟ · ${nums(reviewCount)}',
+                    : '${g('سوّيت ولا لا؟', 'سوّيتي ولا لا؟')} · ${nums(reviewCount)}',
                 primary: true,
                 onTap: () => showDayReview(context, date),
               ),
@@ -424,7 +423,7 @@ class _EveningState extends ConsumerState<_Evening> {
               Text(
                 progress.total == 0
                     ? 'يوم خفيف'
-                    : 'سوّيت ${nums(progress.done)} من ${nums(progress.total)}',
+                    : '${g('سوّيت', 'سوّيتي')} ${nums(progress.done)} من ${nums(progress.total)}',
                 style: T.cardTitle.copyWith(color: NightInk.ink),
               ),
               const SizedBox(height: 8),
@@ -521,7 +520,8 @@ class _EveningState extends ConsumerState<_Evening> {
         ),
         if (open.isNotEmpty)
           _Box(
-            title: 'ما جاوبت عليها · ${nums(open.length)}',
+            title:
+                '${g('ما جاوبت عليها', 'ما جاوبتي عليها')} · ${nums(open.length)}',
             child: Column(
               children: [
                 for (final i in open)
@@ -598,8 +598,14 @@ class _EveningState extends ConsumerState<_Evening> {
         const SizedBox(height: 8),
         Text(
           left >= 7 * 60
-              ? 'لو نمت الحين تاخذ ${fmtDurShort(left)} نوم.'
-              : 'لو نمت الحين تاخذ ${fmtDurShort(left)}، أقل من ${nums(7)} ساعات.',
+              ? g(
+                  'لو نمت الحين تاخذ ${fmtDurShort(left)} نوم.',
+                  'لو نمتي الحين تاخذين ${fmtDurShort(left)} نوم.',
+                )
+              : g(
+                  'لو نمت الحين تاخذ ${fmtDurShort(left)}، أقل من ${nums(7)} ساعات.',
+                  'لو نمتي الحين تاخذين ${fmtDurShort(left)}، أقل من ${nums(7)} ساعات.',
+                ),
           textAlign: TextAlign.center,
           style: _sub.copyWith(
             color: left >= 7 * 60 ? NightInk.muted : NightInk.warn,
@@ -759,7 +765,7 @@ class _Sleeping extends ConsumerWidget {
           if (isLyingAwake(meta, night)) ...[
             Text(
               'في السرير من ${fmtTime(startAbs % minutesPerDay)} وما جاك النوم. '
-              'نحسب نومك من لما تضغط «نمت الحين».',
+              '${g('نحسب نومك من لما تضغط «نمت الحين».', 'نحسب نومك من لما تضغطين «نمت الحين».')}',
               textAlign: TextAlign.center,
               style: _sub,
             ),
@@ -1233,7 +1239,10 @@ class NightEntry extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'راجع يومك أو نام على طول، بكيفك.',
+                    g(
+                      'راجع يومك أو نام على طول، بكيفك.',
+                      'راجعي يومك أو نامي على طول، بكيفك.',
+                    ),
                     style: T.micro.copyWith(
                       color: NightInk.muted,
                       fontWeight: FontWeight.w400,
@@ -1243,8 +1252,8 @@ class NightEntry extends ConsumerWidget {
                   Wrap(
                     spacing: 14,
                     children: [
-                      check('قيّمت يومك', rated),
-                      check('كتبت سطر', wrote),
+                      check(g('قيّمت يومك', 'قيّمتي يومك'), rated),
+                      check(g('كتبت سطر', 'كتبتي سطر'), wrote),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -1274,7 +1283,7 @@ class NightEntry extends ConsumerWidget {
                           visualDensity: VisualDensity.compact,
                         ),
                         onPressed: () => context.push('/night?evening=1'),
-                        child: const Text('جهّز ليلتك'),
+                        child: Text(g('جهّز ليلتك', 'جهّزي ليلتك')),
                       ),
                     ],
                   ),

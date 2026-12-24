@@ -352,10 +352,21 @@ class _MyListsScreenState extends ConsumerState<MyListsScreen> {
             ),
             const SizedBox(height: 12),
             if (ordered.every((l) => l.entries.isEmpty))
-              const EmptyArt(
+              EmptyArt(
                 kind: EmptyArtKind.lists,
                 title: 'قوائمك فاضية',
-                body: 'مقاضي، مشاريع، أو أي شي تبغى تشطبه. أضف أول قائمة',
+                body: 'ابدأ بوحدة جاهزة بضغطة، وعدّلها على كيفك:',
+                action: OptionGrid(
+                  columns: 2,
+                  children: [
+                    for (final (t, icon, items) in listStarters)
+                      OptionTile(
+                        label: t,
+                        selected: false,
+                        onTap: () => _startList(context, ref, t, icon, items),
+                      ),
+                  ],
+                ),
               ),
             for (final l in ordered)
               _ListTile(
@@ -426,6 +437,35 @@ class _ListTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// قوائم جاهزة لما تكون قوائمك فاضية.
+const listStarters = <(String, String, List<String>)>[
+  ('مشاوير', 'check', ['البنك', 'البريد', 'المغسلة']),
+  ('قبل السفر', 'check', ['الجواز', 'الشاحن', 'حجز الفندق', 'الأدوية']),
+  ('يوم الراتب', 'bills', ['الإيجار', 'الكهرباء', 'الجوال', 'الادخار']),
+  ('مشروع البيت', 'list', ['قياسات', 'أسعار', 'موعد الفني']),
+];
+
+Future<void> _startList(
+  BuildContext context,
+  WidgetRef ref,
+  String title,
+  String icon,
+  List<String> items,
+) async {
+  final today = ref.read(todayProvider);
+  final l = TaskList(
+    id: _newId(),
+    title: title,
+    icon: icon,
+    repeat: icon == 'bills' ? ListRepeat.payday : ListRepeat.none,
+    monthDay: today.day,
+    period: _periodOf(today),
+    entries: [for (final t in items) ListEntry(id: _newId(), title: t)],
+  );
+  await saveList(ref, l);
+  if (context.mounted) await openTaskList(context, l.id);
 }
 
 Future<void> createTaskList(BuildContext context, WidgetRef ref) async {

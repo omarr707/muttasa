@@ -276,6 +276,18 @@ update public.group_members set name = 'تغيير' where user_id = '00000000-00
 reset role;
 select pg_temp.ok((select name from public.group_members where user_id = '00000000-0000-0000-0000-0000000000d1') = 'أبو خالد', 'cannot rename another member');
 
+-- الأقسام: العضو يختارها، والقيم الغريبة مرفوضة.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+update public.groups set features = array['request', 'event'], icon = 'home';
+select pg_temp.ok((select features from public.groups) = array['request', 'event'], 'member sets group features');
+do $$ begin
+  update public.groups set features = array['bank'];
+  raise exception 'FAIL: unknown feature accepted';
+exception when check_violation then raise notice 'ok - unknown feature rejected';
+end $$;
+reset role;
+
 -- A يطلع: B يصير المالك. B يطلع: المجموعة تنحذف.
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';

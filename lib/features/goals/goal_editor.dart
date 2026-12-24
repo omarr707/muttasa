@@ -119,16 +119,14 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
       children: [
         if (!editing) ...[
           const FieldLabel('أفكار جاهزة'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          OptionGrid(
+            columns: 2,
             children: [
               for (var i = 0; i < goalTemplates.length; i++)
-                ChoiceChip(
-                  label: Text(nums(goalTemplates[i].title)),
+                OptionTile(
+                  label: nums(goalTemplates[i].title),
                   selected: _template == i,
-                  showCheckmark: false,
-                  onSelected: (_) => _applyTemplate(i, today),
+                  onTap: () => _applyTemplate(i, today),
                 ),
             ],
           ),

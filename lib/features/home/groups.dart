@@ -9,7 +9,8 @@ import '../../state/providers.dart';
 import '../challenges/challenges.dart';
 
 // ---------------------------------------------------------------------------
-// «بيتنا» و«أصحابي»: مجموعة (بيت أو أصحاب) تدخلها بكود من 6 أرقام.
+// «مشاركة»: مجموعة (بيت، عائلة، أصحاب…) تدخلها بكود من 6 أرقام، وكل
+// مجموعة تختار وش تتشارك فيه (طلبات، مقاضي، مناسبات، تحديات).
 // اللي ينشارك بس: مناسبات مشتركة وردودها، طلبات، قائمة مقاضي، وتحديات
 // مشتركة (عدد الأيام بس). يومك نفسه يبقى في مزامنتك المشفّرة.
 // تحتاج حساب. التحديث لما تفتح الصفحة أو تسحب، والتنبيه الفوري لاحقًا.
@@ -21,6 +22,60 @@ enum GroupKind {
 
   const GroupKind(this.label);
   final String label;
+}
+
+/// وش تتشارك فيه المجموعة. اللي ما تختاره ما يطلع فيها أبدًا.
+enum GroupFeature {
+  request('طلبات البيت', 'جيب الحليب، مرّ الصيدلية… واللي يسويه يعلّم «تمّ»'),
+  shop('المقاضي', 'قائمة وحدة للكل، اللي يشتري يشطب'),
+  event('المناسبات', 'زيارات وطلعات، كل واحد يرد «بحضر» أو «أعتذر»'),
+  challenge('التحديات', 'مشي، ماء، ورد… تتشجّعون أو تتنافسون');
+
+  const GroupFeature(this.label, this.blurb);
+  final String label;
+  final String blurb;
+
+  SharedKind get kind => SharedKind.values.byName(name);
+}
+
+/// مجموعات جاهزة: الاسم والأقسام محددة، وتقدر تغيّرها.
+enum GroupTemplate {
+  home('البيت', 'بيتنا', GroupKind.home, {
+    GroupFeature.request,
+    GroupFeature.shop,
+    GroupFeature.event,
+  }),
+  couple('إحنا الاثنين', 'إحنا', GroupKind.home, {
+    GroupFeature.request,
+    GroupFeature.shop,
+    GroupFeature.event,
+    GroupFeature.challenge,
+  }),
+  family('العائلة', 'العائلة', GroupKind.friends, {
+    GroupFeature.event,
+    GroupFeature.challenge,
+  }),
+  friends('الأصحاب', 'الربع', GroupKind.friends, {
+    GroupFeature.event,
+    GroupFeature.challenge,
+  }),
+  team('فريق تحدي', 'تحدي الربع', GroupKind.friends, {GroupFeature.challenge}),
+  custom('مجموعة على كيفك', '', GroupKind.friends, {});
+
+  const GroupTemplate(this.label, this.defaultName, this.kind, this.features);
+  final String label;
+  final String defaultName;
+  final GroupKind kind;
+  final Set<GroupFeature> features;
+
+  String get blurb => this == custom
+      ? 'تسمّيها وتختار أقسامها'
+      : [
+          for (final f in GroupFeature.values)
+            if (features.contains(f)) f.label,
+        ].join('، ');
+
+  static GroupTemplate? byName(String? n) => values.asNameMap()[n];
 }
 
 class Member {
@@ -36,11 +91,25 @@ class Group {
     required this.kind,
     required this.name,
     this.members = const [],
+    this.features,
+    this.template,
   });
   final String id;
   final GroupKind kind;
   final String name;
   final List<Member> members;
+
+  /// null: مجموعة قديمة قبل اختيار الأقسام (كل شي للبيت).
+  final Set<GroupFeature>? features;
+  final GroupTemplate? template;
+
+  Set<GroupFeature> get on =>
+      features ??
+      (kind == GroupKind.home
+          ? GroupFeature.values.toSet()
+          : {GroupFeature.event, GroupFeature.challenge});
+
+  bool has(GroupFeature f) => on.contains(f);
 
   String nameOf(String? userId) =>
       members.where((m) => m.userId == userId).firstOrNull?.name ?? 'عضو';
@@ -149,6 +218,11 @@ abstract class GroupsRemote {
   Future<String> join(String code, String me);
   Future<void> leave(String groupId);
   Future<void> rename(String groupId, String name);
+  Future<void> setFeatures(
+    String groupId,
+    Set<GroupFeature> f,
+    GroupTemplate? template,
+  );
   Future<void> addItem(String groupId, SharedKind kind, Map<String, Object?> p);
   Future<void> setDone(String itemId, bool done);
   Future<void> deleteItem(String itemId);
@@ -194,6 +268,13 @@ class SupabaseGroups implements GroupsRemote {
             id: g['id'] as String,
             kind: g['kind'] == 'friends' ? GroupKind.friends : GroupKind.home,
             name: g['name'] as String,
+            features: g['features'] is List
+                ? {
+                    for (final f in (g['features'] as List))
+                      ?GroupFeature.values.asNameMap()[f],
+                  }
+                : null,
+            template: GroupTemplate.byName(g['icon'] as String?),
             members: [
               for (final m in members.cast<Map<String, dynamic>>())
                 if (m['group_id'] == g['id'])
@@ -240,6 +321,19 @@ class SupabaseGroups implements GroupsRemote {
   @override
   Future<void> rename(String groupId, String name) =>
       _c.from('groups').update({'name': name}).eq('id', groupId);
+
+  @override
+  Future<void> setFeatures(
+    String groupId,
+    Set<GroupFeature> f,
+    GroupTemplate? template,
+  ) => _c
+      .from('groups')
+      .update({
+        'features': [for (final x in f) x.name],
+        'icon': template?.name,
+      })
+      .eq('id', groupId);
 
   @override
   Future<void> addItem(
@@ -372,6 +466,53 @@ class GroupsController extends Notifier<GroupsState> {
   Future<void> leave(String groupId) => _run((r) => r.leave(groupId));
   Future<void> add(String groupId, SharedKind k, Map<String, Object?> p) =>
       _run((r) => r.addItem(groupId, k, p));
+
+  /// كذا غرض مرة وحدة (المقاضي والطلبات)، وتحديث واحد بعدها.
+  Future<void> addTexts(String groupId, SharedKind k, List<String> texts) =>
+      _run((r) async {
+        for (final t in texts) {
+          await r.addItem(groupId, k, {'text': t});
+        }
+      });
+
+  /// الأقسام: لو السيرفر ما فيه العمود للحين، نكمل بالافتراضي بدون خطأ.
+  Future<void> setFeatures(
+    String groupId,
+    Set<GroupFeature> f,
+    GroupTemplate? t,
+  ) async {
+    final r = _r;
+    if (r == null) return;
+    try {
+      await r.setFeatures(groupId, f, t);
+    } catch (_) {}
+    await refresh();
+  }
+
+  Future<void> rename(String groupId, String name) =>
+      _run((r) => r.rename(groupId, name));
+
+  /// تحدي سوا: ينرسل للمجموعة، واللي أنشأه ينضم على طول.
+  Future<void> startChallenge(String groupId, Challenge c) async {
+    final me = _r?.myId;
+    await add(groupId, SharedKind.challenge, {
+      'src': c.src,
+      'title': c.title,
+      'icon': c.icon,
+      if (c.target != null) 'n': c.target,
+      if (c.unit != null) 'u': c.unit!.name,
+      'd': c.days,
+      'g': c.goal,
+      'start': c.start.key,
+      'mode': c.mode.name,
+    });
+    final mine = state.snap
+        .of(groupId, SharedKind.challenge)
+        .where((i) => i.by == me && i.payload['src'] == c.src)
+        .firstOrNull;
+    if (mine != null) await joinChallenge(mine);
+  }
+
   Future<void> setDone(SharedItem i, bool done) =>
       _run((r) => r.setDone(i.id, done));
   Future<void> delete(SharedItem i) => _run((r) => r.deleteItem(i.id));
@@ -439,12 +580,18 @@ class GroupsController extends Notifier<GroupsState> {
         today,
         fasting: (d) => engine.fastingOn(d) != null,
       );
-      final v = {'met': p.met, 'streak': p.streak, 'today': p.todayMet};
+      final v = {
+        'met': p.met,
+        'streak': p.streak,
+        'today': p.todayMet,
+        'd': encodeMarks(p.marks),
+      };
       final old = snap.answer(c.group!, r.myId)?.value;
       if (old != null &&
           old['met'] == v['met'] &&
           old['today'] == v['today'] &&
-          old['streak'] == v['streak']) {
+          old['streak'] == v['streak'] &&
+          old['d'] == v['d']) {
         continue;
       }
       try {
@@ -475,3 +622,29 @@ Challenge? sharedChallengeOf(SharedItem i, Day today) {
     group: i.id,
   );
 }
+
+/// أيام التحدي بحرف لكل يوم (تمّ/نص/فات/اليوم/جاي)، عشان النقاط تطلع
+/// للكل بدون ما ترسل سجلاتك.
+String encodeMarks(List<DayMark> m) => [
+  for (final d in m)
+    switch (d) {
+      DayMark.met => 'm',
+      DayMark.partial => 'p',
+      DayMark.missed => 'x',
+      DayMark.today => 't',
+      DayMark.future => 'f',
+    },
+].join();
+
+List<DayMark>? decodeMarks(Object? s) => s is! String
+    ? null
+    : [
+        for (final ch in s.split(''))
+          switch (ch) {
+            'm' => DayMark.met,
+            'p' => DayMark.partial,
+            'x' => DayMark.missed,
+            't' => DayMark.today,
+            _ => DayMark.future,
+          },
+      ];

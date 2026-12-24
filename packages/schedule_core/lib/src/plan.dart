@@ -221,6 +221,10 @@ enum LineKind { water, stand, breathe, custom, sleep, med, commute }
 String commuteLineKey(bool to, CommuteMode m) =>
     'commute:${to ? 'to' : 'back'}:${m.name}';
 
+/// سطر «بكرة: …» لموعد مهم بكرة (يظهر بعد العشاء).
+String tomorrowLineKey(String oneOffId) => 'tomorrow#$oneOffId';
+bool isTomorrowLine(String key) => key.startsWith('tomorrow#');
+
 /// الخطوط الخفيفة: لا تحجز وقتًا ولا تُحسب.
 class ReminderLine {
   const ReminderLine({
