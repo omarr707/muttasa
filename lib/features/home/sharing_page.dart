@@ -879,35 +879,172 @@ class SharedListPage extends _SectionPage {
   }
 }
 
-const _shopIdeas = [
-  'خبز',
-  'حليب',
-  'بيض',
-  'رز',
-  'ماء',
-  'لبن',
-  'جبن',
-  'فواكه',
-  'خضار',
-  'دجاج',
-  'لحم',
-  'سكر',
-  'شاي',
-  'قهوة',
-  'زيت',
-  'منظفات',
-  'مناديل',
-  'صابون',
+/// اقتراحات المقاضي مقسّمة، كل غرض بأيقونته.
+const _shopIdeas = <(String, List<(String, IconData)>)>[
+  (
+    'الأساسيات',
+    [
+      ('خبز', Icons.bakery_dining_outlined),
+      ('حليب', Icons.local_drink_outlined),
+      ('بيض', Icons.egg_outlined),
+      ('رز', Icons.rice_bowl_outlined),
+      ('ماء', Icons.water_drop_outlined),
+      ('لبن', Icons.local_drink_outlined),
+      ('جبن', Icons.breakfast_dining_outlined),
+      ('سكر', Icons.cookie_outlined),
+      ('شاي', Icons.emoji_food_beverage_outlined),
+      ('قهوة', Icons.local_cafe_outlined),
+      ('زيت', Icons.oil_barrel_outlined),
+      ('معكرونة', Icons.ramen_dining_outlined),
+    ],
+  ),
+  (
+    'خضار ولحوم',
+    [
+      ('خضار', Icons.eco_outlined),
+      ('فواكه', Icons.spa_outlined),
+      ('طماطم', Icons.eco_outlined),
+      ('بصل', Icons.eco_outlined),
+      ('دجاج', Icons.set_meal_outlined),
+      ('لحم', Icons.kebab_dining_outlined),
+      ('سمك', Icons.set_meal_outlined),
+      ('آيسكريم', Icons.icecream_outlined),
+    ],
+  ),
+  (
+    'البيت والنظافة',
+    [
+      ('منظفات', Icons.cleaning_services_outlined),
+      ('صابون', Icons.soap_outlined),
+      ('مناديل', Icons.wash_outlined),
+      ('مسحوق غسيل', Icons.dry_cleaning_outlined),
+      ('أكياس زبالة', Icons.delete_outline),
+      ('حفايض', Icons.baby_changing_station_outlined),
+    ],
+  ),
 ];
 
-const _requestIdeas = [
-  'جيب الحليب',
-  'مرّ الصيدلية',
-  'جيب خبز وأنت راجع',
-  'ارمِ الزبالة',
-  'ودّ الأولاد',
-  'اشحن الكهرباء',
+const _requestIdeas = <(String, IconData)>[
+  ('جيب الحليب', Icons.local_drink_outlined),
+  ('مرّ الصيدلية', Icons.local_pharmacy_outlined),
+  ('جيب خبز وأنت راجع', Icons.bakery_dining_outlined),
+  ('ارمِ الزبالة', Icons.delete_outline),
+  ('ودّ الأولاد', Icons.school_outlined),
+  ('اشحن الكهرباء', Icons.bolt_outlined),
+  ('عبّ البنزين', Icons.directions_car_outlined),
+  ('جيب عشا', Icons.restaurant_outlined),
 ];
+
+/// مربع اختيار موحّد (المقاضي، الطلبات، التحديات): أيقونة واسم،
+/// ولمسة تعلّمه.
+class PickTile extends StatelessWidget {
+  const PickTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.sub,
+    this.selected = false,
+    this.wide = false,
+  });
+  final IconData icon;
+  final String label;
+  final String? sub;
+  final bool selected;
+
+  /// صف (أيقونة جنب النص) بدل عمود.
+  final bool wide;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final fg = selected ? c.onAccent : c.ink;
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        Text(
+          label,
+          maxLines: wide ? 1 : 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: wide ? TextAlign.start : TextAlign.center,
+          style: T.label.copyWith(color: fg, height: 1.25),
+        ),
+        if (sub != null)
+          Text(
+            sub!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: T.micro.copyWith(color: selected ? c.onAccent : c.muted),
+          ),
+      ],
+    );
+    final ic = Icon(
+      selected ? Icons.check_circle : icon,
+      size: wide ? 22 : 24,
+      color: selected ? c.onAccent : c.accent,
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? c.accent : c.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(R.md),
+          side: BorderSide(color: selected ? c.accent : c.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: wide
+                ? Row(
+                    children: [
+                      ic,
+                      const SizedBox(width: 8),
+                      Expanded(child: text),
+                    ],
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [ic, const SizedBox(height: 6), text],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شبكة مربعات منتظمة.
+class PickGrid extends StatelessWidget {
+  const PickGrid({
+    super.key,
+    required this.children,
+    this.columns = 4,
+    this.height = 84,
+  });
+  final List<Widget> children;
+  final int columns;
+  final double height;
+  @override
+  Widget build(BuildContext context) => GridView.count(
+    crossAxisCount: columns,
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    mainAxisSpacing: 8,
+    crossAxisSpacing: 8,
+    childAspectRatio:
+        ((MediaQuery.sizeOf(context).width - 40 - 8 * (columns - 1)) /
+            columns) /
+        height,
+    children: children,
+  );
+}
 
 /// إضافة سريعة: اكتب واضغط «التالي» لكل غرض، أو المس الاقتراحات.
 /// كل اللي اخترته يطلع فوق، و«أرسل» يضيفها كلها مرة وحدة.
@@ -975,91 +1112,155 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
     );
   }
 
+  void _toggle(String t) =>
+      setState(() => _picked.contains(t) ? _picked.remove(t) : _picked.add(t));
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final existing = {
-      for (final i
-          in ref
-              .watch(groupsProvider)
-              .snap
-              .of(widget.group.id, widget.feature.kind))
+    final items = ref
+        .watch(groupsProvider)
+        .snap
+        .of(widget.group.id, widget.feature.kind);
+    final open = {
+      for (final i in items)
         if (!i.done) i.text,
     };
-    final ideas = [
-      for (final s in _shop ? _shopIdeas : _requestIdeas)
-        if (!existing.contains(s)) s,
+    final catalog = _shop
+        ? {
+            for (final (_, list) in _shopIdeas)
+              for (final (t, _) in list) t,
+          }
+        : {for (final (t, _) in _requestIdeas) t};
+    // اللي تشترونه دايمًا: من القائمة قبل (أكثر شي تكرر).
+    final counts = <String, int>{};
+    for (final i in items) {
+      if (i.done && !catalog.contains(i.text)) {
+        counts[i.text] = (counts[i.text] ?? 0) + 1;
+      }
+    }
+    final usual =
+        (counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!)))
+            .where((t) => !open.contains(t))
+            .take(8)
+            .toList();
+    final typed = [
+      for (final p in _picked)
+        if (!catalog.contains(p) && !usual.contains(p)) p,
     ];
+    Widget tile(String t, IconData icon) => PickTile(
+      icon: icon,
+      label: t,
+      selected: _picked.contains(t),
+      onTap: () => _toggle(t),
+    );
+    Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      child: Text(t, style: T.label.copyWith(color: c.muted)),
+    );
+    final cols = _shop ? 4 : 2;
+    final h = _shop ? 84.0 : 52.0;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SheetHeader(
-                _shop ? 'أضف للمقاضي' : 'طلب للبيت',
-                subtitle: _shop
-                    ? 'اكتب واضغط «التالي» لكل غرض، أو المس اللي تبيه'
-                    : 'اكتب طلبك، أو المس واحد جاهز',
-              ),
-              TextField(
-                controller: _text,
-                focusNode: _focus,
-                autofocus: true,
-                textInputAction: TextInputAction.next,
-                onSubmitted: (_) => _addTyped(),
-                decoration: InputDecoration(
-                  hintText: _shop ? 'خبز، رز، منظفات…' : 'جيب الحليب…',
-                  suffixIcon: IconButton(
-                    tooltip: 'زِد',
-                    onPressed: _addTyped,
-                    icon: Icon(Icons.add_circle, color: c.accent),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .88,
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SheetHeader(
+                  _shop ? 'أضف للمقاضي' : 'طلب للبيت',
+                  subtitle: _shop
+                      ? 'المس اللي تبيه، أو اكتب غرض ثاني'
+                      : 'المس طلب جاهز، أو اكتب طلبك',
+                ),
+                TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _addTyped(),
+                  decoration: InputDecoration(
+                    hintText: _shop ? 'غرض ثاني…' : 'طلب ثاني…',
+                    suffixIcon: IconButton(
+                      tooltip: 'زِد',
+                      onPressed: _addTyped,
+                      icon: Icon(Icons.add_circle, color: c.accent),
+                    ),
                   ),
                 ),
-              ),
-              if (_picked.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final p in _picked)
-                      InputChip(
-                        label: Text(p),
-                        selected: true,
-                        showCheckmark: false,
-                        onDeleted: () => setState(() => _picked.remove(p)),
-                      ),
-                  ],
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (typed.isNotEmpty) ...[
+                          label('كتبتها'),
+                          PickGrid(
+                            columns: cols,
+                            height: h,
+                            children: [
+                              for (final t in typed) tile(t, Icons.edit_note),
+                            ],
+                          ),
+                        ],
+                        if (usual.isNotEmpty) ...[
+                          label('تشترونه دايمًا'),
+                          PickGrid(
+                            columns: cols,
+                            height: h,
+                            children: [
+                              for (final t in usual) tile(t, Icons.history),
+                            ],
+                          ),
+                        ],
+                        if (_shop)
+                          for (final (name, list) in _shopIdeas) ...[
+                            label(name),
+                            PickGrid(
+                              children: [
+                                for (final (t, i) in list)
+                                  if (!open.contains(t)) tile(t, i),
+                              ],
+                            ),
+                          ]
+                        else ...[
+                          label('طلبات جاهزة'),
+                          PickGrid(
+                            columns: 2,
+                            height: 52,
+                            children: [
+                              for (final (t, i) in _requestIdeas)
+                                if (!open.contains(t))
+                                  PickTile(
+                                    icon: i,
+                                    label: t,
+                                    wide: true,
+                                    selected: _picked.contains(t),
+                                    onTap: () => _toggle(t),
+                                  ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                PrimaryButton(
+                  label: _picked.isEmpty
+                      ? 'أرسل'
+                      : nums('أرسل (${_picked.length})'),
+                  onPressed: _busy || _picked.isEmpty && _text.text.isEmpty
+                      ? null
+                      : _send,
                 ),
               ],
-              const SizedBox(height: 12),
-              Text('اقتراحات', style: T.label.copyWith(color: c.muted)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final s in ideas)
-                    if (!_picked.contains(s))
-                      ActionChip(
-                        avatar: const Icon(Icons.add, size: 16),
-                        label: Text(s),
-                        onPressed: () => setState(() => _picked.add(s)),
-                      ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              PrimaryButton(
-                label: _picked.isEmpty
-                    ? 'أرسل'
-                    : nums('أرسل (${_picked.length})'),
-                onPressed: _busy ? null : _send,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1448,15 +1649,17 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
             onChanged: (v) => setState(() => _compete = v),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          PickGrid(
+            columns: 2,
+            height: 58,
             children: [
               for (final s in srcs)
-                ActionChip(
-                  avatar: Icon(challengeIcon(s.icon), size: 16),
-                  label: Text(_ideaLabel(s)),
-                  onPressed: () async {
+                PickTile(
+                  icon: challengeIcon(s.icon),
+                  label: s.title,
+                  sub: _ideaSub(s),
+                  wide: true,
+                  onTap: () async {
                     final n = s.unit == null
                         ? null
                         : s.targets[s.targets.length ~/ 2];
@@ -1486,10 +1689,12 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
                     }
                   },
                 ),
-              ActionChip(
-                avatar: const Icon(Icons.tune, size: 16),
-                label: const Text('على كيفك…'),
-                onPressed: () => pushPage(
+              PickTile(
+                icon: Icons.tune,
+                label: 'على كيفك',
+                sub: 'تختار المدة والهدف',
+                wide: true,
+                onTap: () => pushPage(
                   context,
                   NewChallengePage(
                     onShare: (ch) => ctrl.startChallenge(widget.group.id, ch),
@@ -1506,14 +1711,10 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
   int _daysFor(ChallengeSource s) =>
       s.id == 'quran:wird' ? 30 : (s.id.startsWith('quit:') ? 21 : 7);
 
-  String _ideaLabel(ChallengeSource s) {
+  String _ideaSub(ChallengeSource s) {
     final d = _daysFor(s);
     final n = s.unit == null ? null : s.targets[s.targets.length ~/ 2];
-    return nums(
-      n == null
-          ? '${s.title} · $d يوم'
-          : '${s.title} ${amountText(n, s.unit!)} · $d يوم',
-    );
+    return nums(n == null ? '$d يوم' : '${amountText(n, s.unit!)} · $d يوم');
   }
 }
 
