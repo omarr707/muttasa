@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../core/usage.dart';
 import '../../core/undo.dart';
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -146,6 +147,7 @@ Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
     isScrollControlled: true,
     builder: (_) => const _SuddenSheet(),
   );
+  if (next != null) await noteUse(ref, 'sudden', next);
   // كل نوع له صفحته: الدواء بقائمة أدويتك، والضيوف والمشوار بتفاصيلها.
   if (next != null &&
       !{'nap', 'food', 'shop'}.contains(next) &&
@@ -278,6 +280,20 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     );
 
     if (t == null) {
+      // الثلاثة الكبار = أكثر شي تستعمله (أول مرة: دواء، أكل، غفوة).
+      final meta = ref.watch(appDataProvider).meta;
+      final shown = [
+        for (final x in _types)
+          if (_enabled(x.$1)) x,
+      ];
+      final common = topUsed(
+        meta,
+        'sudden',
+        shown.map((x) => x.$1),
+        3,
+        _common,
+      );
+      final rest = byUsage(meta, 'sudden', shown, (x) => x.$1);
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -295,7 +311,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
               const SizedBox(height: 6),
               KeyedSubtree(
                 key: _typeKey,
-                // الأكثر استعمالًا كبار فوق، والباقي صفين متساويين.
+                // الأكثر استعمالًا (حسب اختياراتك) كبار فوق، والباقي بنفس الترتيب.
                 child: Column(
                   children: [
                     GridView.count(
@@ -307,7 +323,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                       childAspectRatio: 1.5,
                       children: [
                         for (final x in _types)
-                          if (_common.contains(x.$1)) tile(x),
+                          if (common.contains(x.$1)) tile(x),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -321,9 +337,8 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                       children: [
                         // يعرض بس اللي فعّلته: السيارة لو أضفت سيارة، والتسوّق لو
                         // عندك قوائم.
-                        for (final x in _types)
-                          if (!_common.contains(x.$1) && _enabled(x.$1))
-                            tile(x),
+                        for (final x in rest)
+                          if (!common.contains(x.$1)) tile(x),
                       ],
                     ),
                   ],
@@ -532,7 +547,12 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             OptionGrid(
               columns: 4,
               children: [
-                for (final o in occTypes)
+                for (final o in byUsage(
+                  ref.watch(appDataProvider).meta,
+                  'occ',
+                  occTypes,
+                  (o) => o.key,
+                ))
                   if (o.key != 'other')
                     OptionTile(
                       label: o.label,

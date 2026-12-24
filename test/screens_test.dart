@@ -2465,6 +2465,33 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, 'r28_trip_picker');
   });
+
+  testWidgets('الترتيب حسب الاستعمال: «صار شي» و«+»', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        meta: {
+          ...d.meta,
+          'use.sudden': '{"guests":6,"call":4,"errand":2,"med":1}',
+          'use.add': '{"تذكير قصير":5,"مذاكرة":4,"هواية":3}',
+        },
+      ),
+    );
+    await openSudden(tester);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/usage_sudden.png'),
+    );
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/usage_add.png'),
+    );
+  });
 }
 
 /// الإعدادات صارت أيقونة ⚙︎ فوق: نفتحها من «روتيني» (يومي ممكن يكون نازل).

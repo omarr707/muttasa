@@ -1,0 +1,22 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muttasa/core/usage.dart';
+
+void main() {
+  const items = ['a', 'b', 'c', 'd'];
+  test('قبل 3 استعمالات يبقى الترتيب الأصلي', () {
+    final meta = {'use.x': '{"d":2}'};
+    expect(byUsage(meta, 'x', items, (s) => s), items);
+  });
+  test('الأكثر استعمالًا أول، والتعادل بالترتيب الأصلي', () {
+    final meta = {'use.x': '{"d":3,"c":1,"b":1}'};
+    expect(byUsage(meta, 'x', items, (s) => s), ['d', 'b', 'c', 'a']);
+  });
+  test('الكبار: المستعمل أول ثم الأساسي', () {
+    final meta = {'use.x': '{"d":5}'};
+    expect(topUsed(meta, 'x', items, 3, {'a', 'b', 'c'}), {'d', 'a', 'b'});
+    expect(topUsed(const {}, 'x', items, 3, {'a', 'b'}), {'a', 'b'});
+  });
+  test('بيانات خربانة ما تكسر', () {
+    expect(byUsage({'use.x': 'oops'}, 'x', items, (s) => s), items);
+  });
+}

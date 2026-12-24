@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/usage.dart';
 import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -1626,7 +1627,12 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
     final c = context.c;
     final data = ref.watch(appDataProvider);
     final today = ref.watch(todayProvider);
-    final srcs = challengeSources(data, today).take(8).toList();
+    final srcs = byUsage(
+      data.meta,
+      'challenge',
+      challengeSources(data, today),
+      (s) => s.id,
+    ).take(8).toList();
     final ctrl = ref.read(groupsProvider.notifier);
     return MCard(
       child: Column(
@@ -1664,6 +1670,7 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
                         ? null
                         : s.targets[s.targets.length ~/ 2];
                     final d = _daysFor(s);
+                    await noteUse(ref, 'challenge', s.id);
                     await ctrl.startChallenge(
                       widget.group.id,
                       Challenge(

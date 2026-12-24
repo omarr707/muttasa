@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/usage.dart';
 import '../../core/pickers.dart';
 import '../../core/reveal.dart';
 import '../../core/theme.dart';
@@ -367,7 +368,12 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
         OptionGrid(
           columns: 4,
           children: [
-            for (final x in occTypes)
+            for (final x in byUsage(
+              ref.watch(appDataProvider).meta,
+              'occ',
+              occTypes,
+              (o) => o.key,
+            ))
               _TypeTile(type: x, selected: t == x, onTap: () => _pickType(x)),
           ],
         ),
@@ -533,6 +539,8 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
 
   Future<void> _save() async {
     final t = _type!;
+    if (widget.edit == null) await noteUse(ref, 'occ', t.key);
+    if (!mounted) return;
     final edit = widget.edit;
     final today = ref.read(todayProvider);
     final payload = _payload();
