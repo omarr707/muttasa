@@ -2,6 +2,7 @@ import 'features/day/add_sheet.dart' show showAddSheet;
 import 'features/day/sleep_now.dart' show showSleepNowSheet;
 import 'features/day/sudden.dart' show showSuddenSheet;
 import 'services/badge.dart';
+import 'services/live_activity.dart';
 import 'services/shortcuts.dart';
 import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
@@ -75,6 +76,9 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       _taps = NotificationService.instance.taps.stream.listen(_handleTap);
       _takeLaunchTap();
       AppShortcuts.init(_handleShortcut);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => LiveActivity.sync(ref.read(appDataProvider)),
+      );
     }
   }
 
@@ -283,6 +287,9 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       (_, _) => _scheduleSoon(),
     );
     ref.listen(todayProvider, (_, _) => _onOpen());
+    if (widget.notifications) {
+      ref.listen(appDataProvider, (_, d) => LiveActivity.sync(d));
+    }
     // يبقي الحساب والمزامنة شغّالة طول ما التطبيق مفتوح.
     ref.watch(cloudProvider.select((c) => c.signedIn));
     final router = ref.watch(routerProvider);

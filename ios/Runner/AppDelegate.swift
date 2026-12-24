@@ -1,3 +1,4 @@
+import ActivityKit
 import AppIntents
 import Flutter
 import UIKit
@@ -39,6 +40,82 @@ import workmanager_apple
         }
       }
       ShortcutBridge.channel = ch
+    }
+    if let reg = engineBridge.pluginRegistry.registrar(forPlugin: "MuttasaLive") {
+      let ch = FlutterMethodChannel(name: "muttasa/live", binaryMessenger: reg.messenger())
+      ch.setMethodCallHandler { call, result in
+        if #available(iOS 16.1, *) {
+          LiveBridge.handle(call, result)
+        } else {
+          result(nil)
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Live Activity: عدّاد واحد بالكثير (النوم/القيلولة أو المؤقّت).
+// ---------------------------------------------------------------------------
+
+@available(iOS 16.1, *)
+enum LiveBridge {
+  static func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    switch call.method {
+    case "show":
+      guard let a = call.arguments as? [String: Any],
+        let kind = a["kind"] as? String,
+        let title = a["title"] as? String,
+        let startMs = a["start"] as? NSNumber
+      else {
+        result(nil)
+        return
+      }
+      let endMs = a["end"] as? NSNumber
+      let state = MuttasaActivityAttributes.ContentState(
+        title: title,
+        subtitle: a["subtitle"] as? String ?? "",
+        symbol: a["symbol"] as? String ?? "timer",
+        start: Date(timeIntervalSince1970: startMs.doubleValue / 1000),
+        end: endMs.map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+      )
+      Task {
+        await show(kind: kind, state: state)
+        result(nil)
+      }
+    case "end":
+      Task {
+        await endAll()
+        result(nil)
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  static func show(kind: String, state: MuttasaActivityAttributes.ContentState) async {
+    guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+    let current = Activity<MuttasaActivityAttributes>.activities
+    if let same = current.first(where: { $0.attributes.kind == kind }) {
+      await same.update(using: state)
+      for other in current where other.id != same.id {
+        await other.end(dismissalPolicy: .immediate)
+      }
+      return
+    }
+    for other in current {
+      await other.end(dismissalPolicy: .immediate)
+    }
+    _ = try? Activity.request(
+      attributes: MuttasaActivityAttributes(kind: kind),
+      contentState: state,
+      pushType: nil
+    )
+  }
+
+  static func endAll() async {
+    for a in Activity<MuttasaActivityAttributes>.activities {
+      await a.end(dismissalPolicy: .immediate)
     }
   }
 }
