@@ -2543,6 +2543,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('أمي'), findsWidgets);
   });
+
+  testWidgets('سطر «بكرة» بعد العشاء', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        oneOffs: [
+          ...d.oneOffs,
+          const OneOff(
+            id: 'wed1',
+            kind: OneOffKind.event,
+            title: 'زواج خالد',
+            date: Day(2026, 11, 27),
+            start: 21 * 60,
+            duration: 180,
+            note: 'قاعة الريم',
+            icon: 'occ.wedding',
+          ),
+        ],
+      ),
+    );
+    final line = find.text('بكرة: زواج خالد');
+    await tester.scrollUntilVisible(
+      line,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/tomorrow_line.png'),
+    );
+    await tester.tap(find.byTooltip('سكّر'));
+    await tester.pumpAndSettle();
+    expect(line, findsNothing);
+  });
 }
 
 /// الإعدادات صارت أيقونة ⚙︎ فوق: نفتحها من «روتيني» (يومي ممكن يكون نازل).

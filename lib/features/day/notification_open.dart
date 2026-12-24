@@ -55,6 +55,10 @@ bool openFromNotification(
     showCommuteSheet(context, ref, date, line);
     return true;
   }
+  if (line != null && isTomorrowLine(line.key)) {
+    ref.read(selectedDayProvider.notifier).set(date.add(1));
+    return true;
+  }
   if (line != null && line.kind == LineKind.custom) {
     showLineDoneSheet(context, ref, date, line);
     return true;

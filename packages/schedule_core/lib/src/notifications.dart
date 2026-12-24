@@ -227,6 +227,8 @@ NotificationPlan planNotifications(
               'من الحين لين أول وجبة بكرة. الماء عادي',
             _ when l.key == 'fast:close' => 'آخر وجبة قبل ما يبدأ الصيام',
             _ when l.key == 'work:leave' => 'باقي ربع ساعة على نهاية دوامك',
+            _ when isTomorrowLine(l.key) =>
+              (l.subtitle ?? '').isEmpty ? 'جهّز له من الليلة' : l.subtitle!,
             LineKind.stand when l.subtitle?.startsWith('مكتبية') ?? false =>
               'دقيقتين وأنت على مكتبك: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'حركة خفيفة'}',
             LineKind.stand =>

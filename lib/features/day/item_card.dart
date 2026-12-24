@@ -1188,6 +1188,9 @@ class ReminderLineTile extends ConsumerWidget {
     if (line.kind == LineKind.med) {
       return MedLineTile(line: line, date: date, showTime: showTime);
     }
+    if (isTomorrowLine(line.key)) {
+      return TomorrowLine(line: line, date: date);
+    }
     final c = context.c;
     final today = ref.watch(todayProvider);
     final icon = switch (line.kind) {
@@ -1479,6 +1482,83 @@ class SwipeCard extends ConsumerWidget {
         return false;
       },
       child: child,
+    );
+  }
+}
+
+/// «بكرة: زواج خالد»: سطر ملوّن بعد العشاء لموعد مهم بكرة.
+/// الضغط يفتح بكرة، و✕ يسكّره.
+class TomorrowLine extends ConsumerWidget {
+  const TomorrowLine({super.key, required this.line, required this.date});
+  final ReminderLine line;
+  final Day date;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final fg = c.accent;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(R.md),
+          onTap: () => ref.read(selectedDayProvider.notifier).set(date.add(1)),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(R.md),
+              border: Border.all(color: fg.withValues(alpha: .45)),
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                colors: [c.accentSoft, c.card],
+              ),
+            ),
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
+            child: Row(
+              children: [
+                Icon(Icons.event_outlined, size: 18, color: fg),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        line.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.label.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if ((line.subtitle ?? '').isNotEmpty)
+                        Text(
+                          nums(line.subtitle!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: T.micro.copyWith(
+                            color: c.muted,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'سكّر',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close, size: 18, color: c.muted),
+                  onPressed: () => ref
+                      .read(appDataProvider.notifier)
+                      .toggleLine(date, line.key, true),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

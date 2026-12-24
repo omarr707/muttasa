@@ -1560,6 +1560,35 @@ class ScheduleEngine {
         }
       }
     }
+    // «بكرة»: سطر بعد العشاء للمواعيد المهمة بكرة (مناسبة، اختبار، موعد
+    // بوقت). مو للروتين. ✕ يسجّله منجز فينشال.
+    {
+      final tomorrow = d.add(1);
+      final lastMin = (bed < minutesPerDay ? bed : minutesPerDay) - 30;
+      final isha = prayersFor(d).isha + 25;
+      final at = isha < lastMin ? isha : lastMin;
+      for (final o in input.oneOffs) {
+        if (o.date != tomorrow ||
+            o.kind != OneOffKind.event ||
+            o.parent != null) {
+          continue;
+        }
+        final key = tomorrowLineKey(o.id);
+        if (_log(d, key) != null) continue;
+        lines.add(
+          ReminderLine(
+            key: key,
+            kind: LineKind.custom,
+            minute: at,
+            title: 'بكرة: ${o.title}',
+            subtitle: [
+              if (o.start != null) fmtTime(o.start!),
+              if ((o.note ?? '').trim().isNotEmpty) o.note!.trim(),
+            ].join(' · '),
+          ),
+        );
+      }
+    }
     // التدوين: سؤال واحد قبل النوم بـ 20 د. اختياري وما يدخل في الإنجاز.
     if (input.settings.journal && bed < minutesPerDay && !nightShiftTonight) {
       lines.add(
