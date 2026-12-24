@@ -529,16 +529,15 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           ),
           if (t.$1 == 'occasion') ...[
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            OptionGrid(
+              columns: 4,
               children: [
                 for (final o in occTypes)
                   if (o.key != 'other')
-                    chip(
-                      o.label,
-                      _title.text.trim() == o.label,
-                      () => setState(() {
+                    OptionTile(
+                      label: o.label,
+                      selected: _title.text.trim() == o.label,
+                      onTap: () => setState(() {
                         _title.text = _title.text.trim() == o.label
                             ? ''
                             : o.label;
@@ -586,7 +585,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           const SizedBox(height: 6),
           DurationPicker(
             value: _dur,
-            options: _type?.$1 == 'occasion' ? const [60, 120, 180] : _durations,
+            options: _type?.$1 == 'occasion'
+                ? const [60, 120, 180]
+                : _durations,
             unknown: true,
             onChanged: (d) => setState(() => _dur = d),
           ),
