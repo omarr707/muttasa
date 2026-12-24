@@ -580,12 +580,18 @@ class GroupsController extends Notifier<GroupsState> {
         today,
         fasting: (d) => engine.fastingOn(d) != null,
       );
-      final v = {'met': p.met, 'streak': p.streak, 'today': p.todayMet};
+      final v = {
+        'met': p.met,
+        'streak': p.streak,
+        'today': p.todayMet,
+        'd': encodeMarks(p.marks),
+      };
       final old = snap.answer(c.group!, r.myId)?.value;
       if (old != null &&
           old['met'] == v['met'] &&
           old['today'] == v['today'] &&
-          old['streak'] == v['streak']) {
+          old['streak'] == v['streak'] &&
+          old['d'] == v['d']) {
         continue;
       }
       try {
@@ -616,3 +622,29 @@ Challenge? sharedChallengeOf(SharedItem i, Day today) {
     group: i.id,
   );
 }
+
+/// أيام التحدي بحرف لكل يوم (تمّ/نص/فات/اليوم/جاي)، عشان النقاط تطلع
+/// للكل بدون ما ترسل سجلاتك.
+String encodeMarks(List<DayMark> m) => [
+  for (final d in m)
+    switch (d) {
+      DayMark.met => 'm',
+      DayMark.partial => 'p',
+      DayMark.missed => 'x',
+      DayMark.today => 't',
+      DayMark.future => 'f',
+    },
+].join();
+
+List<DayMark>? decodeMarks(Object? s) => s is! String
+    ? null
+    : [
+        for (final ch in s.split(''))
+          switch (ch) {
+            'm' => DayMark.met,
+            'p' => DayMark.partial,
+            'x' => DayMark.missed,
+            't' => DayMark.today,
+            _ => DayMark.future,
+          },
+      ];

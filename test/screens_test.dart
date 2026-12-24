@@ -2120,6 +2120,7 @@ void main() {
             members: [
               Member(userId: 'me', name: 'عمر', owner: true),
               Member(userId: 'w', name: 'أم خالد'),
+              Member(userId: 'k', name: 'خالد'),
             ],
           ),
         ],
@@ -2170,8 +2171,38 @@ void main() {
             by: 'w',
             at: DateTime(2026, 11, 24, 9),
           ),
+          SharedItem(
+            id: 'i5-chall-000000',
+            groupId: 'g1',
+            kind: SharedKind.challenge,
+            payload: {
+              'src': 'water',
+              'title': 'الماء',
+              'icon': 'water',
+              'n': 2,
+              'u': 'liters',
+              'd': 7,
+              'g': 7,
+              'start': today.add(-8).key,
+              'mode': 'compete',
+            },
+            by: 'w',
+            at: DateTime(2026, 11, 18, 9),
+          ),
         ],
         responses: const [
+          SharedResponse(
+            itemId: 'i5-chall-000000',
+            userId: 'w',
+            status: 'joined',
+            value: {'met': 6, 'd': 'mmmmxmm'},
+          ),
+          SharedResponse(
+            itemId: 'i5-chall-000000',
+            userId: 'k',
+            status: 'joined',
+            value: {'met': 4, 'd': 'mxmmxxm'},
+          ),
           SharedResponse(
             itemId: 'i3-event-000000',
             userId: 'w',
@@ -2181,7 +2212,7 @@ void main() {
             itemId: 'i4-chall-000000',
             userId: 'w',
             status: 'joined',
-            value: {'met': 2, 'today': true},
+            value: {'met': 2, 'today': true, 'd': 'mmtffff'},
           ),
         ],
       );
@@ -2246,6 +2277,9 @@ void main() {
     expect(mine.mode, ChallengeMode.coop);
     expect(fake.responses['i4-chall-000000'], 'joined');
     await shot(tester, 'share_challenge');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, 'share_results');
     await tester.pump(const Duration(seconds: 5));
   });
 

@@ -1753,12 +1753,27 @@ class _SharedChallengeCard extends ConsumerWidget {
     final coop = ch.mode != ChallengeMode.compete;
     final total = joined.fold<int>(0, (s, a) => s + metOf(a));
     final need = ch.goal * (joined.isEmpty ? 1 : joined.length);
-    final rows = [...joined]
-      ..sort((a, b) => coop ? 0 : metOf(b).compareTo(metOf(a)));
     final over = ch.overOn(today);
+    final ranked = [...joined]..sort((a, b) => metOf(b).compareTo(metOf(a)));
+    List<DayMark>? marksOf(SharedResponse a) => a.userId == me && local != null
+        ? local.marks
+        : decodeMarks(a.value?['d']);
+    String nameOf(SharedResponse a) =>
+        a.userId == me ? 'أنت' : group.nameOf(a.userId);
+    Future<void> cheer(SharedResponse a) async {
+      await ref.read(groupsProvider.notifier).add(group.id, SharedKind.cheer, {
+        'to': a.userId,
+        'text': 'كفو',
+        'title': ch.title,
+      });
+      if (context.mounted) {
+        toast(context, 'وصل «كفو» لـ${group.nameOf(a.userId)} 👏');
+      }
+    }
+
     return MCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -1780,45 +1795,117 @@ class _SharedChallengeCard extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (over)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.sunk,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text('النتيجة', style: T.micro),
+                ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
+          // سوا: حلقة كبيرة للمجموعة كلها.
           if (coop && joined.isNotEmpty) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: need == 0 ? 0 : (total / need).clamp(0.0, 1.0),
-                minHeight: 8,
+            Center(
+              child: ProgressRing(
+                progress: need == 0 ? 0 : total / need,
+                size: 108,
+                stroke: 11,
                 color: total >= need ? c.good : c.accent,
-                backgroundColor: c.sunk,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(nums('$total'), style: T.stat.copyWith(fontSize: 26)),
+                    Text(
+                      nums('من $need يوم'),
+                      style: T.micro.copyWith(color: c.muted),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              nums(
-                total >= need
-                    ? 'وصلتوا الهدف سوا 🎉'
-                    : 'سوا: $total من $need يوم',
-              ),
-              style: T.meta.copyWith(color: c.ink2),
             ),
             const SizedBox(height: 6),
+            Text(
+              total >= need
+                  ? 'وصلتوا الهدف سوا 🎉'
+                  : over
+                  ? nums('وصلتوا $total من $need. المرة الجاية أقرب!')
+                  : nums('باقي ${need - total} يوم للهدف سوا'),
+              textAlign: TextAlign.center,
+              style: T.meta.copyWith(color: c.ink2),
+            ),
+            const SizedBox(height: 12),
           ],
-          for (final a in rows)
+          if (!coop && over && ranked.isNotEmpty) ...[
+            Text(
+              ranked.length > 1 && metOf(ranked[0]) == metOf(ranked[1])
+                  ? 'تعادل! ${nameOf(ranked[0])} و${nameOf(ranked[1])}'
+                  : 'الفايز: ${nameOf(ranked[0])} 🎉',
+              textAlign: TextAlign.center,
+              style: T.cardTitle.copyWith(color: c.good),
+            ),
+            const SizedBox(height: 8),
+          ],
+          // كل شخص: حلقته، ونقاط أيامه، و«كفو».
+          for (final (i, a) in (coop ? joined : ranked).indexed)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 children: [
-                  Icon(
-                    todayOf(a) ? Icons.check_circle : Icons.circle_outlined,
-                    size: 16,
-                    color: todayOf(a) ? c.good : c.lineStrong,
+                  ProgressRing(
+                    progress: ch.goal == 0 ? 0 : metOf(a) / ch.goal,
+                    size: 40,
+                    stroke: 5,
+                    color: todayOf(a) || metOf(a) >= ch.goal
+                        ? c.good
+                        : c.accent,
+                    child: !coop && over && i < 3
+                        ? Icon(
+                            Icons.emoji_events,
+                            size: 18,
+                            color: const [
+                              Color(0xFFD4A017),
+                              Color(0xFF9AA0A6),
+                              Color(0xFFB0703C),
+                            ][i],
+                          )
+                        : todayOf(a)
+                        ? Icon(Icons.check, size: 16, color: c.good)
+                        : Text(
+                            nums('${metOf(a)}'),
+                            style: T.micro.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      a.userId == me ? 'أنت' : group.nameOf(a.userId),
-                      style: T.body,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          [if (!coop) nums('${i + 1}.'), nameOf(a)].join(' '),
+                          style: T.body.copyWith(
+                            fontWeight: a.userId == me
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        if (marksOf(a) case final m?)
+                          DayDots(marks: m, size: 9)
+                        else
+                          Text(
+                            fmtCount(metOf(a), ch.goal),
+                            style: T.micro.copyWith(color: c.muted),
+                          ),
+                      ],
                     ),
                   ),
                   Text(
@@ -1826,22 +1913,15 @@ class _SharedChallengeCard extends ConsumerWidget {
                     style: T.label.copyWith(color: c.ink2),
                   ),
                   if (a.userId != me)
-                    TextButton.icon(
-                      icon: const Icon(Icons.celebration_outlined, size: 16),
-                      onPressed: () async {
-                        await ref.read(groupsProvider.notifier).add(
-                          group.id,
-                          SharedKind.cheer,
-                          {'to': a.userId, 'text': 'كفو', 'title': ch.title},
-                        );
-                        if (context.mounted) {
-                          toast(
-                            context,
-                            'وصل «كفو» لـ${group.nameOf(a.userId)} 👏',
-                          );
-                        }
-                      },
-                      label: const Text('كفو'),
+                    IconButton(
+                      tooltip: 'كفو',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        Icons.celebration_outlined,
+                        size: 20,
+                        color: c.accent,
+                      ),
+                      onPressed: () => cheer(a),
                     ),
                 ],
               ),
@@ -1856,7 +1936,7 @@ class _SharedChallengeCard extends ConsumerWidget {
                   ref.read(groupsProvider.notifier).joinChallenge(item),
             ),
           ],
-          if (local != null) ...[
+          if (local != null && !over) ...[
             const SizedBox(height: 6),
             Text(
               challengeStatus(local),
