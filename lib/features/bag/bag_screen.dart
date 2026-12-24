@@ -12,7 +12,8 @@ import '../car/car_model.dart' show carDues, carOf;
 import '../car/car_page.dart' show openCarPage;
 import '../day/night.dart' show JournalPage, allJournal;
 import '../lists/task_lists.dart' show taskListsProvider;
-import '../settings/contacts_screens.dart' show OccasionsPage;
+import '../settings/contacts_screens.dart'
+    show ContactsSettingsPage, OccasionsPage;
 import '../settings/plus_page.dart' show PlusBadge, requirePlus;
 import '../settings/settings_gear.dart';
 import '../settings/settings_screen.dart' show pushPage;
@@ -64,6 +65,16 @@ class _Rows extends ConsumerWidget {
     final live = challengesOf(meta).where((c) => !c.overOn(today)).length;
     return SettingsGroup(
       children: [
+        SettingsRow(
+          icon: Icons.people_outline,
+          title: 'التواصل',
+          subtitle: people.isEmpty
+              ? 'أهلك وأصحابك: نذكّرك تتصل أو تزور'
+              : nums(
+                  '${people.length} ${people.length <= 10 ? 'أشخاص' : 'شخص'}',
+                ),
+          onTap: () => pushPage(context, const ContactsSettingsPage()),
+        ),
         SettingsRow(
           icon: Icons.emoji_events_outlined,
           title: 'التحديات',

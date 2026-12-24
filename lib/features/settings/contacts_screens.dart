@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
+import 'people_bulk.dart' show openAddPeople;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
@@ -254,11 +255,11 @@ class _PeoplePageState extends ConsumerState<PeoplePage> {
                 data.people.length,
               ) &&
               context.mounted) {
-            pushPage(context, const PersonEditPage());
+            openAddPeople(context);
           }
         },
-        icon: const Icon(Icons.person_add_alt),
-        label: const Text('أضف شخصًا'),
+        icon: const Icon(Icons.group_add_outlined),
+        label: const Text('أضف أشخاص'),
       ),
       body: SafeArea(
         child: ListView(

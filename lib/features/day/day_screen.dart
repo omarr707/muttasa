@@ -18,9 +18,9 @@ import '../../core/burst.dart';
 import '../../core/widgets.dart';
 import '../../services/notifications.dart' show NotificationService;
 import '../home/sharing_page.dart' show openSharing;
+import '../settings/people_bulk.dart' show openAddPeople;
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
-import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/settings_screen.dart' show pushPage;
 import '../challenges/challenges.dart' show ChallengeProgress;
 import '../challenges/challenges_page.dart'
@@ -2414,10 +2414,10 @@ class _ContactsInvite extends ConsumerWidget {
           Row(
             children: [
               SmallButton(
-                label: 'أضف شخصًا',
-                icon: Icons.person_add_alt,
+                label: 'أضف أشخاص',
+                icon: Icons.group_add_outlined,
                 primary: true,
-                onTap: () => pushPage(context, const PersonEditPage()),
+                onTap: () => openAddPeople(context),
               ),
               const SizedBox(width: 8),
               SmallButton(

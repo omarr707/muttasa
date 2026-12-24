@@ -9,9 +9,11 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/app.dart';
 import 'package:muttasa/features/day/notification_open.dart';
+import 'package:muttasa/features/settings/people_bulk.dart';
 import 'package:muttasa/data/database.dart';
 import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
@@ -397,6 +399,7 @@ void main() {
     FixedClock Function()? clock,
     double textScale = 1,
     GroupsRemote? groups,
+    List<Override> extra = const [],
   }) async {
     tester.view.physicalSize = const Size(390 * 2, 844 * 2);
     tester.view.devicePixelRatio = 2;
@@ -422,6 +425,7 @@ void main() {
             clock ?? (friday ? FridayClock.new : FixedClock.new),
           ),
           if (groups != null) groupsRemoteProvider.overrideWithValue(groups),
+          ...extra,
         ],
         child: const MuttasaApp(notifications: false),
       ),
@@ -2306,6 +2310,48 @@ void main() {
     expect(find.text('طلبات البيت'), findsOneWidget);
     expect(find.text('المقاضي'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('التواصل: أضف كذا شخص مرة وحدة مثل الواتساب', (tester) async {
+    await pumpApp(
+      tester,
+      extra: [
+        contactPickerProvider.overrideWithValue(
+          () async => const [
+            ('أم فهد', '+966500000001'),
+            ('ناصر', '+966500000002'),
+            ('تركي', null),
+          ],
+        ),
+      ],
+    );
+    await tester.tap(find.text('حقيبتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التواصل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الأشخاص'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أضف أشخاص'));
+    await tester.pumpAndSettle();
+    expect(find.text('أم فهد'), findsWidgets);
+    // العلاقة للكل: أصحاب، ثم «أمي» الوالدين.
+    await tester.tap(find.text('العلاقة للكل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صديق').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'صديق').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أمي أو أبوي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'people_bulk');
+    await tester.tap(find.textContaining('احفظ ('));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final people = ProviderScope.containerOf(ctx).read(appDataProvider).people;
+    final mom = people.firstWhere((p) => p.name == 'أم فهد');
+    expect(mom.relation, Relation.parent);
+    expect(mom.phone, '+966500000001');
+    expect(people.firstWhere((p) => p.name == 'تركي').relation, Relation.friend);
   });
 
   testWidgets('مشاركة بدون حساب: تسجيل الدخول أول', (tester) async {
