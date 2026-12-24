@@ -125,6 +125,11 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       if (widget.notifications) _takeLaunchTap();
       _onOpen();
       _checkSaver();
+      if (widget.notifications) {
+        AppShortcuts.takePending().then((t) {
+          if (t != null && mounted) _handleShortcut(t);
+        });
+      }
       // رجع بعد أكثر من دقيقتين: نمرّر للعنصر الحالي. أقل من كذا: مكانه.
       final away = _pausedAt == null
           ? Duration.zero
