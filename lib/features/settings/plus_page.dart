@@ -321,16 +321,16 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                   plan(
                     yearly: true,
                     title: 'سنوي',
-                    price: s.yearly?.price ?? '99.99 ر.س',
-                    note: 'يعني 8.33 ر.س بالشهر',
-                    badge: 'وفّر 44٪',
+                    price: s.yearly?.price ?? '119.99 ر.س',
+                    note: nums('أول سنة بخصم 33٪'),
+                    badge: 'عرض الأوائل',
                   ),
                   const SizedBox(width: 10),
                   plan(
                     yearly: false,
                     title: 'شهري',
                     price: s.monthly?.price ?? '14.99 ر.س',
-                    note: 'تلغي متى ما بغيت',
+                    note: nums('أول 7 أيام مجانًا'),
                   ),
                 ],
               ),
@@ -348,7 +348,9 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                 const Center(child: LogoLoader(size: 36))
               else
                 PrimaryButton(
-                  label: 'جرّب ${nums(7)} أيام مجانًا',
+                  label: _yearly
+                      ? nums('اشترك بخصم 33٪ أول سنة')
+                      : 'جرّب ${nums(7)} أيام مجانًا',
                   onPressed: pick == null ? null : () => ctrl.buy(pick),
                 ),
               const SizedBox(height: 8),
@@ -356,7 +358,9 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                 !s.storeOk && !s.loading
                     ? 'الاشتراك يفتح قريبًا في المتجر.'
                     : nums(
-                        'بعد ${nums(7)} أيام يتجدد تلقائيًا ${_yearly ? 'كل سنة' : 'كل شهر'}. تلغيه من إعدادات حسابك في Apple قبل نهاية التجربة وما ينخصم شي.',
+                        _yearly
+                            ? 'أول سنة بسعر العرض، وبعدها يتجدد تلقائيًا كل سنة بالسعر العادي. تلغيه متى ما بغيت من إعدادات حسابك في Apple.'
+                            : 'بعد 7 أيام يتجدد تلقائيًا كل شهر. تلغيه من إعدادات حسابك في Apple قبل نهاية التجربة وما ينخصم شي.',
                       ),
                 textAlign: TextAlign.center,
                 style: T.micro.copyWith(color: c.muted),

@@ -383,7 +383,7 @@ const VIEWS = {
     const [o, plus] = await Promise.all([rpc('admin_overview'), rpc('admin_breakdown', { p_field: 'plus', p_days: 30 })]);
     const p = o.plus_30d || {};
     const m = p.monthly || 0, y = p.yearly || 0;
-    const price = JSON.parse(localStorage.getItem('price') || '{"m":14.99,"y":99.99}');
+    const price = JSON.parse(localStorage.getItem('price') || '{"m":14.99,"y":119.99}');
     const mrr = m * price.m + y * price.y / 12;
     el.innerHTML = `
       <div class="grid k4">

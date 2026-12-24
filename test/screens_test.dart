@@ -1748,6 +1748,8 @@ void main() {
     await tester.tap(find.text('مُتَّسَع بلس').first);
     await tester.pumpAndSettle();
     await shot(tester, 'rv_plus');
+    await scrollTo(tester, 'عرض الأوائل');
+    await shot(tester, 'rv_plus_plans');
     await back(tester);
     await tester.scrollUntilVisible(
       find.text('حسابك والمزامنة'),
