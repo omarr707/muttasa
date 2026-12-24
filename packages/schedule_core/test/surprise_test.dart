@@ -50,4 +50,13 @@ void main() {
       expect(off.day(Day(2026, 11, i)).byKey('surprise:p'), isNull);
     }
   });
+
+  test('صيغة الأنثى: g() والتنبيهات', () {
+    femaleUser = true;
+    addTearDown(() => femaleUser = false);
+    expect(g('سجّل', 'سجّلي'), 'سجّلي');
+    expect(phraseLibrary[PhraseMood.nearGoal]!.join(), contains('كمّلي'));
+    femaleUser = false;
+    expect(g('سجّل', 'سجّلي'), 'سجّل');
+  });
 }

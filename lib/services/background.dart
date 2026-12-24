@@ -5,6 +5,7 @@ import '../features/day/sleep_now.dart' show sleepNowOf;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:schedule_core/schedule_core.dart' show femaleUser;
 import 'package:workmanager/workmanager.dart';
 
 import '../main.dart' show boot;
@@ -56,6 +57,7 @@ Future<void> refreshNotificationsInBackground() async {
   final c = ProviderContainer(overrides: await boot(waitForUnlock: false));
   try {
     final data = c.read(appDataProvider);
+    femaleUser = data.profile?.gender == 'female';
     if (!data.onboarded) return;
     await NotificationService.instance.init();
     await NotificationService.instance.reschedule(

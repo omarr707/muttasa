@@ -835,7 +835,9 @@ class ScheduleEngine {
                 ruleKey: r.key,
                 kind: ItemKind.task,
                 title: h.title,
-                subtitle: h.kind.hasReading ? 'سجّل القراءة' : null,
+                subtitle: h.kind.hasReading
+                    ? g('سجّل القراءة', 'سجّلي القراءة')
+                    : null,
                 icon: h.kind.icon,
                 start: times[k],
                 end: times[k] + 5,
@@ -2718,7 +2720,9 @@ class ScheduleEngine {
       final flex = _Flex(
         key: key,
         kind: ItemKind.contact,
-        title: call ? 'اتصل ب$name' : 'أرسل إلى ${p.name}',
+        title: call
+            ? g('اتصل ب$name', 'اتصلي ب$name')
+            : g('أرسل إلى ${p.name}', 'أرسلي إلى ${p.name}'),
         subtitle: call ? sub : contactDraft(p, c.windowStart),
         icon: call ? 'call' : 'message',
         duration: call ? 15 : 5,
@@ -2999,7 +3003,7 @@ class ScheduleEngine {
             minute: times[i],
             title: i == 0 && !fasting && times[i] <= wake + 10
                 ? 'كوب ماء على الريق'
-                : 'اشرب ماء',
+                : g('اشرب ماء', 'اشربي ماء'),
             done: cupsDone >= need,
           ),
         );

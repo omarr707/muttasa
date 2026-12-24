@@ -196,7 +196,7 @@ NotificationPlan planNotifications(
           minute: l.minute,
           kind: NotifyKind.water,
           itemKey: l.key,
-          title: 'اشرب ماء',
+          title: g('اشرب ماء', 'اشربي ماء'),
           body: 'كوب ماء الحين؟',
         ),
       );
@@ -228,13 +228,15 @@ NotificationPlan planNotifications(
             _ when l.key == 'fast:close' => 'آخر وجبة قبل ما يبدأ الصيام',
             _ when l.key == 'work:leave' => 'باقي ربع ساعة على نهاية دوامك',
             _ when isTomorrowLine(l.key) =>
-              (l.subtitle ?? '').isEmpty ? 'جهّز له من الليلة' : l.subtitle!,
+              (l.subtitle ?? '').isEmpty
+                  ? g('جهّز له من الليلة', 'جهّزي له من الليلة')
+                  : l.subtitle!,
             LineKind.stand when l.subtitle?.startsWith('مكتبية') ?? false =>
-              'دقيقتين وأنت على مكتبك: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'حركة خفيفة'}',
+              '${g('دقيقتين وأنت على مكتبك', 'دقيقتين وأنتِ على مكتبك')}: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'حركة خفيفة'}',
             LineKind.stand =>
               'دقيقتين حركة: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'خفيفة'}',
             LineKind.breathe => 'دقيقة شهيق وزفير تريّحك',
-            _ => 'سجّلها بلمسة',
+            _ => g('سجّلها بلمسة', 'سجّليها بلمسة'),
           },
         ),
       );
@@ -257,7 +259,7 @@ NotificationPlan planNotifications(
           minute: l.minute,
           kind: NotifyKind.routine,
           itemKey: l.key,
-          title: 'اطلع الحين عشان توصل',
+          title: g('اطلع الحين عشان توصل', 'اطلعي الحين عشان توصلين'),
           body:
               'الدوام ${fmtTime(l.minute + mins)}، والطريق ${fmtDuration(mins)}',
         ),
@@ -274,8 +276,8 @@ NotificationPlan planNotifications(
           minute: at,
           kind: NotifyKind.routine,
           itemKey: 'review',
-          title: 'راجع يومك',
-          body: 'سجّل اللي سويته قبل تنام',
+          title: g('راجع يومك', 'راجعي يومك'),
+          body: g('سجّل اللي سويته قبل تنام', 'سجّلي اللي سويتيه قبل تنامين'),
         ),
       );
     }
@@ -300,12 +302,14 @@ NotificationPlan planNotifications(
           minute: m,
           kind: NotifyKind.appointments,
           itemKey: l.key,
-          title: t ? 'ما سجّلت دواءك' : (hide ? 'وقت دوائك' : 'وقت ${l.title}'),
+          title: t
+              ? g('ما سجّلت دواءك', 'ما سجّلتي دواءك')
+              : (hide ? 'وقت دوائك' : 'وقت ${l.title}'),
           body: t
               ? (hide
                     ? 'نذكّرك مرة ثانية بس'
                     : '${l.title} · نذكّرك مرة ثانية بس')
-              : (l.subtitle ?? 'سجّله بلمسة'),
+              : (l.subtitle ?? g('سجّله بلمسة', 'سجّليه بلمسة')),
           actionable: true,
           med: true,
           sound: l.sound,

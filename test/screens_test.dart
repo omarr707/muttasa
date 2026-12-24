@@ -2579,6 +2579,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(line, findsNothing);
   });
+
+  testWidgets('صيغة الأنثى في يومي', (tester) async {
+    final d = sample();
+    await pumpApp(
+      tester,
+      data: d.copyWith(profile: d.profile!.copyWith(gender: 'female')),
+    );
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/female_day.png'),
+    );
+    expect(find.textContaining('اشربي ماء'), findsWidgets);
+  });
 }
 
 /// الإعدادات صارت أيقونة ⚙︎ فوق: نفتحها من «روتيني» (يومي ممكن يكون نازل).

@@ -295,6 +295,8 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     final router = ref.watch(routerProvider);
     final s = ref.watch(appDataProvider.select((d) => d.settings));
     useArabicDigits = s.arabicDigits;
+    femaleUser =
+        ref.watch(appDataProvider.select((d) => d.profile?.gender)) == 'female';
     return MaterialApp.router(
       title: 'مُتَّسَع',
       debugShowCheckedModeBanner: false,

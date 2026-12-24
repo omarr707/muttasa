@@ -74,7 +74,14 @@ Future<String?> reflowAfterWake(WidgetRef ref, DateTime slept) async {
     await ctrl.setStatus(today, i, ItemStatus.skipped);
     skipped++;
   }
-  if (skipped > 0) notes.add('فاتك $skipped وأنت نايم وما تنحسب');
+  if (skipped > 0) {
+    notes.add(
+      g(
+        'فاتك $skipped وأنت نايم وما تنحسب',
+        'فاتك $skipped وأنتِ نايمة وما تنحسب',
+      ),
+    );
+  }
   // 2) الدوام: نأخّره لوقت صحيانك + الطريق.
   if (!hasRealArrive(data, today)) {
     final w = fixedWorkToday(ref, today);

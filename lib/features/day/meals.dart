@@ -177,8 +177,14 @@ Future<void> showSnackSheet(
     if (r != null &&
         fastBrokeOf(ref.read(appDataProvider).meta, date) == null) {
       fastNote =
-          'أنت صايم الحين، ونافذة الأكل بعد ${fmtDurShort(r.end - now)}. '
-          'لو أكلت فعلًا سجّلها، وصيامك اليوم ينحسب لين الحين.';
+          g(
+            'أنت صايم الحين، ونافذة الأكل بعد ${fmtDurShort(r.end - now)}. ',
+            'أنتِ صايمة الحين، ونافذة الأكل بعد ${fmtDurShort(r.end - now)}. ',
+          ) +
+          g(
+            'لو أكلت فعلًا سجّلها، وصيامك اليوم ينحسب لين الحين.',
+            'لو أكلتي فعلًا سجّليها، وصيامك اليوم ينحسب لين الحين.',
+          );
     }
   }
   if (!context.mounted) return;
@@ -331,8 +337,11 @@ class _SnackPageState extends State<_SnackPage> {
                 child: TextField(
                   controller: widget.ctrl,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'شي ثاني؟ اكتب وش أكلت',
+                  decoration: InputDecoration(
+                    hintText: g(
+                      'شي ثاني؟ اكتب وش أكلت',
+                      'شي ثاني؟ اكتبي وش أكلتي',
+                    ),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,

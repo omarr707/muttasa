@@ -2351,9 +2351,12 @@ class _QuitInvite extends ConsumerWidget {
             children: [
               Icon(Icons.spa_outlined, color: c.ink2),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'العادة اللي تبغى تخففها أو تتركها',
+                  g(
+                    'العادة اللي تبغى تخففها أو تتركها',
+                    'العادة اللي تبغين تخففينها أو تتركينها',
+                  ),
                   style: T.cardTitle,
                 ),
               ),
@@ -2408,8 +2411,11 @@ class _ContactsInvite extends ConsumerWidget {
             children: [
               Icon(Icons.forum_outlined, color: c.accent),
               const SizedBox(width: 10),
-              const Expanded(
-                child: Text('مين تبغى تتواصل معه؟', style: T.cardTitle),
+              Expanded(
+                child: Text(
+                  g('مين تبغى تتواصل معه؟', 'مين تبغين تتواصلين معه؟'),
+                  style: T.cardTitle,
+                ),
               ),
             ],
           ),

@@ -50,7 +50,10 @@ Future<bool> maybeWelcomeBack(BuildContext context, WidgetRef ref) async {
               const SizedBox(height: 6),
               Text(
                 nums(
-                  'غبت عنّا $away أيام، وما نحاسبك على اللي فات. نبدأ من اليوم.',
+                  g(
+                    'غبت عنّا $away أيام، وما نحاسبك على اللي فات. نبدأ من اليوم.',
+                    'غبتي عنّا $away أيام، وما نحاسبك على اللي فات. نبدأ من اليوم.',
+                  ),
                 ),
                 textAlign: TextAlign.center,
                 style: T.body.copyWith(color: c.ink2),
