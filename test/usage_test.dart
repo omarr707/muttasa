@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/core/usage.dart';
+import 'package:muttasa/services/review.dart';
 
 void main() {
   const items = ['a', 'b', 'c', 'd'];
@@ -18,5 +19,27 @@ void main() {
   });
   test('بيانات خربانة ما تكسر', () {
     expect(byUsage({'use.x': 'oops'}, 'x', items, (s) => s), items);
+  });
+  test('طلب التقييم: بعد أسبوع، أسبوع قوي، ومرة كل 120 يوم', () {
+    expect(
+      ReviewAsk.due(daysSinceJoin: 3, daysSinceAsked: null, strongWeek: true),
+      isFalse,
+    );
+    expect(
+      ReviewAsk.due(daysSinceJoin: 9, daysSinceAsked: null, strongWeek: false),
+      isFalse,
+    );
+    expect(
+      ReviewAsk.due(daysSinceJoin: 9, daysSinceAsked: null, strongWeek: true),
+      isTrue,
+    );
+    expect(
+      ReviewAsk.due(daysSinceJoin: 90, daysSinceAsked: 60, strongWeek: true),
+      isFalse,
+    );
+    expect(
+      ReviewAsk.due(daysSinceJoin: 200, daysSinceAsked: 130, strongWeek: true),
+      isTrue,
+    );
   });
 }

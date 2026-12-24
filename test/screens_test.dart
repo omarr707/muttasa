@@ -24,6 +24,7 @@ import 'package:muttasa/features/routine/study.dart';
 import 'package:muttasa/features/day/occasion.dart' show occOf;
 import 'package:muttasa/features/day/series.dart' show Repeat, seriesOf;
 import 'package:muttasa/features/shop/shop_model.dart' show shopListsOf;
+import 'package:muttasa/features/day/item_card.dart' show SwipeCard;
 import 'package:muttasa/router.dart';
 import 'package:muttasa/state/providers.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -2351,7 +2352,10 @@ void main() {
     final mom = people.firstWhere((p) => p.name == 'أم فهد');
     expect(mom.relation, Relation.parent);
     expect(mom.phone, '+966500000001');
-    expect(people.firstWhere((p) => p.name == 'تركي').relation, Relation.friend);
+    expect(
+      people.firstWhere((p) => p.name == 'تركي').relation,
+      Relation.friend,
+    );
   });
 
   testWidgets('مشاركة بدون حساب: تسجيل الدخول أول', (tester) async {
@@ -2491,6 +2495,33 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/usage_add.png'),
     );
+  });
+
+  testWidgets('سحب البطاقة: يمين «تمّ»', (tester) async {
+    await pumpApp(tester);
+    final swipe = find
+        .descendant(
+          of: find.byWidgetPredicate((w) => w is SwipeCard && w.onDone != null),
+          matching: find.byType(Dismissible),
+        )
+        .hitTestable();
+    expect(swipe, findsWidgets);
+    final card = swipe.first;
+    final g = await tester.startGesture(tester.getCenter(card));
+    await g.moveBy(const Offset(40, 0));
+    await tester.pump();
+    await g.moveBy(const Offset(110, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/swipe_done.png'),
+    );
+    await g.moveBy(const Offset(100, 0));
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('تمّت ✓'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
   });
 }
 

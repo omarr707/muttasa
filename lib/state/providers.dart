@@ -9,6 +9,7 @@ import '../data/calendar_link.dart';
 import '../data/defaults.dart';
 import '../data/repository.dart';
 import '../services/fx.dart';
+import '../services/review.dart';
 import '../services/calendar.dart';
 
 final repositoryProvider = Provider<Repository>(
@@ -206,6 +207,27 @@ class AppController extends Notifier<AppData> {
     if (s.sounds && !_quietNow()) Fx.play(sound);
   }
 
+  /// طلب التقييم بعد ما يكتمل اليوم، لو الأسبوع اللي فات كان قوي.
+  Future<void> _maybeAskReview(Day d) async {
+    final join = state.profile?.joinDay;
+    if (join == null || !ReviewAsk.enabled) return;
+    final askedRaw = state.meta[ReviewAsk.key] ?? '';
+    final asked = askedRaw.isEmpty ? null : Day.parse(askedRaw);
+    final week = _engine.week(d.add(-7));
+    final p = week.map(dayProgress).fold(Progress.zero, (a, b) => a + b);
+    if (!ReviewAsk.due(
+      daysSinceJoin: d.difference(join),
+      daysSinceAsked: asked == null ? null : d.difference(asked),
+      strongWeek: p.total >= 10 && p.ratio >= .7,
+    )) {
+      return;
+    }
+    await setMeta(ReviewAsk.key, d.key);
+    // بعد ما يخلص الاحتفال.
+    await Future<void>.delayed(const Duration(seconds: 3));
+    await ReviewAsk.ask();
+  }
+
   /// احتفال اكتمال اليوم: مرة وحدة في اليوم بس.
   Future<void> _maybeCelebrate(Day d) async {
     if (d != _today) return;
@@ -215,6 +237,7 @@ class AppController extends Notifier<AppData> {
     if (p.total == 0 || p.done < p.total) return;
     await setMeta(key, '1');
     ref.read(celebrateProvider.notifier).fire();
+    unawaited(_maybeAskReview(d));
     final s = state.settings;
     if (s.haptics) Fx.success();
     if (s.sounds && !_quietNow()) {

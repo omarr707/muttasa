@@ -1,3 +1,7 @@
+import 'features/day/add_sheet.dart' show showAddSheet;
+import 'features/day/sleep_now.dart' show showSleepNowSheet;
+import 'features/day/sudden.dart' show showSuddenSheet;
+import 'services/shortcuts.dart';
 import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
 import 'features/day/remind_before.dart' show beforeNotifications;
@@ -69,6 +73,27 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     if (widget.notifications) {
       _taps = NotificationService.instance.taps.stream.listen(_handleTap);
       _takeLaunchTap();
+      AppShortcuts.init(_handleShortcut);
+    }
+  }
+
+  /// اختصار من أيقونة التطبيق: نفتح «يومي» وبعدها الورقة نفسها.
+  Future<void> _handleShortcut(String type) async {
+    final router = ref.read(routerProvider);
+    final today = ref.read(todayProvider);
+    ref.read(selectedDayProvider.notifier).set(today);
+    router.go('/day');
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final nav = router.routerDelegate.navigatorKey.currentContext;
+    if (nav == null || !nav.mounted) return;
+    switch (type) {
+      case 'sudden':
+        await showSuddenSheet(nav, ref);
+      case 'add':
+        await showAddSheet(nav, ref, today);
+      case 'sleep':
+        await showSleepNowSheet(nav, ref);
     }
   }
 
