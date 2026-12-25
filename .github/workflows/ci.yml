@@ -24,6 +24,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # مكتبات Gradle محفوظة بين التشغيلات: Maven Central يرد أحيانًا
+          # 429 (طلبات كثيرة) فيفشل بناء APK بدون أي خطأ في الكود.
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle*
+            android/app/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - uses: subosito/flutter-action@v2
         with:
