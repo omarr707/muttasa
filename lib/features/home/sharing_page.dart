@@ -15,6 +15,9 @@ import '../settings/account_page.dart' show AccountPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'groups.dart';
 import '../../core/app_sheet.dart';
+import '../search/search_page.dart' show matchesQuery;
+
+part 'group_feed.dart';
 
 // ---------------------------------------------------------------------------
 // «مشاركة»: مجموعاتك (البيت، العائلة، الأصحاب…). كل مجموعة تختار أقسامها
@@ -44,78 +47,10 @@ IconData featureIcon(GroupFeature f) => switch (f) {
   GroupFeature.shop => Icons.shopping_basket_outlined,
   GroupFeature.event => Icons.event_outlined,
   GroupFeature.challenge => Icons.emoji_events_outlined,
+  GroupFeature.poll => Icons.poll_outlined,
+  GroupFeature.rota => Icons.repeat_rounded,
 };
 
-class SharingPage extends ConsumerStatefulWidget {
-  const SharingPage({super.key});
-  @override
-  ConsumerState<SharingPage> createState() => _SharingPageState();
-}
-
-class _SharingPageState extends ConsumerState<SharingPage> {
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(() => ref.read(groupsProvider.notifier).refresh());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final remote = ref.watch(groupsRemoteProvider);
-    final st = ref.watch(groupsProvider);
-    final groups = st.snap.groups;
-    return Scaffold(
-      appBar: AppBar(title: const Text('مشاركة')),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => ref.read(groupsProvider.notifier).refresh(),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-            children: [
-              if (st.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: NoteLine(st.error!, color: c.amber),
-                ),
-              if (remote == null)
-                const _SignIn()
-              else if (!st.loaded && st.loading)
-                const Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else ...[
-                if (groups.isNotEmpty) ...[
-                  const SectionTitle('مجموعاتك'),
-                  for (final g in groups) ...[
-                    _GroupCard(group: g, snap: st.snap),
-                    const SizedBox(height: 8),
-                  ],
-                ] else
-                  Text(
-                    'تشارك أهلك وأصحابك اللي تختاره بس: طلبات، مقاضي، مناسبات، أو تحديات. يومك نفسه يبقى لك.',
-                    style: T.body.copyWith(color: c.ink2),
-                  ),
-                SectionTitle(
-                  groups.isEmpty ? 'ابدأ مجموعة' : 'مجموعة جديدة',
-                  trailing: TextButton.icon(
-                    onPressed: () => joinGroupFlow(context, ref),
-                    icon: const Icon(Icons.pin_outlined, size: 18),
-                    label: const Text('عندي كود'),
-                  ),
-                ),
-                const _Templates(),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// سطر ملاحظة صغير بأيقونة.
 class NoteLine extends StatelessWidget {
   const NoteLine(this.text, {super.key, this.color, this.icon});
   final String text;
@@ -186,52 +121,10 @@ String _myName(WidgetRef ref) {
   return d.meta[groupNameKey] ?? d.profile?.name ?? '';
 }
 
-/// بطاقة مجموعة: أيقونتها، أعضاؤها، وملخص اللي فيها الحين.
-class _GroupCard extends ConsumerWidget {
-  const _GroupCard({required this.group, required this.snap});
-  final Group group;
-  final GroupsSnapshot snap;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final today = ref.watch(todayProvider);
-    final bits = [
-      for (final f in GroupFeature.values)
-        if (group.has(f)) ?featureSummary(snap, group, f, today, short: true),
-    ];
-    return MCard(
-      onTap: () => pushPage(context, GroupPage(groupId: group.id)),
-      child: Row(
-        children: [
-          IconSquare(groupIcon(group), bg: c.accentSoft, fg: c.accent),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(group.name, style: T.cardTitle),
-                Text(
-                  nums(
-                    [
-                      '${group.members.length} ${group.members.length == 1 ? 'شخص' : 'أشخاص'}',
-                      ...bits,
-                    ].join(' · '),
-                  ),
-                  style: T.meta.copyWith(color: c.muted),
-                ),
-              ],
-            ),
-          ),
-          const EnterChevron(),
-        ],
-      ),
-    );
-  }
-}
-
 /// المجموعات الجاهزة: لمسة وتختار أقسامها.
 class _Templates extends ConsumerWidget {
-  const _Templates();
+  const _Templates({required this.onPick});
+  final ValueChanged<GroupTemplate> onPick;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
@@ -246,7 +139,7 @@ class _Templates extends ConsumerWidget {
         for (final t in GroupTemplate.values)
           MCard(
             padding: const EdgeInsets.all(12),
-            onTap: () => pushPage(context, GroupSetupPage(template: t)),
+            onTap: () => onPick(t),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -264,48 +157,6 @@ class _Templates extends ConsumerWidget {
           ),
       ],
     );
-  }
-}
-
-/// ملخص قسم: «2 باقي»، «5 أغراض»، «الخميس: غدا»…
-String? featureSummary(
-  GroupsSnapshot snap,
-  Group g,
-  GroupFeature f,
-  Day today, {
-  bool short = false,
-}) {
-  final items = snap.of(g.id, f.kind);
-  switch (f) {
-    case GroupFeature.request:
-      final n = items.where((i) => !i.done).length;
-      if (n == 0) return short ? null : 'ما فيه طلبات';
-      return short ? '$n ${n == 1 ? 'طلب' : 'طلبات'}' : '$n باقي';
-    case GroupFeature.shop:
-      final n = items.where((i) => !i.done).length;
-      if (n == 0) return short ? null : 'القائمة فاضية';
-      return '$n ${n == 1 ? 'غرض' : 'أغراض'}';
-    case GroupFeature.event:
-      final next =
-          items
-              .where((i) => i.date != null && !i.date!.isBefore(today))
-              .toList()
-            ..sort((a, b) => a.date!.compareTo(b.date!));
-      if (next.isEmpty) return short ? null : 'ما فيه شي جاي';
-      final e = next.first;
-      final when = e.date == today
-          ? 'اليوم'
-          : e.date == today.add(1)
-          ? 'بكرة'
-          : arabicWeekdays[e.date!.weekday];
-      return '$when: ${e.text}';
-    case GroupFeature.challenge:
-      final n = items.where((i) {
-        final c = sharedChallengeOf(i, today);
-        return c != null && !c.overOn(today);
-      }).length;
-      if (n == 0) return short ? null : 'ابدأ تحدي سوا';
-      return '$n ${n == 1 ? 'تحدي جاري' : 'تحديات جارية'}';
   }
 }
 
@@ -571,191 +422,6 @@ Future<List<String>?> _askTexts(
     ),
   );
   return res;
-}
-
-/// صفحة المجموعة: الأعضاء، وأقسامها المختارة بس، كل قسم يفتح صفحته.
-class GroupPage extends ConsumerWidget {
-  const GroupPage({super.key, required this.groupId});
-  final String groupId;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final st = ref.watch(groupsProvider);
-    final snap = st.snap;
-    final group = snap.groups.where((g) => g.id == groupId).firstOrNull;
-    if (group == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: Center(
-          child: st.loading
-              ? const CircularProgressIndicator()
-              : const Text('المجموعة ما عادت موجودة', style: T.body),
-        ),
-      );
-    }
-    final me = ref.watch(groupsRemoteProvider)?.myId;
-    final today = ref.watch(todayProvider);
-    final cheers = snap
-        .of(group.id, SharedKind.cheer)
-        .where(
-          (i) =>
-              i.payload['to'] == me &&
-              DateTime.now().difference(i.at).inDays < 3,
-        )
-        .toList();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(group.name),
-        actions: [
-          IconButton(
-            tooltip: 'عدّل المجموعة',
-            onPressed: () => pushPage(context, GroupSetupPage(group: group)),
-            icon: const Icon(Icons.tune),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => ref.read(groupsProvider.notifier).refresh(),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-            children: [
-              if (st.error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: NoteLine(st.error!, color: c.amber),
-                ),
-              MCard(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final m in group.members)
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text(
-                                m.userId == me ? '${m.name} (أنت)' : m.name,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SmallButton(
-                      label: 'ادعُ',
-                      icon: Icons.person_add_alt,
-                      primary: true,
-                      onTap: () => showInvite(context, ref, group.id),
-                    ),
-                  ],
-                ),
-              ),
-              for (final ch in cheers.take(3)) ...[
-                const SizedBox(height: 8),
-                NoteLine(
-                  '${group.nameOf(ch.by)} قال لك «${ch.text.isEmpty ? 'كفو' : ch.text}» على تحدي ${ch.payload['title'] ?? ''} 👏',
-                  color: c.good,
-                  icon: Icons.celebration_outlined,
-                ),
-              ],
-              const SizedBox(height: 14),
-              for (final f in GroupFeature.values)
-                if (group.has(f)) ...[
-                  MCard(
-                    onTap: () => _openFeature(context, group, f),
-                    child: Row(
-                      children: [
-                        IconSquare(
-                          featureIcon(f),
-                          bg: c.accentSoft,
-                          fg: c.accent,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                f == GroupFeature.event &&
-                                        group.kind == GroupKind.friends
-                                    ? 'الطلعات والمناسبات'
-                                    : f.label,
-                                style: T.cardTitle,
-                              ),
-                              Text(
-                                nums(featureSummary(snap, group, f, today)!),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: T.meta.copyWith(color: c.muted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const EnterChevron(),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              const SizedBox(height: 12),
-              SettingsGroup(
-                children: [
-                  SettingsRow(
-                    icon: Icons.tune,
-                    title: 'وش تتشاركون؟',
-                    value:
-                        '${group.on.length} من ${GroupFeature.values.length}',
-                    onTap: () =>
-                        pushPage(context, GroupSetupPage(group: group)),
-                  ),
-                  SettingsRow(
-                    icon: Icons.logout,
-                    title: 'اطلع من المجموعة',
-                    danger: true,
-                    onTap: () async {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          content: Text(
-                            'تطلع من «${group.name}»؟ تقدر ترجع بكود جديد.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              child: const Text('لا'),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('اطلع'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (ok == true) {
-                        await ref.read(groupsProvider.notifier).leave(group.id);
-                        if (context.mounted) Navigator.pop(context);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openFeature(BuildContext context, Group g, GroupFeature f) =>
-      pushPage(context, switch (f) {
-        GroupFeature.request ||
-        GroupFeature.shop => SharedListPage(groupId: g.id, feature: f),
-        GroupFeature.event => _EventsPage(groupId: g.id),
-        GroupFeature.challenge => _ChallengesPage(groupId: g.id),
-      });
 }
 
 /// قالب صفحة قسم: يقرا المجموعة من الحالة (تتحدّث بعد كل تغيير).
@@ -1310,59 +976,6 @@ class _ItemRow extends ConsumerWidget {
         subtitle: Text(sub, style: T.micro.copyWith(color: c.muted)),
       ),
     );
-  }
-}
-
-/// المناسبات المشتركة: كل واحد يرد «بحضر» أو «أعتذر»، وتعارضك تشوفه أنت بس.
-class _EventsPage extends _SectionPage {
-  const _EventsPage({required super.groupId});
-
-  @override
-  String title(Group g) =>
-      g.kind == GroupKind.home ? 'المناسبات' : 'الطلعات والمناسبات';
-
-  @override
-  Widget bottom(BuildContext context, WidgetRef ref, Group g) => PrimaryButton(
-    label: g.kind == GroupKind.home ? '+ أضف مناسبة' : '+ أضف طلعة أو مناسبة',
-    onPressed: () => pushPage(context, _EventForm(group: g)),
-  );
-
-  @override
-  List<Widget> body(context, ref, g, snap, me) {
-    final c = context.c;
-    final today = ref.watch(todayProvider);
-    final list =
-        snap
-            .of(g.id, SharedKind.event)
-            .where((i) => i.date != null && !i.date!.isBefore(today))
-            .toList()
-          ..sort((a, b) {
-            final x = a.date!.compareTo(b.date!);
-            return x != 0 ? x : a.start.compareTo(b.start);
-          });
-    return [
-      if (list.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 30),
-          child: Column(
-            children: [
-              Icon(Icons.event_outlined, size: 40, color: c.muted),
-              const SizedBox(height: 10),
-              Text(
-                g.kind == GroupKind.home
-                    ? 'زيارة، غدا العائلة، زواج… كل واحد يرد، ولو بيحضر تدخل يومه.'
-                    : 'طلعة، مباراة، عشا… كل واحد يرد، ولو بيحضر تدخل يومه.',
-                textAlign: TextAlign.center,
-                style: T.body.copyWith(color: c.ink2),
-              ),
-            ],
-          ),
-        ),
-      for (final i in list) ...[
-        _EventCard(item: i, group: g, snap: snap, me: me),
-        const SizedBox(height: 8),
-      ],
-    ];
   }
 }
 

@@ -29,7 +29,9 @@ enum GroupFeature {
   request('طلبات البيت', 'جيب الحليب، مرّ الصيدلية… واللي يسويه يعلّم «تمّ»'),
   shop('المقاضي', 'قائمة وحدة للكل، اللي يشتري يشطب'),
   event('المناسبات', 'زيارات وطلعات، كل واحد يرد «بحضر» أو «أعتذر»'),
-  challenge('التحديات', 'مشي، ماء، ورد… تتشجّعون أو تتنافسون');
+  challenge('التحديات', 'مشي، ماء، ورد… تتشجّعون أو تتنافسون'),
+  poll('التصويت', 'سؤال وخيارات، وكل واحد يصوّت'),
+  rota('جدول الأدوار', 'مين يوصّل، مين يطبخ… وكل واحد يطلع دوره في يومه');
 
   const GroupFeature(this.label, this.blurb);
   final String label;
@@ -44,19 +46,23 @@ enum GroupTemplate {
     GroupFeature.request,
     GroupFeature.shop,
     GroupFeature.event,
+    GroupFeature.rota,
   }),
   couple('إحنا الاثنين', 'إحنا', GroupKind.home, {
     GroupFeature.request,
     GroupFeature.shop,
     GroupFeature.event,
     GroupFeature.challenge,
+    GroupFeature.poll,
   }),
   family('العائلة', 'العائلة', GroupKind.friends, {
     GroupFeature.event,
+    GroupFeature.poll,
     GroupFeature.challenge,
   }),
   friends('الأصحاب', 'الربع', GroupKind.friends, {
     GroupFeature.event,
+    GroupFeature.poll,
     GroupFeature.challenge,
   }),
   team('فريق تحدي', 'تحدي الربع', GroupKind.friends, {GroupFeature.challenge}),
@@ -116,7 +122,11 @@ class Group {
 }
 
 /// أنواع اللي ينشارك.
-enum SharedKind { event, request, shop, challenge, cheer }
+///
+/// poll: تصويت {q, o: [خيارات], until?}، والرد status 'vote' value {o: رقم}.
+/// rota: جدول أدوار {title, days: [أيام الأسبوع], start, dur, who: [ids], from}.
+/// comment: تعليق قصير {on: id البطاقة، text}.
+enum SharedKind { event, request, shop, challenge, cheer, poll, rota, comment }
 
 class SharedItem {
   const SharedItem({
@@ -399,6 +409,31 @@ String groupEventKey(String itemId) => 'grp.ev.$itemId';
 /// اسمك في المجموعات (يتعدّل).
 const groupNameKey = 'grp.me';
 
+/// آخر مرة فتحت المجموعة (عشان عدد الجديد مثل الواتساب).
+String groupSeenKey(String groupId) => 'grp.seen.$groupId';
+
+/// دورك في جدول الأدوار: مفتاح الحدث اللي ينحط في يومك.
+String groupRotaKey(String itemId, Day d) => 'grp.rota.$itemId.${d.key}';
+
+/// جدول الأدوار: مين دوره في يوم [d]؟ (null = ما فيه دور هاليوم)
+String? rotaTurn(SharedItem i, Day d) {
+  final who = [for (final x in (i.payload['who'] as List?) ?? const []) '$x'];
+  final days = {
+    for (final x in (i.payload['days'] as List?) ?? const [])
+      (x as num).toInt(),
+  };
+  final from = i.payload['from'] == null
+      ? null
+      : Day.parse(i.payload['from']! as String);
+  if (who.isEmpty || days.isEmpty || from == null) return null;
+  if (d.isBefore(from) || !days.contains(d.weekday)) return null;
+  var n = 0;
+  for (var x = from; x.isBefore(d); x = x.add(1)) {
+    if (days.contains(x.weekday)) n++;
+  }
+  return who[n % who.length];
+}
+
 final groupsProvider = NotifierProvider<GroupsController, GroupsState>(
   GroupsController.new,
 );
@@ -423,6 +458,7 @@ class GroupsController extends Notifier<GroupsState> {
           .read(appDataProvider.notifier)
           .setMeta('grp.has', snap.groups.isEmpty ? '0' : '1');
       await _pushChallenges(snap);
+      await _syncRota(snap);
     } catch (e) {
       state = GroupsState(
         snap: state.snap,
@@ -547,6 +583,69 @@ class GroupsController extends Notifier<GroupsState> {
       await ctrl.deleteMeta(groupEventKey(i.id));
     }
     await respond(i, going ? 'going' : 'sorry');
+  }
+
+  /// صوتك في التصويت (لمسة ثانية على نفس الخيار تشيله).
+  Future<void> vote(SharedItem i, int option) {
+    final mine = state.snap.answer(i.id, _r?.myId);
+    final same = mine?.status == 'vote' && mine?.value?['o'] == option;
+    return respond(i, same ? 'left' : 'vote', same ? null : {'o': option});
+  }
+
+  /// تعليق قصير على بطاقة.
+  Future<void> comment(SharedItem on, String text) =>
+      add(on.groupId, SharedKind.comment, {'on': on.id, 'text': text});
+
+  /// جدول الأدوار: دورك خلال الأسبوع الجاي يدخل يومك حدث، واللي مو دورك ينشال.
+  Future<void> _syncRota(GroupsSnapshot snap) async {
+    final me = _r?.myId;
+    if (me == null) return;
+    final ctrl = ref.read(appDataProvider.notifier);
+    final today = ref.read(todayProvider);
+    final rotas = [
+      for (final i in snap.items)
+        if (i.kind == SharedKind.rota) i,
+    ];
+    final live = {for (final i in rotas) i.id};
+    final meta = ref.read(appDataProvider).meta;
+    // جدول انحذف أو طلعت من المجموعة: نشيل أحداثه الجاية.
+    for (final e in meta.entries.toList()) {
+      if (!e.key.startsWith('grp.rota.')) continue;
+      final parts = e.key.split('.');
+      if (parts.length < 4) continue;
+      final day = Day.parse(parts.last);
+      if (day.isBefore(today)) continue;
+      if (!live.contains(parts[2])) {
+        await ctrl.deleteOneOff(e.value);
+        await ctrl.deleteMeta(e.key);
+      }
+    }
+    for (final i in rotas) {
+      for (var k = 0; k < 7; k++) {
+        final d = today.add(k);
+        final key = groupRotaKey(i.id, d);
+        final have = ref.read(appDataProvider).meta[key];
+        final mine = rotaTurn(i, d) == me;
+        if (mine && have == null) {
+          final id = 'r${i.id.substring(0, 6)}${d.key.replaceAll('-', '')}';
+          await ctrl.addOneOff(
+            OneOff(
+              id: id,
+              kind: OneOffKind.event,
+              title: '${i.payload['title'] ?? 'دورك'} (دورك)',
+              date: d,
+              start: (i.payload['start'] as num?)?.toInt() ?? 7 * 60,
+              duration: (i.payload['dur'] as num?)?.toInt() ?? 30,
+              icon: 'event',
+            ),
+          );
+          await ctrl.setMeta(key, id);
+        } else if (!mine && have != null) {
+          await ctrl.deleteOneOff(have);
+          await ctrl.deleteMeta(key);
+        }
+      }
+    }
   }
 
   /// تنضم لتحدي مشترك: ينحسب من سجلاتك مثل أي تحدي.
