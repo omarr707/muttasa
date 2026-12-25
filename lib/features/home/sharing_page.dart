@@ -129,38 +129,70 @@ String _myName(WidgetRef ref) {
 }
 
 /// المجموعات الجاهزة: لمسة وتختار أقسامها.
-class _Templates extends ConsumerWidget {
+class _Templates extends StatefulWidget {
   const _Templates({required this.onPick});
   final ValueChanged<GroupTemplate> onPick;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  State<_Templates> createState() => _TemplatesState();
+}
+
+/// «بيتنا» و«أصحابي» أول، والباقي تحت «المزيد».
+class _TemplatesState extends State<_Templates> {
+  var _more = false;
+
+  Widget _tile(BuildContext context, GroupTemplate t) {
     final c = context.c;
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.55,
+    return MCard(
+      padding: const EdgeInsets.all(12),
+      onTap: () => widget.onPick(t),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(templateIcon(t), color: c.accent),
+          const Spacer(),
+          Text(t.label, style: T.cardTitle),
+          Text(
+            t.blurb,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: T.micro.copyWith(color: c.muted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _grid(List<Widget> children) => GridView.count(
+    crossAxisCount: 2,
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    mainAxisSpacing: 8,
+    crossAxisSpacing: 8,
+    childAspectRatio: 1.55,
+    children: children,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final t in GroupTemplate.values)
-          MCard(
-            padding: const EdgeInsets.all(12),
-            onTap: () => onPick(t),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(templateIcon(t), color: c.accent),
-                const Spacer(),
-                Text(t.label, style: T.cardTitle),
-                Text(
-                  t.blurb,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: T.micro.copyWith(color: c.muted),
-                ),
-              ],
-            ),
+        _grid([
+          for (final t in GroupTemplate.values)
+            if (t.main) _tile(context, t),
+        ]),
+        if (_more) ...[
+          const SizedBox(height: 8),
+          _grid([
+            for (final t in GroupTemplate.values)
+              if (!t.main) _tile(context, t),
+          ]),
+        ] else
+          TextButton.icon(
+            onPressed: () => setState(() => _more = true),
+            icon: Icon(Icons.expand_more, color: c.accent),
+            label: const Text('المزيد'),
           ),
       ],
     );
@@ -395,9 +427,7 @@ Future<void> showInvite(
                 icon: Icons.chat_outlined,
                 expand: true,
                 onPressed: () => launchUrl(
-                  Uri.parse(
-                    'https://wa.me/?text=${Uri.encodeComponent(msg)}',
-                  ),
+                  Uri.parse('https://wa.me/?text=${Uri.encodeComponent(msg)}'),
                   mode: LaunchMode.externalApplication,
                 ),
               ),
@@ -842,6 +872,7 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
   final _focus = FocusNode();
   final _picked = <String>[];
   var _busy = false;
+  String? _to;
 
   bool get _shop => widget.feature == GroupFeature.shop;
 
@@ -867,6 +898,7 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
       widget.group.id,
       widget.feature.kind,
       [..._picked],
+      to: _shop ? null : _to,
     );
     if (!mounted) return;
     final n = _picked.length;
@@ -876,7 +908,9 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
       nums(
         _shop
             ? 'انضاف $n ${n == 1 ? 'غرض' : 'أغراض'} للقائمة'
-            : 'وصل الطلب للمجموعة',
+            : _to == null
+            ? 'وصل الطلب للمجموعة'
+            : 'وصل الطلب لـ${widget.group.nameOf(_to!)}',
       ),
     );
   }
@@ -929,6 +963,11 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
     );
     final cols = _shop ? 4 : 2;
     final h = _shop ? 84.0 : 52.0;
+    final me = ref.watch(groupsRemoteProvider)?.myId;
+    final others = [
+      for (final m in widget.group.members)
+        if (m.userId != me) m,
+    ];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
@@ -967,6 +1006,30 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (!_shop && others.isNotEmpty) ...[
+                          label('لمين؟'),
+                          PickGrid(
+                            columns: 3,
+                            height: 52,
+                            children: [
+                              PickTile(
+                                icon: Icons.groups_outlined,
+                                label: 'أي أحد',
+                                wide: true,
+                                selected: _to == null,
+                                onTap: () => setState(() => _to = null),
+                              ),
+                              for (final m in others)
+                                PickTile(
+                                  icon: Icons.person_outline,
+                                  label: m.name,
+                                  wide: true,
+                                  selected: _to == m.userId,
+                                  onTap: () => setState(() => _to = m.userId),
+                                ),
+                            ],
+                          ),
+                        ],
                         if (typed.isNotEmpty) ...[
                           label('كتبتها'),
                           PickGrid(
@@ -1061,8 +1124,28 @@ class _ItemRow extends ConsumerWidget {
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         value: item.done,
-        onChanged: (v) =>
-            ref.read(groupsProvider.notifier).setDone(item, v ?? false),
+        onChanged: (v) async {
+          final ctrl = ref.read(groupsProvider.notifier);
+          await ctrl.setDone(item, v ?? false);
+          if (v == true && context.mounted) {
+            // تراجع فوري لو أشّرت غلط.
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    item.kind == SharedKind.shop
+                        ? 'اشتريت ${item.text}'
+                        : 'تمّ: ${item.text}',
+                  ),
+                  action: SnackBarAction(
+                    label: 'تراجع',
+                    onPressed: () => ctrl.setDone(item, false),
+                  ),
+                ),
+              );
+          }
+        },
         title: Text(
           item.text,
           style: T.body.copyWith(

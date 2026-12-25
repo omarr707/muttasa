@@ -24,6 +24,51 @@ import workmanager_apple
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  // إشعارات المجموعات (APNs): الرمز يروح لفلاتر ويتحفظ في السيرفر.
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    let t = deviceToken.map { String(format: "%02x", $0) }.joined()
+    PushBridge.token = t
+    PushBridge.channel?.invokeMethod("token", arguments: t)
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
+
+  // إشعار مجموعة والتطبيق مفتوح: يظهر مثل الواتساب.
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if notification.request.content.userInfo["group"] != nil {
+      completionHandler([.banner, .list, .sound])
+      return
+    }
+    super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+  }
+
+  // ضغطة إشعار مجموعة: تفتح البطاقة نفسها.
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let info = response.notification.request.content.userInfo
+    if let g = info["group"] as? String {
+      var p: [String: String] = ["group": g]
+      if let i = info["item"] as? String { p["item"] = i }
+      if PushBridge.ready, let ch = PushBridge.channel {
+        ch.invokeMethod("tap", arguments: p)
+      } else {
+        PushBridge.pending = p
+      }
+      completionHandler()
+      return
+    }
+    super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let reg = engineBridge.pluginRegistry.registrar(forPlugin: "MuttasaShortcuts") {
@@ -41,6 +86,31 @@ import workmanager_apple
       }
       ShortcutBridge.channel = ch
     }
+    if let reg = engineBridge.pluginRegistry.registrar(forPlugin: "MuttasaPush") {
+      let ch = FlutterMethodChannel(name: "muttasa/push", binaryMessenger: reg.messenger())
+      ch.setMethodCallHandler { call, result in
+        switch call.method {
+        case "register":
+          PushBridge.ready = true
+          UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
+            DispatchQueue.main.async {
+              if ok { UIApplication.shared.registerForRemoteNotifications() }
+              if let t = PushBridge.token { PushBridge.channel?.invokeMethod("token", arguments: t) }
+            }
+          }
+          result(nil)
+        case "launch":
+          // ضغطة إشعار فتحت التطبيق قبل ما يجهز فلاتر.
+          PushBridge.ready = true
+          let p = PushBridge.pending
+          PushBridge.pending = nil
+          result(p)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+      PushBridge.channel = ch
+    }
     if let reg = engineBridge.pluginRegistry.registrar(forPlugin: "MuttasaLive") {
       let ch = FlutterMethodChannel(name: "muttasa/live", binaryMessenger: reg.messenger())
       ch.setMethodCallHandler { call, result in
@@ -52,6 +122,13 @@ import workmanager_apple
       }
     }
   }
+}
+
+enum PushBridge {
+  static var channel: FlutterMethodChannel?
+  static var token: String?
+  static var pending: [String: String]?
+  static var ready = false
 }
 
 // ---------------------------------------------------------------------------

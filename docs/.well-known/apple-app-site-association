@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["HYW9F8WC9F.app.muttasa"],
+        "components": [{ "/": "/j/*", "comment": "دعوة مجموعة" }]
+      }
+    ]
+  }
+}

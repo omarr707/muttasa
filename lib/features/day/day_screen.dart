@@ -1,3 +1,4 @@
+import 'calendar_page.dart';
 import 'announce_card.dart';
 import 'dart:async';
 
@@ -518,16 +519,22 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                               ],
                             ),
                           ),
-                          IconButton(
+                          _TopIcon(
+                            tooltip: 'مواعيدي',
+                            onPressed: () => openCalendar(context),
+                            icon: Icon(
+                              Icons.calendar_month_outlined,
+                              color: c.accent,
+                            ),
+                          ),
+                          _TopIcon(
                             tooltip: 'مشاركة',
-                            visualDensity: VisualDensity.compact,
                             onPressed: () => openSharing(context),
                             icon: Icon(Icons.group_outlined, color: c.accent),
                           ),
                           if (!date.isBefore(today))
-                            IconButton(
+                            _TopIcon(
                               tooltip: 'رتّب أو خفّف يومي',
-                              visualDensity: VisualDensity.compact,
                               onPressed: () =>
                                   _dayTools(context, date, plan, isToday),
                               icon: Icon(Icons.auto_fix_high, color: c.accent),
@@ -2468,4 +2475,25 @@ bool quitInviteDue(String? v, Day today) {
   } catch (_) {
     return false;
   }
+}
+
+/// أيقونة في الشريط العلوي، أضيق من IconButton: خمس أيقونات واسم اليوم كامل.
+class _TopIcon extends StatelessWidget {
+  const _TopIcon({
+    required this.tooltip,
+    required this.onPressed,
+    required this.icon,
+  });
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Widget icon;
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: InkResponse(
+      onTap: onPressed,
+      radius: 20,
+      child: SizedBox(width: 34, height: 40, child: Center(child: icon)),
+    ),
+  );
 }

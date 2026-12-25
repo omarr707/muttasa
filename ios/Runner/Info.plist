@@ -98,6 +98,8 @@
 	<array>
 		<string>app.muttasa.refresh</string>
 	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
@@ -111,6 +113,16 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.googleusercontent.apps.712726334857-itvimij8ncmrobqqq3n0j46hlp0e54oq</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>app.muttasa.invite</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>muttasa</string>
 			</array>
 		</dict>
 	</array>

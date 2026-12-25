@@ -298,8 +298,7 @@ class _TimeVoteState extends ConsumerState<_TimeVote> {
         if (r.status == 'vote') r,
     ];
     List<int> picksOf(SharedResponse r) => [
-      for (final x in (r.value?['o'] as List?) ?? const [])
-        (x as num).toInt(),
+      for (final x in (r.value?['o'] as List?) ?? const []) (x as num).toInt(),
     ];
     final mine = votes.where((r) => r.userId == widget.me).firstOrNull;
     final myPicks = mine == null ? <int>{} : picksOf(mine).toSet();
@@ -336,7 +335,8 @@ class _TimeVoteState extends ConsumerState<_TimeVote> {
             [
               closed ? 'قفل التصويت' : 'اختر كل اللي يناسبك',
               '${votes.length} من ${widget.group.members.length} ردّوا',
-              if (until != null && !closed) 'يقفل ${agoLabelFuture(until, today)}',
+              if (until != null && !closed)
+                'يقفل ${agoLabelFuture(until, today)}',
             ].join(' · '),
           ),
           style: T.micro.copyWith(color: c.muted),
@@ -617,7 +617,10 @@ class _Attend extends ConsumerWidget {
     final conflict = st == AttendState.sorry || item.date == null
         ? null
         : conflictWith(ref, item.date!, item.start, item.duration, item.id);
-    final prev = item.payload['prev'] as String?;
+    final prev = switch (item.payload['prev']) {
+      final String s => s,
+      _ => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -659,7 +662,9 @@ class _Attend extends ConsumerWidget {
           children: [
             Expanded(
               child: SmallButton(
-                label: st == AttendState.changed ? 'بحضر الموعد الجديد' : 'بحضر',
+                label: st == AttendState.changed
+                    ? 'بحضر الموعد الجديد'
+                    : 'بحضر',
                 icon: Icons.check,
                 selected: st == AttendState.going,
                 primary: st == AttendState.invited || st == AttendState.changed,
@@ -670,6 +675,7 @@ class _Attend extends ConsumerWidget {
             Expanded(
               child: SmallButton(
                 label: 'أعتذر',
+                icon: Icons.close,
                 selected: st == AttendState.sorry,
                 onTap: () =>
                     ref.read(groupsProvider.notifier).rsvp(item, false),
@@ -703,7 +709,7 @@ class _RequestCard extends ConsumerWidget {
     final (label, color) = item.done
         ? ('تمّ · ${who(item.doneBy)}', c.good)
         : claimer != null
-        ? ('على ${claimer == me ? 'ك' : who(claimer)}', c.water)
+        ? (claimer == me ? 'عليك' : 'على ${who(claimer)}', c.water)
         : ('بانتظار أحد', c.amber);
     return MCard(
       child: Column(
@@ -711,7 +717,7 @@ class _RequestCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              _Pill(label == 'على ك' ? 'عليك' : label, color: color),
+              _Pill(label, color: color),
               const Spacer(),
               if (item.to != null)
                 Text(
@@ -1049,10 +1055,7 @@ class _EventFormState extends ConsumerState<_EventForm> {
                     children: [
                       Icon(Icons.add_photo_alternate_outlined, color: c.accent),
                       const SizedBox(width: 8),
-                      Text(
-                        'أضف صورة',
-                        style: T.body.copyWith(color: c.accent),
-                      ),
+                      Text('أضف صورة', style: T.body.copyWith(color: c.accent)),
                     ],
                   ),
                 ),
@@ -1164,7 +1167,8 @@ class _EventFormState extends ConsumerState<_EventForm> {
                 );
                 if (v != null) {
                   setState(
-                    () => _opts[k] = EventOpt(date: o.date, start: v, dur: o.dur),
+                    () =>
+                        _opts[k] = EventOpt(date: o.date, start: v, dur: o.dur),
                   );
                 }
               },
@@ -1270,20 +1274,20 @@ class _ChangeTimeFormState extends ConsumerState<_ChangeTimeForm> {
         final i = widget.item;
         final dur = ((_end - _start) % minutesPerDay).clamp(15, 14 * 60);
         // نحفظ القديم عشان يبان مشطوب.
-        final prev = nums(
-          '${fmtDayLong(i.date!)} · ${fmtTime(i.start)}',
-        );
-        await ref.read(groupsProvider.notifier).changeTime(
-          SharedItem(
-            id: i.id,
-            groupId: i.groupId,
-            kind: i.kind,
-            payload: {...i.payload, 'prev': prev},
-            by: i.by,
-            at: i.at,
-          ),
-          EventOpt(date: _date, start: _start, dur: dur),
-        );
+        final prev = nums('${fmtDayLong(i.date!)} · ${fmtTime(i.start)}');
+        await ref
+            .read(groupsProvider.notifier)
+            .changeTime(
+              SharedItem(
+                id: i.id,
+                groupId: i.groupId,
+                kind: i.kind,
+                payload: {...i.payload, 'prev': prev},
+                by: i.by,
+                at: i.at,
+              ),
+              EventOpt(date: _date, start: _start, dur: dur),
+            );
         if (context.mounted) Navigator.pop(context);
       },
       children: [
@@ -1397,8 +1401,7 @@ Future<void> openSharedItem(
   String? itemId,
 ) async {
   final nav = Navigator.of(context);
-  final onGroup =
-      ModalRoute.of(context)?.settings.name == 'group:$groupId';
+  final onGroup = ModalRoute.of(context)?.settings.name == 'group:$groupId';
   if (!onGroup) {
     unawaited(
       nav.push(
@@ -1505,17 +1508,15 @@ class _NotifySheet extends ConsumerWidget {
           children: [
             SheetHeader(
               'إشعارات «${g.name}»',
-              subtitle: 'يوصلك الإشعار للدعوة، والطلب اللي لك، وتأكيد الموعد أو تغييره. الإيموجي صامت.',
+              subtitle:
+                  'يوصلك الإشعار للدعوة، والطلب اللي لك، وتأكيد الموعد أو تغييره. الإيموجي صامت.',
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('اكتم المجموعة'),
               value: m.muted,
-              onChanged: (v) => ctrl.setPrefs(
-                groupId,
-                muted: v,
-                shopSummary: m.shopSummary,
-              ),
+              onChanged: (v) =>
+                  ctrl.setPrefs(groupId, muted: v, shopSummary: m.shopSummary),
             ),
             if (g.has(GroupFeature.shop))
               SwitchListTile(
@@ -1534,7 +1535,9 @@ class _NotifySheet extends ConsumerWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('أخفِ التفاصيل على شاشة القفل'),
-              subtitle: const Text('يطلع «عندك جديد في مُتَّسَع» بس (لكل المجموعات)'),
+              subtitle: const Text(
+                'يطلع «عندك جديد في مُتَّسَع» بس (لكل المجموعات)',
+              ),
               value: hide,
               onChanged: (v) => setPushHidden(ref, v),
             ),

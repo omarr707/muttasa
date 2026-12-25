@@ -325,6 +325,7 @@ abstract class GroupsRemote {
     Set<GroupFeature> f,
     GroupTemplate? template,
   );
+
   /// يرجّع رقم البطاقة الجديدة (للإشعار وفتحها).
   Future<String?> addItem(
     String groupId,
@@ -411,7 +412,10 @@ class SupabaseGroups extends GroupsRemote {
     try {
       if (ids.isNotEmpty) {
         reactions =
-            (await _c.from('shared_reactions').select().inFilter('item_id', ids))
+            (await _c
+                    .from('shared_reactions')
+                    .select()
+                    .inFilter('item_id', ids))
                 as List;
       }
       blocks = (await _c.from('user_blocks').select('blocked')) as List;
@@ -675,7 +679,6 @@ class SupabaseGroups extends GroupsRemote {
   }
 }
 
-
 /// متاح بس لما تكون داخل بحسابك.
 final groupsRemoteProvider = Provider<GroupsRemote?>((ref) {
   final signedIn = ref.watch(cloudProvider.select((s) => s.signedIn));
@@ -821,6 +824,7 @@ class GroupsController extends Notifier<GroupsState> {
   Future<String?> invite(String groupId) => _run((r) => r.invite(groupId));
   Future<String?> join(String code, String me) => _run((r) => r.join(code, me));
   Future<void> leave(String groupId) => _run((r) => r.leave(groupId));
+
   /// يضيف بطاقة ويرسل إشعارها للي يهمهم (السيرفر يقرر).
   Future<String?> add(String groupId, SharedKind k, Map<String, Object?> p) =>
       _run<String?>((r) async {
@@ -837,12 +841,17 @@ class GroupsController extends Notifier<GroupsState> {
   };
 
   /// كذا غرض مرة وحدة (المقاضي والطلبات)، وتحديث واحد بعدها.
-  Future<void> addTexts(String groupId, SharedKind k, List<String> texts) =>
-      _run((r) async {
-        for (final t in texts) {
-          await r.addItem(groupId, k, {'text': t});
-        }
-      });
+  /// [to]: طلب موجّه لشخص (يوصله إشعار)، وإلا للكل.
+  Future<void> addTexts(
+    String groupId,
+    SharedKind k,
+    List<String> texts, {
+    String? to,
+  }) async {
+    for (final t in texts) {
+      await add(groupId, k, {'text': t, 'to': ?to});
+    }
+  }
 
   /// الأقسام: لو السيرفر ما فيه العمود للحين، نكمل بالافتراضي بدون خطأ.
   Future<void> setFeatures(
@@ -882,8 +891,28 @@ class GroupsController extends Notifier<GroupsState> {
     if (mine != null) await joinChallenge(mine);
   }
 
-  Future<void> setDone(SharedItem i, bool done) =>
-      _run((r) => r.setDone(i.id, done));
+  Future<void> setDone(SharedItem i, bool done) async {
+    await _run((r) => r.setDone(i.id, done));
+    if (i.kind == SharedKind.shop) _shopTick(i, done);
+  }
+
+  /// ملخّص التسوّق: بعد ما يهدأ التأشير دقيقتين، إشعار واحد للي مفعّلينه.
+  final _shopTimers = <String, Timer>{};
+  final _shopCount = <String, int>{};
+  final _shopLast = <String, String>{};
+  void _shopTick(SharedItem i, bool done) {
+    final g = i.groupId;
+    _shopLast[g] = i.id;
+    _shopCount[g] = ((_shopCount[g] ?? 0) + (done ? 1 : -1)).clamp(0, 999);
+    _shopTimers[g]?.cancel();
+    _shopTimers[g] = Timer(const Duration(minutes: 2), () {
+      final n = _shopCount.remove(g) ?? 0;
+      _shopTimers.remove(g);
+      _shopLast.remove(g);
+      if (n > 0) unawaited(_r?.notify(i.id, 'shop_done'));
+    });
+  }
+
   Future<void> delete(SharedItem i) => _run((r) => r.deleteItem(i.id));
   Future<void> respond(
     SharedItem i,
@@ -1050,11 +1079,12 @@ class GroupsController extends Notifier<GroupsState> {
   }
 
   /// الطلب: مين قال «عليّ».
-  String? claimerOf(SharedItem i, [GroupsSnapshot? snap]) => (snap ?? state.snap)
-      .answers(i.id)
-      .where((r) => r.status == 'claim')
-      .firstOrNull
-      ?.userId;
+  String? claimerOf(SharedItem i, [GroupsSnapshot? snap]) =>
+      (snap ?? state.snap)
+          .answers(i.id)
+          .where((r) => r.status == 'claim')
+          .firstOrNull
+          ?.userId;
 
   Future<void> claim(SharedItem i) async {
     await respond(i, 'claim');
@@ -1092,15 +1122,19 @@ class GroupsController extends Notifier<GroupsState> {
     String groupId, {
     required bool muted,
     required bool shopSummary,
-  }) => _run(
-    (r) => r.setPrefs(groupId, muted: muted, shopSummary: shopSummary),
-  );
+  }) =>
+      _run((r) => r.setPrefs(groupId, muted: muted, shopSummary: shopSummary));
 
-  /// خلّص التسوّق: إشعار واحد للي مفعّلين الملخّص.
-  Future<void> shopDone(String groupId, String anyItemId) async {
-    final r = _r;
-    if (r == null) return;
-    unawaited(r.notify(anyItemId, 'shop_done'));
+  /// قفل التطبيق بعد التسوّق: نرسل الملخّص على طول بدل ما ننتظر.
+  void flushShop() {
+    for (final g in [..._shopTimers.keys]) {
+      final t = _shopTimers.remove(g);
+      if (t == null) continue;
+      t.cancel();
+      final n = _shopCount.remove(g) ?? 0;
+      final id = _shopLast.remove(g);
+      if (n > 0 && id != null) unawaited(_r?.notify(id, 'shop_done'));
+    }
   }
 
   /// صورة الغلاف: ترتفع لمخزن المجموعة.
