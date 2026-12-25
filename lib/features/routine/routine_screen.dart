@@ -22,6 +22,9 @@ import '../../core/app_sheet.dart';
 
 enum _Tab { mine, library }
 
+/// يفتح «روتيني» على «المكتبة» (من «+» في التقويم).
+final routineOpenLibrary = ValueNotifier<bool>(false);
+
 /// «روتيني»: تضبط فيه ما تسويه. كل تعديل مسودة تنتهي بمعاينة التغييرات.
 class RoutineScreen extends ConsumerStatefulWidget {
   const RoutineScreen({super.key});
@@ -31,6 +34,25 @@ class RoutineScreen extends ConsumerStatefulWidget {
 
 class _RoutineScreenState extends ConsumerState<RoutineScreen> {
   _Tab _tab = _Tab.mine;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+    routineOpenLibrary.addListener(_sync);
+  }
+
+  void _sync() {
+    if (!routineOpenLibrary.value) return;
+    routineOpenLibrary.value = false;
+    if (mounted) setState(() => _tab = _Tab.library);
+  }
+
+  @override
+  void dispose() {
+    routineOpenLibrary.removeListener(_sync);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

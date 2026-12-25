@@ -116,9 +116,13 @@ class Group {
     this.members = const [],
     this.features,
     this.template,
+    this.photo,
   });
   final String id;
   final GroupKind kind;
+
+  /// صورة المجموعة (مسارها في مخزن المجموعة)، أو null = أيقونة القالب.
+  final String? photo;
   final String name;
   final List<Member> members;
 
@@ -258,9 +262,13 @@ class SharedResponse {
     required this.userId,
     required this.status,
     this.value,
+    this.at,
   });
   final String itemId;
   final String userId;
+
+  /// آخر مرة ردّ (للتصويت: متى صوّت).
+  final DateTime? at;
 
   /// going · sorry · joined · left
   final String status;
@@ -268,6 +276,7 @@ class SharedResponse {
 
   static SharedResponse fromRow(Map<String, dynamic> r) => SharedResponse(
     itemId: r['item_id'] as String,
+    at: DateTime.tryParse('${r['updated_at'] ?? ''}'),
     userId: r['user_id'] as String,
     status: r['status'] as String,
     value: (r['value'] as Map?)?.cast<String, Object?>(),
@@ -321,6 +330,9 @@ abstract class GroupsRemote {
   Future<String> join(String code, String me);
   Future<void> leave(String groupId);
   Future<void> rename(String groupId, String name);
+
+  /// صورة المجموعة (مسار في المخزن، أو null تشيلها).
+  Future<void> setPhoto(String groupId, String? path) async {}
   Future<void> setFeatures(
     String groupId,
     Set<GroupFeature> f,
@@ -442,6 +454,7 @@ class SupabaseGroups extends GroupsRemote {
                   }
                 : null,
             template: GroupTemplate.byName(g['icon'] as String?),
+            photo: g['photo'] as String?,
             members: [
               for (final m in members.cast<Map<String, dynamic>>())
                 if (m['group_id'] == g['id'])
@@ -502,6 +515,10 @@ class SupabaseGroups extends GroupsRemote {
   @override
   Future<void> rename(String groupId, String name) =>
       _c.from('groups').update({'name': name}).eq('id', groupId);
+
+  @override
+  Future<void> setPhoto(String groupId, String? path) =>
+      _c.from('groups').update({'photo': path}).eq('id', groupId);
 
   @override
   Future<void> setFeatures(
@@ -760,6 +777,14 @@ String? rotaTurn(SharedItem i, Day d) {
   return who[n % who.length];
 }
 
+/// اختيارات صوت واحد: {os: [..]} للمتعدد، أو {o: رقم}.
+Set<int> pollChoices(Map<String, Object?>? v) {
+  final os = v?['os'];
+  if (os is List) return {for (final x in os) (x as num).toInt()};
+  final o = (v?['o'] as num?)?.toInt();
+  return o == null ? <int>{} : {o};
+}
+
 final groupsProvider = NotifierProvider<GroupsController, GroupsState>(
   GroupsController.new,
 );
@@ -945,6 +970,17 @@ class GroupsController extends Notifier<GroupsState> {
 
   Future<void> rename(String groupId, String name) =>
       _run((r) => r.rename(groupId, name));
+
+  /// صورة جديدة للمجموعة: ترفعها ثم تحطها.
+  Future<bool> setPhoto(String groupId, List<int>? bytes) async {
+    final ok = await _run<bool>((r) async {
+      final path = bytes == null ? null : await r.uploadMedia(groupId, bytes);
+      if (bytes != null && path == null) return false;
+      await r.setPhoto(groupId, path);
+      return true;
+    });
+    return ok ?? false;
+  }
 
   /// تحدي سوا: ينرسل للمجموعة، واللي أنشأه ينضم على طول.
   Future<void> startChallenge(String groupId, Challenge c) async {
@@ -1218,8 +1254,16 @@ class GroupsController extends Notifier<GroupsState> {
       _run<String?>((r) => r.uploadMedia(groupId, bytes));
 
   /// صوتك في التصويت (لمسة ثانية على نفس الخيار تشيله).
+  /// لو التصويت «أكثر من إجابة»: اللمسة تضيف الخيار أو تشيله من اختياراتك.
   Future<void> vote(SharedItem i, int option) {
     final mine = state.snap.answer(i.id, _r?.myId);
+    if (i.payload['multi'] == true) {
+      final cur = mine?.status == 'vote' ? pollChoices(mine!.value) : <int>{};
+      cur.contains(option) ? cur.remove(option) : cur.add(option);
+      if (cur.isEmpty) return respond(i, 'left');
+      final l = cur.toList()..sort();
+      return respond(i, 'vote', {'o': l.first, 'os': l});
+    }
     final same = mine?.status == 'vote' && mine?.value?['o'] == option;
     return respond(i, same ? 'left' : 'vote', same ? null : {'o': option});
   }

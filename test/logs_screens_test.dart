@@ -76,7 +76,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('«سجلّاتي» تعرض السكر (والسيارة تتضاف من روتيني)', (tester) async {
+  testWidgets('«سجلّاتي» تعرض السكر (والسيارة تتضاف من روتيني)', (
+    tester,
+  ) async {
     await tester.pumpWidget(wrap(const RecordsView(), sample()));
     await tester.pumpAndSettle();
     expect(find.text('قياس السكر'), findsWidgets);

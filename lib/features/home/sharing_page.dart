@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
@@ -32,8 +33,8 @@ part 'group_cards.dart';
 // كل واحد يقبل بنفسه، والتعارض يشوفه صاحبه بس.
 // ---------------------------------------------------------------------------
 
-void openSharing(BuildContext context) =>
-    pushPage(context, const SharingPage());
+/// «مشاركة» صار تبويب تحت.
+void openSharing(BuildContext context) => GoRouter.of(context).go('/share');
 
 IconData groupIcon(Group g) => templateIcon(
   g.template ??
@@ -856,7 +857,9 @@ Future<void> showQuickAdd(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
-  builder: (_) => _QuickAdd(group: g, feature: f),
+  builder: (_) => f == GroupFeature.shop
+      ? _ShopAdd(group: g)
+      : _QuickAdd(group: g, feature: f),
 );
 
 class _QuickAdd extends ConsumerStatefulWidget {
@@ -1581,4 +1584,224 @@ class _SharedChallengeCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// إضافة المقاضي (فكرة Bring!): لمسة على البلاطة تضيفها للكل على طول وتصير
+/// ملوّنة فوق في «في القائمة الحين»، ولمسة عليها هناك تشيلها. بدون «أرسل».
+class _ShopAdd extends ConsumerStatefulWidget {
+  const _ShopAdd({required this.group});
+  final Group group;
+  @override
+  ConsumerState<_ShopAdd> createState() => _ShopAddState();
+}
+
+class _ShopAddState extends ConsumerState<_ShopAdd> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  /// ينرسل الحين (حلقة تلف حوله).
+  final _sending = <String>{};
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add(String t) async {
+    t = t.trim();
+    if (t.isEmpty || _sending.contains(t)) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _sending.add(t));
+    await ref.read(groupsProvider.notifier).addTexts(
+      widget.group.id,
+      SharedKind.shop,
+      [t],
+    );
+    if (mounted) setState(() => _sending.remove(t));
+  }
+
+  Future<void> _remove(SharedItem i) async {
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _sending.add(i.text));
+    await ref.read(groupsProvider.notifier).delete(i);
+    if (mounted) setState(() => _sending.remove(i.text));
+  }
+
+  void _typed() {
+    final t = _text.text;
+    _text.clear();
+    _focus.requestFocus();
+    unawaited(_add(t));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final items = ref
+        .watch(groupsProvider)
+        .snap
+        .of(widget.group.id, SharedKind.shop);
+    final open = [
+      for (final i in items)
+        if (!i.done) i,
+    ];
+    final openNames = {for (final i in open) i.text};
+    final palette = [c.now, c.good, c.amber, c.water, c.accent];
+    final iconOf = <String, IconData>{};
+    final colorOf = <String, Color>{};
+    for (final (k, (_, list)) in _shopIdeas.indexed) {
+      for (final (t, ic) in list) {
+        iconOf[t] = ic;
+        colorOf[t] = palette[k % palette.length];
+      }
+    }
+    final counts = <String, int>{};
+    for (final i in items) {
+      if (i.done) counts[i.text] = (counts[i.text] ?? 0) + 1;
+    }
+    final usual =
+        (counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!)))
+            .where((t) => !openNames.contains(t))
+            .take(8)
+            .toList();
+    Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      child: Text(t, style: T.label.copyWith(color: c.muted)),
+    );
+    Widget tile(String t, {SharedItem? item}) {
+      final on = item != null;
+      final col = colorOf[t] ?? c.accent;
+      return SendingRing(
+        active: _sending.contains(t),
+        radius: R.md,
+        child: Material(
+          color: on ? col : c.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(R.md),
+            side: BorderSide(color: on ? col : c.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => on ? _remove(item) : _add(t),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    iconOf[t] ?? Icons.shopping_basket_outlined,
+                    size: 24,
+                    color: on ? Colors.white : col,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    t,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.micro.copyWith(
+                      color: on ? Colors.white : c.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .88,
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHeader(
+                  'المقاضي',
+                  subtitle: 'لمسة تضيف للكل على طول، ولمسة ثانية تشيل',
+                ),
+                TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _typed(),
+                  decoration: InputDecoration(
+                    hintText: 'اكتب غرض…',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'زِد',
+                      onPressed: _typed,
+                      icon: Icon(Icons.add_circle, color: c.accent),
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (open.isNotEmpty) ...[
+                          label(nums('في القائمة الحين (${open.length})')),
+                          PickGrid(
+                            children: [
+                              for (final i in open) tile(i.text, item: i),
+                            ],
+                          ),
+                        ],
+                        if (usual.isNotEmpty) ...[
+                          label('تشترونه دايمًا'),
+                          PickGrid(children: [for (final t in usual) tile(t)]),
+                        ],
+                        for (final (name, list) in _shopIdeas)
+                          if (list.any((x) => !openNames.contains(x.$1))) ...[
+                            label(name),
+                            PickGrid(
+                              children: [
+                                for (final (t, _) in list)
+                                  if (!openNames.contains(t)) tile(t),
+                              ],
+                            ),
+                          ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                PrimaryButton(
+                  label: open.isEmpty
+                      ? 'تم'
+                      : nums(
+                          'تم · ${countOf(open.length, 'غرض', 'أغراض', two: 'غرضين')} في القائمة',
+                        ),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شكل غرض المقاضي: أيقونته ولون قسمه (نفس الشي في الإضافة والبطاقة).
+(IconData, Color) shopLook(String t, MColors c) {
+  final palette = [c.now, c.good, c.amber, c.water, c.accent];
+  for (final (k, (_, list)) in _shopIdeas.indexed) {
+    for (final (x, ic) in list) {
+      if (x == t) return (ic, palette[k % palette.length]);
+    }
+  }
+  return (Icons.shopping_basket_outlined, c.accent);
 }
