@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
+import '../../core/usage.dart';
+import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import '../challenges/challenges_page.dart' show NewChallengePage;
 
 import '../../core/theme.dart';
+import '../../core/pickers.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
@@ -10,13 +15,42 @@ import '../settings/outings_screen.dart' show OutingsPage;
 import '../lists/task_lists.dart' show createTaskList;
 import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
+import '../meds/meds.dart' show addMedFlow;
+import '../car/car_model.dart' show carOf;
+import '../routine/home_plan.dart' show HomePlanPage;
+import '../routine/library_add.dart'
+    show addOrEditLibraryEntry, pickFromLibraryGroup;
+import '../settings/settings_screen.dart' show pushPage;
 import 'fun.dart' show showFunSheet;
 import 'item_sheet.dart';
 import 'nap.dart';
+import 'remind_before.dart';
+import 'series.dart';
 import 'sleep_now.dart';
+import '../routine/study.dart' show StudyHubPage;
 import 'sudden.dart' show showSuddenSheet;
+import 'occasion.dart' show openOccasionPage, lateNote, NoteBox;
+import '../../core/app_sheet.dart';
 
-enum _Extra { list, fun, outings, habit, fasting, nap, sudden, sleepNow }
+enum _Extra {
+  list,
+  fun,
+  outings,
+  habit,
+  fasting,
+  nap,
+  sudden,
+  sleepNow,
+  med,
+  sport,
+  study,
+  occasion,
+  care,
+  hobby,
+  home,
+  carwash,
+  challenge,
+}
 
 class _Tile {
   const _Tile(this.title, this.icon, this.desc, {this.kind, this.extra});
@@ -36,19 +70,41 @@ const _big = [
   _Tile('عادة', Icons.auto_stories_outlined, 'تتكرر', extra: _Extra.habit),
 ];
 
-/// الباقي صفوف بوصف قصير.
-const _rows = [
+/// الباقي صفوف بوصف قصير. «+» للي جاي بس؛ اللي صار الحين (غفوة، مفاجئ)
+/// بابه «صار شي» (المنهجية: المداخل).
+/// «أضف لروتينك»: إعداد الأشياء المتكررة (التسجيل نفسه في «صار شي»).
+const _setup = [
+  _Tile('رياضة', Icons.fitness_center, 'خطة وتمارين', extra: _Extra.sport),
+  _Tile('مذاكرة', Icons.school_outlined, 'مواد واختبارات', extra: _Extra.study),
+  _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
+  _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
   _Tile(
-    'بنام الحين',
-    Icons.bedtime_outlined,
-    'نوم مؤقت بمنبه، والتنبيهات تسكت إلا الصلاة',
-    extra: _Extra.sleepNow,
+    'تحدي',
+    Icons.emoji_events_outlined,
+    'أسبوع أو شهر على عادة',
+    extra: _Extra.challenge,
+  ),
+  _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
+  _Tile(
+    'خطة البيت',
+    Icons.home_work_outlined,
+    'أعمال البيت',
+    extra: _Extra.home,
   ),
   _Tile(
-    'صار شي الحين',
-    Icons.bolt,
-    'شي مفاجئ ما كان في جدولك، يبدأ الحين',
-    extra: _Extra.sudden,
+    'غسيل السيارة',
+    Icons.local_car_wash_outlined,
+    'موعد وسعر',
+    extra: _Extra.carwash,
+  ),
+];
+
+const _rows = [
+  _Tile(
+    'مناسبة',
+    Icons.celebration_outlined,
+    'زواج، تخرّج، مولود، زيارة، عزاء…',
+    extra: _Extra.occasion,
   ),
   _Tile(
     'قائمة مهام',
@@ -88,12 +144,6 @@ const _rows = [
     extra: _Extra.outings,
   ),
   _Tile(
-    'قيلولة',
-    Icons.hotel_outlined,
-    'نومة قصيرة بالنهار، تنجمع مع نومك',
-    extra: _Extra.nap,
-  ),
-  _Tile(
     'صيام أو استماع',
     Icons.hourglass_bottom,
     'صيام متقطع، أو بودكاست مع نشاط',
@@ -103,12 +153,16 @@ const _rows = [
 
 /// «+ إضافة»: ثلاثة كبار، والباقي صفوف بوصف.
 Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
-  final picked = await showModalBottomSheet<_Tile>(
+  final picked = await showAppSheet<_Tile>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     builder: (ctx) {
       final c = ctx.c;
+      final meta = ref.read(appDataProvider).meta;
+      final hasCar = carOf(meta) != null;
+      final setup = byUsage(meta, 'add', _setup, (t) => t.title);
+      final rows = byUsage(meta, 'add', _rows, (t) => t.title);
       Widget big(_Tile t) => Expanded(
         child: Material(
           color: c.card,
@@ -162,7 +216,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_left, size: 20, color: c.muted),
+              EnterChevron(size: 20, color: c.muted),
             ],
           ),
         ),
@@ -191,8 +245,57 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
                   ],
                 ],
               ),
-              const SizedBox(height: 10),
-              for (final (k, t) in _rows.indexed) ...[
+              const SizedBox(height: 14),
+              Text('أضف لروتينك', style: T.label.copyWith(color: c.muted)),
+              const SizedBox(height: 6),
+              OptionGrid(
+                columns: 3,
+                children: [
+                  for (final t in setup)
+                    if (t.extra != _Extra.carwash || hasCar)
+                      Material(
+                        color: c.card,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: c.line),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => Navigator.pop(ctx, t),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 4,
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(t.icon, size: 22, color: c.ink2),
+                                const SizedBox(height: 4),
+                                Text(
+                                  t.title,
+                                  maxLines: 1,
+                                  style: T.label.copyWith(color: c.ink),
+                                ),
+                                Text(
+                                  t.desc,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.micro.copyWith(
+                                    color: c.muted,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text('لمرة وحدة', style: T.label.copyWith(color: c.muted)),
+              const SizedBox(height: 4),
+              for (final (k, t) in rows.indexed) ...[
                 if (k > 0) Divider(height: 1, color: c.line),
                 row(t),
               ],
@@ -203,6 +306,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     },
   );
   if (picked == null || !context.mounted) return;
+  await noteUse(ref, 'add', picked.title);
+  if (!context.mounted) return;
   final kind = picked.kind;
   final fun = picked.extra == _Extra.fun;
   final outings = picked.extra == _Extra.outings;
@@ -234,6 +339,24 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       return showSuddenSheet(context, ref);
     case _Extra.sleepNow:
       return showSleepNowSheet(context, ref);
+    case _Extra.med:
+      return addMedFlow(context, ref);
+    case _Extra.sport:
+      return pickFromLibraryGroup(context, ref, 'sport', 'وش رياضتك؟');
+    case _Extra.study:
+      return pushPage(context, const StudyHubPage());
+    case _Extra.occasion:
+      return openOccasionPage(context, date: date);
+    case _Extra.care:
+      return pickFromLibraryGroup(context, ref, 'care', 'العناية الشخصية');
+    case _Extra.hobby:
+      return pickFromLibraryGroup(context, ref, 'hobbies', 'وش هوايتك؟');
+    case _Extra.home:
+      return pushPage(context, const HomePlanPage());
+    case _Extra.challenge:
+      return pushPage(context, const NewChallengePage());
+    case _Extra.carwash:
+      return addOrEditLibraryEntry(context, ref, 'car:wash');
     case _Extra.nap:
       final cfg = await editRuleConfig(context, napDefaults);
       if (cfg != null && context.mounted) {
@@ -283,14 +406,11 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     return;
   }
   if (kind == null || !context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-      child: _AddForm(kind: kind, date: date),
-    ),
+    builder: (ctx) => _AddForm(kind: kind, date: date),
   );
 }
 
@@ -304,6 +424,8 @@ class _AddForm extends ConsumerStatefulWidget {
 
 class _AddFormState extends ConsumerState<_AddForm> {
   final _title = TextEditingController();
+  final _titleFocus = FocusNode();
+  final _whatKey = GlobalKey();
   late Day _date = widget.date;
   // المهمة والجلسة والتواصل مرنة افتراضيًا: نلقى لها وقتًا فاضيًا بدل التعارض.
   late bool _timed =
@@ -325,6 +447,15 @@ class _AddFormState extends ConsumerState<_AddForm> {
   // المناسبة: تذكير بالتهنئة قبلها.
   bool _congrats = false;
   Person? _congratsPerson;
+
+  // ذكّرني قبلها (بيوم/بيومين/بأسبوع).
+  int _before = 0;
+
+  /// التذكير في وقته: إشعار أو منبّه.
+  AlertMode _alert = AlertMode.notify;
+
+  /// مرة وحدة أو تتكرر.
+  Repeat _repeat = Repeat.once;
 
   static const _methods = ['call', 'message', 'visit'];
   static const _methodLabels = {
@@ -357,6 +488,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
   @override
   void dispose() {
     _title.dispose();
+    _titleFocus.dispose();
     super.dispose();
   }
 
@@ -389,258 +521,258 @@ class _AddFormState extends ConsumerState<_AddForm> {
               .toList()
         : const <PlanItem>[];
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.kind.label,
-              style: const TextStyle(
-                fontFamily: fontDisplay,
-                fontWeight: FontWeight.w600,
-                fontSize: 17,
-              ),
-            ),
-            if (isHabit) ...[
-              const FieldLabel('أي عادة؟'),
-              if (habits.isEmpty)
-                Text(
-                  'ما عندك عادات بعد. أضفها من «روتيني».',
-                  style: TextStyle(color: c.ink2),
-                ),
-              ChoiceChips<Rule>(
-                values: habits,
-                label: (r) => (r.config as FlexConfig).title,
-                selected: (r) => r.key == _habit?.key,
-                onSelected: (r) => setState(() {
-                  _habit = r;
-                  _duration = (r.config as FlexConfig).duration;
-                }),
-              ),
-            ] else if (isContact) ...[
-              const FieldLabel('مع مين؟'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final p in people)
-                    ChoiceChip(
-                      label: Text(p.name),
-                      selected: _person?.id == p.id,
-                      showCheckmark: false,
-                      onSelected: (_) => _pickPerson(p),
-                    ),
-                  ActionChip(
-                    avatar: const Icon(Icons.person_add_alt, size: 18),
-                    label: const Text('أضف شخصًا'),
-                    onPressed: () async {
-                      final before = people.map((p) => p.id).toSet();
-                      await Navigator.of(context, rootNavigator: true).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const PersonEditPage(),
-                        ),
-                      );
-                      if (!mounted) return;
-                      final added = ref
-                          .read(appDataProvider)
-                          .people
-                          .where((p) => !before.contains(p.id))
-                          .firstOrNull;
-                      if (added != null) _pickPerson(added);
-                    },
+    final today = ref.read(todayProvider);
+    final flexible = widget.kind == OneOffKind.task || isHabit || isContact;
+    final needs = <Need>[
+      if (isHabit && _habit == null) Need(_whatKey, 'العادة'),
+      if (isContact && _person == null) Need(_whatKey, 'الشخص'),
+      if (!isHabit && !isContact && _title.text.trim().isEmpty)
+        Need(_whatKey, 'العنوان', focus: _titleFocus),
+    ];
+    Widget chip(String label, bool on, VoidCallback tap) => ChoiceChip(
+      label: Text(label),
+      selected: on,
+      showCheckmark: false,
+      onSelected: (_) => tap(),
+    );
+
+    return FormSheet(
+      title: widget.kind.label,
+      saveLabel: 'أضف',
+      saveIcon: Icons.add,
+      needs: needs,
+      onSave: canSave ? _save : null,
+      children: [
+        KeyedSubtree(
+          key: _whatKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isHabit) ...[
+                if (habits.isEmpty)
+                  Text(
+                    'ما عندك عادات بعد. أضفها من «روتيني».',
+                    style: TextStyle(color: c.ink2),
                   ),
-                ],
-              ),
-              const FieldLabel('الطريقة'),
-              ChoiceChips<String>(
-                values: _methods,
-                label: (m) => _methodLabels[m]!,
-                selected: (m) => m == _method,
-                onSelected: (m) => setState(() {
-                  _method = m;
-                  _duration = _methodMinutes[m]!;
-                }),
-              ),
-            ] else ...[
-              const FieldLabel('العنوان'),
-              TextField(
-                controller: _title,
-                autofocus: true,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: switch (widget.kind) {
-                    OneOffKind.task => 'مثل: تجديد الرخصة',
-                    OneOffKind.period => 'مثل: جلسة مع عميل',
-                    OneOffKind.event => 'مثل: دعوة زواج',
-                    _ => 'مثل: خذ الدواء',
-                  },
-                ),
-              ),
-            ],
-            const FieldLabel('اليوم'),
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  label: Text(
-                    nums(
-                      '${arabicWeekdays[_date.weekday]} ${_date.day}/${_date.month}',
-                    ),
-                  ),
-                  selected: true,
-                  showCheckmark: false,
-                ),
-                ActionChip(
-                  label: const Text('غيّر اليوم'),
-                  onPressed: () async {
-                    final d = await pickDay(
-                      context,
-                      from: ref.read(todayProvider),
-                      days: 30,
-                    );
-                    if (d != null) setState(() => _date = d);
-                  },
-                ),
-              ],
-            ),
-            if (widget.kind == OneOffKind.task || isHabit || isContact) ...[
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('بوقت محدد'),
-                subtitle: Text(
-                  _timed ? 'تثبت في وقتها' : 'مرنة: نلقى لها أقرب وقت فاضي',
-                ),
-                value: _timed,
-                onChanged: (v) => setState(() => _timed = v),
-              ),
-            ],
-            if (isReminder) ...[
-              const SizedBox(height: 8),
-              TimeField(
-                label: 'وقت التذكير',
-                value: _start,
-                onChanged: (v) => setState(() => _start = v),
-              ),
-            ] else if (_timed) ...[
-              const SizedBox(height: 8),
-              // البداية والمدة في مكان واحد، والنهاية تنحسب.
-              TimeRangeField(
-                start: _start,
-                end: (_start + _duration) % minutesPerDay,
-                durations: const [10, 15, 30, 45, 60, 90, 120, 180],
-                onChanged: (s, e) => setState(() {
-                  _start = s;
-                  final d = (e - s) % minutesPerDay;
-                  _duration = d == 0 ? 15 : d;
-                }),
-              ),
-            ] else ...[
-              const FieldLabel('الفترة المفضلة'),
-              ChoiceChips<Window>(
-                values: const [
-                  Window.morning,
-                  Window.afternoon,
-                  Window.night,
-                  Window.any,
-                ],
-                label: (w) => w.label,
-                selected: (w) => w == _window,
-                onSelected: (w) => setState(() => _window = w),
-              ),
-            ],
-            if (!isReminder && !_timed) ...[
-              const FieldLabel('المدة'),
-              ChoiceChips<int>(
-                values: const [10, 15, 30, 45, 60, 90, 120, 180],
-                label: fmtDuration,
-                selected: (v) => v == _duration,
-                onSelected: (v) => setState(() => _duration = v),
-              ),
-            ],
-            if (parents.isNotEmpty) ...[
-              const FieldLabel('تحت بطاقة (اختياري)'),
-              Text(
-                'يظهر داخل البطاقة الأب في «يومي» كعنصر فرعي.',
-                style: TextStyle(color: c.muted, fontSize: 12),
-              ),
-              const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: ChoiceChip(
-                        label: const Text('بدون'),
-                        selected: _parent == null,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _parent = null),
-                      ),
-                    ),
-                    for (final p in parents)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 8),
-                        child: ChoiceChip(
-                          label: Text('${p.title} · ${fmtTime(p.start)}'),
-                          selected: _parent?.key == p.key,
-                          showCheckmark: false,
-                          onSelected: (_) => setState(() {
-                            _parent = p;
-                            _timed = true;
-                            _start = p.start;
-                          }),
-                        ),
+                    for (final r in habits)
+                      chip(
+                        (r.config as FlexConfig).title,
+                        r.key == _habit?.key,
+                        () => setState(() {
+                          _habit = r;
+                          _duration = (r.config as FlexConfig).duration;
+                        }),
                       ),
                   ],
                 ),
-              ),
-            ],
-            if (widget.kind == OneOffKind.event) ...[
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('ذكّرني أهنّئ'),
-                subtitle: const Text(
-                  'رسالة تهنئة قبل المناسبة بساعة، تظهر داخل بطاقتها',
-                ),
-                value: _congrats,
-                onChanged: (v) => setState(() => _congrats = v),
-              ),
-              if (_congrats && people.isNotEmpty) ...[
-                const FieldLabel('لمين التهنئة؟ (اختياري)'),
+              ] else if (isContact) ...[
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
                     for (final p in people)
-                      ChoiceChip(
-                        label: Text(p.name),
-                        selected: _congratsPerson?.id == p.id,
-                        showCheckmark: false,
-                        onSelected: (on) =>
-                            setState(() => _congratsPerson = on ? p : null),
+                      chip(p.name, _person?.id == p.id, () => _pickPerson(p)),
+                    ActionChip(
+                      avatar: const Icon(Icons.person_add_alt, size: 18),
+                      label: const Text('شخص جديد'),
+                      onPressed: () async {
+                        final before = people.map((p) => p.id).toSet();
+                        await Navigator.of(context, rootNavigator: true).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const PersonEditPage(),
+                          ),
+                        );
+                        if (!mounted) return;
+                        final added = ref
+                            .read(appDataProvider)
+                            .people
+                            .where((p) => !before.contains(p.id))
+                            .firstOrNull;
+                        if (added != null) _pickPerson(added);
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Segmented<String>(
+                  values: _methods,
+                  labels: [for (final m in _methods) _methodLabels[m]!],
+                  selected: _method,
+                  small: true,
+                  onChanged: (m) => setState(() {
+                    _method = m;
+                    _duration = _methodMinutes[m]!;
+                  }),
+                ),
+              ] else
+                TextField(
+                  controller: _title,
+                  focusNode: _titleFocus,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: switch (widget.kind) {
+                      OneOffKind.task => 'وش المهمة؟ مثل: تجديد الرخصة',
+                      OneOffKind.period => 'وش الفترة؟ مثل: جلسة مع عميل',
+                      OneOffKind.event => 'وش الحدث؟ مثل: موعد أو اجتماع',
+                      _ => 'وش نذكّرك فيه؟',
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // اليوم: اليوم / بكرة / تقويم.
+        DayChooser(
+          value: _date,
+          today: today,
+          onChanged: (d) => setState(() => _date = d),
+        ),
+        const SizedBox(height: 12),
+        if (flexible) ...[
+          Segmented<bool>(
+            values: const [false, true],
+            labels: const ['أي وقت فاضي', 'بوقت محدد'],
+            selected: _timed,
+            small: true,
+            onChanged: (v) => setState(() => _timed = v),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (isReminder)
+          TimeField(
+            label: 'الساعة',
+            value: _start,
+            onChanged: (v) => setState(() => _start = v),
+          )
+        else if (_timed)
+          // البداية والنهاية بسطر واحد، والمدة تنحسب.
+          TimeRangeField(
+            compact: true,
+            start: _start,
+            end: (_start + _duration) % minutesPerDay,
+            onChanged: (s, e) => setState(() {
+              _start = s;
+              final d = (e - s) % minutesPerDay;
+              _duration = d == 0 ? 15 : d;
+            }),
+          ),
+        if (!isReminder && _timed)
+          if (lateNote(ref.watch(engineProvider), _start, _duration)
+              case final n?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: NoteBox(n, icon: Icons.nights_stay_outlined),
+            ),
+        if (isReminder || _timed)
+          const SizedBox.shrink()
+        else ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final w in const [
+                Window.any,
+                Window.morning,
+                Window.afternoon,
+                Window.night,
+              ])
+                chip(w.label, w == _window, () => setState(() => _window = w)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const FieldLabel('كم تاخذ؟'),
+          DurationPicker(
+            value: _duration,
+            options: const [15, 30, 45, 60, 120],
+            onChanged: (d) => setState(() => _duration = d),
+          ),
+        ],
+        if (!isHabit && !isContact && _parent == null)
+          RepeatField(
+            label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+            value: _repeat,
+            onChanged: (r) => setState(() => _repeat = r),
+          ),
+        if (parents.isNotEmpty || widget.kind == OneOffKind.event)
+          MoreOptions(
+            summary: widget.kind == OneOffKind.event
+                ? 'تذكير بالتهنئة'
+                : 'تحت بطاقة',
+            children: [
+              if (parents.isNotEmpty) ...[
+                const FieldLabel('تحت بطاقة'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    chip('بدون', _parent == null, () {
+                      setState(() => _parent = null);
+                    }),
+                    for (final p in parents)
+                      chip(
+                        '${p.title} · ${fmtTime(p.start)}',
+                        _parent?.key == p.key,
+                        () => setState(() {
+                          _parent = p;
+                          _timed = true;
+                          _start = p.start;
+                        }),
                       ),
                   ],
                 ),
               ],
-            ],
-            if (widget.kind == OneOffKind.period ||
-                widget.kind == OneOffKind.event)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  'الفترات والأحداث خارج نسبة الإنجاز.',
-                  style: TextStyle(color: c.muted, fontSize: 12),
+              if (widget.kind == OneOffKind.event) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('ذكّرني أهنّئ'),
+                  subtitle: const Text('قبل المناسبة بساعة'),
+                  value: _congrats,
+                  onChanged: (v) => setState(() => _congrats = v),
                 ),
-              ),
-            const SizedBox(height: 20),
-            PrimaryButton(label: 'أضف', onPressed: canSave ? _save : null),
-          ],
-        ),
-      ),
+                if (_congrats && people.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final p in people)
+                        chip(
+                          p.name,
+                          _congratsPerson?.id == p.id,
+                          () => setState(
+                            () => _congratsPerson = _congratsPerson?.id == p.id
+                                ? null
+                                : p,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ],
+          ),
+        if (widget.kind != OneOffKind.contact) ...[
+          const FieldLabel('كيف أذكّرك في وقته؟'),
+          AlertModeChips(
+            value: _alert,
+            onChanged: (m) => setState(() => _alert = m),
+          ),
+        ],
+        if (widget.kind != OneOffKind.reminder &&
+            widget.kind != OneOffKind.contact &&
+            _date.isAfter(ref.read(todayProvider))) ...[
+          const FieldLabel('ذكّرني قبلها'),
+          RemindBeforeField(
+            value: _before,
+            onChanged: (v) => setState(() => _before = v),
+          ),
+        ],
+      ],
     );
   }
 
@@ -702,6 +834,23 @@ class _AddFormState extends ConsumerState<_AddForm> {
       return;
     }
     await ctrl.addOneOff(o);
+    if (_alert != AlertMode.notify) {
+      await setAlertMode(ref, o.itemKey, _alert);
+    }
+    if (_before > 0) {
+      await setBeforeDays(ref, beforeKeyForOneOff(o.id), _before);
+    }
+    String? sid;
+    if (_repeat != Repeat.once && _parent == null) {
+      sid = await startSeries(
+        ref,
+        kind: 'oneoff',
+        repeat: _repeat,
+        from: _date,
+        firstId: o.id,
+        payload: oneOffPayload(o, alert: _alert, before: _before),
+      );
+    }
     if (widget.kind == OneOffKind.event && _congrats) {
       final cp = _congratsPerson;
       final at = (_start - 60).clamp(0, minutesPerDay - 5);
@@ -727,6 +876,14 @@ class _AddFormState extends ConsumerState<_AddForm> {
       final moves = await askReflow(context, plan, placed, placed.start);
       if (!mounted) return;
       if (moves == null) {
+        if (sid != null) {
+          await stopSeries(
+            ref,
+            sid,
+            from: _date,
+            remove: (id) => removeOneOff(ref, id),
+          );
+        }
         await ctrl.deleteOneOff(o.id);
         return;
       }
@@ -736,9 +893,15 @@ class _AddFormState extends ConsumerState<_AddForm> {
       placed = plan.byKey(o.itemKey);
     }
     if (!mounted) return;
+    // ننقلك لمكانه في يومي ونبرزه.
+    if (placed != null) {
+      ref.read(selectedDayProvider.notifier).set(_date);
+      ref.read(revealProvider.notifier).show(o.itemKey);
+    }
     Navigator.pop(context);
+    final rep = sid == null ? '' : '، وتتكرر ${_repeat.label}';
     if (widget.kind == OneOffKind.reminder) {
-      toast(context, 'انضاف التذكير ${fmtTime(_start)}');
+      toast(context, 'انضاف التذكير ${fmtTime(_start)}$rep');
     } else if (placed != null) {
       final conflict = plan.conflicts.any(
         (c) => c.a.key == o.itemKey || c.b.key == o.itemKey,
@@ -746,8 +909,8 @@ class _AddFormState extends ConsumerState<_AddForm> {
       toast(
         context,
         conflict
-            ? 'انضافت، لكن تتعارض مع موعد ثابت'
-            : 'انضافت ${fmtTime(placed.start)}',
+            ? 'انضافت، لكن تتعارض مع موعد ثابت$rep'
+            : 'انضافت ${fmtTime(placed.start)}$rep',
       );
     } else {
       toast(context, 'ما فيه وقت فاضي لها في هذا اليوم');

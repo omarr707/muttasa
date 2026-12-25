@@ -10,9 +10,15 @@ import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show ContactsSettingsPage;
 import '../settings/season_screens.dart';
 import '../settings/settings_screen.dart' show pushPage;
+import '../settings/settings_gear.dart';
+import '../meds/meds.dart';
 import 'labels.dart';
+import 'home_plan.dart';
+import 'routine_cost.dart';
+import '../day/remind_before.dart' show setBeforeDays, beforeKeyForRule;
 import 'preview.dart';
 import 'rule_editors.dart';
+import '../../core/app_sheet.dart';
 
 enum _Tab { mine, library }
 
@@ -28,24 +34,15 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: [
-            const Text(
+            const TabTitle(
               'روتيني',
-              style: TextStyle(
-                fontFamily: fontDisplay,
-                fontWeight: FontWeight.w600,
-                fontSize: 19,
-              ),
-            ),
-            Text(
-              'تبني روتينك مرة، والتطبيق يحوّله لجدول كل يوم.',
-              style: TextStyle(color: c.ink2),
+              subtitle: 'تبني روتينك مرة، والتطبيق يحوّله لجدول كل يوم.',
             ),
             const SizedBox(height: 14),
             Segmented<_Tab>(
@@ -83,8 +80,11 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
               r.kind == RuleKind.klass,
         )
         .toList();
-    final habitRules = all.where((r) => !fixedRules.contains(r)).toList()
-      ..sort((a, b) => _order(a).compareTo(_order(b)));
+    final habitRules =
+        all
+            .where((r) => !fixedRules.contains(r) && r.kind != RuleKind.meds)
+            .toList()
+          ..sort((a, b) => _order(a).compareTo(_order(b)));
 
     return [
       const SectionTitle('التزاماتي'),
@@ -118,8 +118,11 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         expand: true,
         onPressed: () => setState(() => _tab = _Tab.library),
       ),
-      const SectionTitle('ناسي'),
-      _PeopleTile(),
+      const SizedBox(height: 10),
+      const RoutineCostCard(),
+      // صفحتين بسطر لكل وحدة (السيارة والتسوق صارت في «حقيبتي»).
+      const SectionTitle('أدويتي وناسي'),
+      SettingsGroup(children: [_MedsTile(), _PeopleTile()]),
       const SectionTitle('وش نتابع؟'),
       _TrackingGroup(rules: habitRules),
     ];
@@ -138,7 +141,7 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
   Future<void> _addFixed(BuildContext context, List<Rule> all) async {
     final weekend = ref.read(appDataProvider).profile!.weekend;
     final hasWork = all.any((r) => r.kind == RuleKind.work);
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAppSheet<String>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -221,20 +224,36 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
       'faith': 'الصلاة والقرآن',
       'meals': 'الوجبات',
       'habits': 'العادات',
+      'sport': 'الرياضة',
+      'care': 'العناية الشخصية',
+      'hobbies': 'الهوايات',
       'light': 'خفيفة',
       'home': 'البيت والعمل',
       'giving': 'العطاء',
       'money': 'المال',
     };
+    bool fits(LibraryEntry e) =>
+        (!e.islamOnly || profile.islam) &&
+        (e.gender == null ||
+            profile.gender == null ||
+            e.gender == profile.gender);
     return [
       const SizedBox(height: 8),
       for (final g in groups.entries) ...[
-        if (libraryEntries.any(
-          (e) => e.group == g.key && (!e.islamOnly || profile.islam),
-        ))
+        if (libraryEntries.any((e) => e.group == g.key && fits(e)))
           SectionTitle(g.value),
+        if (g.key == 'home')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: PillButton(
+              label: 'خطة البيت كاملة',
+              soft: true,
+              expand: true,
+              onPressed: () => pushPage(context, const HomePlanPage()),
+            ),
+          ),
         for (final e in libraryEntries.where(
-          (e) => e.group == g.key && (!e.islamOnly || profile.islam),
+          (e) => e.group == g.key && fits(e),
         ))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -280,13 +299,20 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                           weekend: profile.weekend,
                         );
                         if (cfg != null && context.mounted) {
-                          await saveWithPreview(
+                          final ok = await saveWithPreview(
                             context,
                             ref,
                             null,
                             cfg,
                             key: e.key,
                           );
+                          if (ok && e.before > 0) {
+                            await setBeforeDays(
+                              ref,
+                              beforeKeyForRule(e.key),
+                              e.before,
+                            );
+                          }
                         }
                       },
                     ),
@@ -342,10 +368,13 @@ class _RuleTile extends ConsumerWidget {
     final paused = rule.pausedOn(today);
     final starts = rule.validFrom.isAfter(today);
     final track = switch (cfg) {
-      FlexConfig(:final track) => trackLabel(track),
-      PrayersConfig(:final track) => trackLabel(track),
-      AdhkarConfig() => trackLabel(TrackMode.confirm),
-      KidConfig() || ClassConfig() => 'تأكيد سريع',
+      // الافتراضي («تأكيد سريع») ما نكتبه: نعرض بس الطرق المختلفة.
+      FlexConfig(:final track) when track != TrackMode.confirm => trackLabel(
+        track,
+      ),
+      PrayersConfig(:final track) when track != TrackMode.confirm => trackLabel(
+        track,
+      ),
       _ => null,
     };
     return Padding(
@@ -403,7 +432,7 @@ class _RuleTile extends ConsumerWidget {
   Future<void> _actions(BuildContext context, WidgetRef ref) async {
     final ctrl = ref.read(appDataProvider.notifier);
     final paused = rule.pausedOn(today);
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAppSheet<String>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(
@@ -463,7 +492,7 @@ class _RuleTile extends ConsumerWidget {
           await saveWithPreview(context, ref, rule, cfg);
         }
       case 'pause':
-        final until = await showModalBottomSheet<int>(
+        final until = await showAppSheet<int>(
           useRootNavigator: true,
           context: context,
           builder: (ctx) => SafeArea(
@@ -608,7 +637,7 @@ class _PartnerTile extends ConsumerWidget {
                 : 'وزّعوا المشاوير، وأرسل جدول الأسبوع بواتساب',
             style: T.meta.copyWith(color: c.muted),
           ),
-          trailing: Icon(Icons.chevron_right, color: c.muted),
+          trailing: EnterChevron(color: c.muted),
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute<void>(builder: (_) => const PartnerPage())),
@@ -664,24 +693,37 @@ ClassConfig _commitmentPreset(CommitmentType t, Set<int> weekend) {
 }
 
 /// «ناسي»: الأشخاص وتكرار التواصل معهم (كانت في الإعدادات).
+class _MedsTile extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(engineProvider);
+    final meds = medsOf(ref).where((m) => !m.paused).toList();
+    return SettingsRow(
+      icon: Icons.medication_outlined,
+      title: 'أدويتي ومكمّلاتي',
+      subtitle: meds.isEmpty
+          ? 'ذكّرني بدوائي في وقته، بصوت خاص له'
+          : meds.map((m) => m.name).take(3).join('، '),
+      onTap: () => openMeds(context),
+    );
+  }
+}
+
+/// «سيارتي»: الصيانة بالكيلو أو بالشهور، والأوراق بتاريخها.
 class _PeopleTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final people = ref.watch(appDataProvider.select((d) => d.people));
     final on = ref.watch(appDataProvider.select((d) => d.contacts.enabled));
-    return SettingsGroup(
-      children: [
-        SettingsRow(
-          icon: Icons.forum_outlined,
-          title: 'التواصل مع الناس',
-          subtitle: !on
-              ? 'متوقف'
-              : people.isEmpty
-              ? 'ما أضفت أحد بعد'
-              : people.map((p) => p.name).take(3).join('، '),
-          onTap: () => pushPage(context, const ContactsSettingsPage()),
-        ),
-      ],
+    return SettingsRow(
+      icon: Icons.forum_outlined,
+      title: 'التواصل مع الناس',
+      subtitle: !on
+          ? 'متوقف'
+          : people.isEmpty
+          ? 'ما أضفت أحد بعد'
+          : people.map((p) => p.name).take(3).join('، '),
+      onTap: () => pushPage(context, const ContactsSettingsPage()),
     );
   }
 }
@@ -743,7 +785,7 @@ Future<void> _pickFocus(
   BuildContext context,
   WidgetRef ref,
   List<Rule> rules,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,

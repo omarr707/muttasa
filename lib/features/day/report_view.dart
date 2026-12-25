@@ -332,7 +332,7 @@ class _Facts extends StatelessWidget {
         Row(
           children: [
             kv(
-              'أطول سلسلة فوق ٨٠٪',
+              nums('أطول سلسلة فوق 80٪'),
               streak == 0
                   ? 'ولا يوم للحين'
                   : '$streak ${streak >= 3 && streak <= 10 ? 'أيام' : 'يوم'}',
@@ -432,7 +432,7 @@ class _GroupBar extends StatelessWidget {
           SizedBox(
             width: 44,
             child: Text(
-              nums('${p.percent}٪'),
+              p.total == 0 ? '—' : nums('${p.percent}٪'),
               textAlign: TextAlign.end,
               style: TextStyle(color: c.ink2, fontSize: 12.5),
             ),

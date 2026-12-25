@@ -26,3 +26,4 @@ export 'src/season.dart';
 export 'src/partner.dart';
 export 'src/quit.dart';
 export 'src/badges.dart';
+export 'src/moves.dart';

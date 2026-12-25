@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// الترفيه: أفلام، مسلسلات، ألعاب. وقت لك تحدده أنت، ما يدخل في الإنجاز.
 bool isFun(PlanItem i) => i.category == 'fun';
@@ -35,7 +37,7 @@ const _types = [
 ];
 
 Future<void> showFunSheet(BuildContext context, WidgetRef ref) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -138,11 +140,9 @@ class _FunSheetState extends ConsumerState<_FunSheet> {
               ),
             ),
             const FieldLabel('المدة'),
-            Segmented<int>(
-              values: const [30, 60, 90, 120],
-              labels: const ['نص ساعة', 'ساعة', 'ساعة ونص', 'ساعتين'],
-              selected: _duration,
-              small: true,
+            DurationPicker(
+              value: _duration,
+              options: const [30, 60, 90, 120, 180],
               onChanged: (v) => setState(() => _duration = v),
             ),
             const FieldLabel('متى؟'),

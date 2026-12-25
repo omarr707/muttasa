@@ -1,3 +1,4 @@
+import '../logs/log_page.dart' show openLogPage;
 import 'dart:async';
 import 'dart:convert';
 
@@ -166,6 +167,33 @@ Future<void> startSleep(WidgetRef ref, Day night) async {
   await saveSleepLog(ref, night, SleepLog(start: DateTime.now()));
 }
 
+String _lyingKey(Day night) => 'sleep.lying.${night.key}';
+
+/// «ما جاني النوم للحين»: في السرير وما نام.
+bool isLyingAwake(Map<String, String> meta, Day night) =>
+    meta[_lyingKey(night)] == '1';
+
+/// في السرير وما جاه النوم: نبدأ السجل (لو ما بدأ) ونعلّم إنه صاحي.
+Future<void> lieAwake(WidgetRef ref, Day night) async {
+  final meta = ref.read(appDataProvider).meta;
+  if (sleepLogOf(meta, night)?.start == null) {
+    await saveSleepLog(ref, night, SleepLog(start: DateTime.now()));
+  }
+  await ref.read(appDataProvider.notifier).setMeta(_lyingKey(night), '1');
+}
+
+/// «نمت الحين»: النوم الفعلي يبدأ من هالحين.
+Future<void> fellAsleep(WidgetRef ref, Day night) async {
+  final log = sleepLogOf(ref.read(appDataProvider).meta, night);
+  Fx.tap();
+  await saveSleepLog(
+    ref,
+    night,
+    (log ?? const SleepLog()).copyWith(start: DateTime.now()),
+  );
+  await ref.read(appDataProvider.notifier).setMeta(_lyingKey(night), '');
+}
+
 /// تراجع عن «نمت» (ضغطها بالغلط).
 Future<void> undoSleep(WidgetRef ref, Day night) =>
     ref.read(appDataProvider.notifier).setMeta(_key(night), '');
@@ -189,7 +217,7 @@ Future<void> endSleep(
     final m = await pickTime(
       context,
       initial: plannedBed % minutesPerDay,
-      title: 'متى نمت تقريبًا؟',
+      title: g('متى نمت تقريبًا؟', 'متى نمتي تقريبًا؟'),
     );
     if (m == null) return;
     // بعد منتصف الليل (قبل الظهر) = صباح اليوم التالي.
@@ -248,7 +276,7 @@ class FeelPicker extends ConsumerWidget {
     return Row(
       children: [
         Text(
-          'كيف صحيت؟',
+          g('كيف صحيت؟', 'كيف صحيتي؟'),
           style: T.micro.copyWith(color: muted, fontWeight: FontWeight.w400),
         ),
         const SizedBox(width: 8),
@@ -399,7 +427,10 @@ class WakeCard extends ConsumerWidget {
           children: [
             Expanded(
               child: Text(
-                'سجّل صحيانك ونحسب نومك الفعلي.',
+                g(
+                  'سجّل صحيانك ونحسب نومك الفعلي.',
+                  'سجّلي صحيانك ونحسب نومك الفعلي.',
+                ),
                 style: T.micro.copyWith(
                   color: c.muted,
                   fontWeight: FontWeight.w400,
@@ -464,7 +495,7 @@ Future<void> editWake(BuildContext context, WidgetRef ref, Day night) async {
   final m = await pickTime(
     context,
     initial: _bedMinute(night, log.end!) % minutesPerDay,
-    title: 'متى صحيت؟',
+    title: g('متى صحيت؟', 'متى صحيتي؟'),
   );
   if (m == null) return;
   final base = DateTime(night.year, night.month, night.day);
@@ -537,6 +568,8 @@ class SleepWeekCard extends ConsumerWidget {
       ),
     );
     return MCard(
+      onTap: () =>
+          openLogPage(context, id: 'sleep', title: 'النوم', icon: 'moon'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -546,6 +579,8 @@ class SleepWeekCard extends ConsumerWidget {
               const SizedBox(width: 8),
               const Expanded(child: Text('نومك هالأسبوع', style: T.cardTitle)),
               _ScorePill(score: avgScore),
+              const SizedBox(width: 4),
+              EnterChevron(size: 18, color: c.muted),
             ],
           ),
           const SizedBox(height: 10),

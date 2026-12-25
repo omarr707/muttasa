@@ -1,4 +1,7 @@
 import 'day.dart';
+import 'format.dart' show g;
+import 'notifications.dart';
+import 'profile.dart' show NotifyKind;
 import 'engine.dart';
 import 'goals.dart';
 import 'plan.dart';
@@ -13,6 +16,8 @@ import 'badges.dart' show quitMilestones;
 // ---------------------------------------------------------------------------
 
 enum PhraseFreq {
+  /// الافتراضي: ما نرسل إلا إذا غبت عن التطبيق (بعد يومين، ثم 5، ثم 10).
+  away('لما أغيب بس'),
   daily('كل يوم'),
   everyOther('كل يومين'),
   twiceWeek('مرتين بالأسبوع');
@@ -24,13 +29,13 @@ enum PhraseFreq {
 class MotivationSettings {
   const MotivationSettings({
     this.enabled = true,
-    this.freq = PhraseFreq.daily,
-    this.minute = 8 * 60 + 30,
+    this.freq = PhraseFreq.away,
+    this.minute = 20 * 60,
   });
   final bool enabled;
   final PhraseFreq freq;
 
-  /// وقت التنبيه (الافتراضي 8:30 ص).
+  /// وقت التنبيه (الافتراضي 8 م: بعد الدوام وقبل النوم).
   final int minute;
 
   MotivationSettings copyWith({bool? enabled, PhraseFreq? freq, int? minute}) =>
@@ -44,13 +49,17 @@ class MotivationSettings {
     'enabled': enabled,
     'freq': freq.name,
     'minute': minute,
+    'v': 2,
   };
   factory MotivationSettings.fromJson(Map<String, Object?>? j) => j == null
       ? const MotivationSettings()
       : MotivationSettings(
           enabled: (j['enabled'] as bool?) ?? true,
-          freq: PhraseFreq.values.asNameMap()[j['freq']] ?? PhraseFreq.daily,
-          minute: (j['minute'] as int?) ?? 8 * 60 + 30,
+          // النسخة 2: كل الناس ينتقلون مرة وحدة لـ«لما أغيب بس».
+          freq: j['v'] == 2
+              ? PhraseFreq.values.asNameMap()[j['freq']] ?? PhraseFreq.away
+              : PhraseFreq.away,
+          minute: j['v'] == 2 ? (j['minute'] as int?) ?? 20 * 60 : 20 * 60,
         );
 }
 
@@ -73,40 +82,68 @@ enum PhraseMood {
 }
 
 /// مكتبة العبارات. بدون مبالغة ولا لوم.
-const phraseLibrary = <PhraseMood, List<String>>{
+Map<PhraseMood, List<String>> get phraseLibrary => {
   PhraseMood.strong: [
-    'أمس كان يوم حلو. كمّل على نفس الخطى',
+    g(
+      'أمس كان يوم حلو. كمّل على نفس الخطى',
+      'أمس كان يوم حلو. كمّلي على نفس الخطى',
+    ),
     'التزامك أمس واضح. اليوم خطوة زيادة',
     'يوم قوي ورا يوم قوي، كذا تنبني العادة',
-    'أنت ماشي صح. خلّ اليوم مثل أمس',
+    g('أنت ماشي صح. خلّ اليوم مثل أمس', 'أنتِ ماشية صح. خلّي اليوم مثل أمس'),
   ],
   PhraseMood.weak: [
-    'أمس ما مشى مثل ما تبغى؟ عادي، اليوم صفحة جديدة',
-    'ابدأ بشي صغير اليوم، والباقي يجي',
-    'مو لازم يوم كامل. مهمة وحدة تكفي تبدأ فيها',
-    'كل يوم فرصة. اختر أهم شي اليوم وابدأ فيه',
+    g(
+      'أمس ما مشى مثل ما تبغى؟ عادي، اليوم صفحة جديدة',
+      'أمس ما مشى مثل ما تبغين؟ عادي، اليوم صفحة جديدة',
+    ),
+    g('ابدأ بشي صغير اليوم، والباقي يجي', 'ابدئي بشي صغير اليوم، والباقي يجي'),
+    g(
+      'مو لازم يوم كامل. مهمة وحدة تكفي تبدأ فيها',
+      'مو لازم يوم كامل. مهمة وحدة تكفي تبدئين فيها',
+    ),
+    g(
+      'كل يوم فرصة. اختر أهم شي اليوم وابدأ فيه',
+      'كل يوم فرصة. اختاري أهم شي اليوم وابدئي فيه',
+    ),
   ],
   PhraseMood.weekStart: [
-    'أسبوع جديد. وش أهم شي تبغى تنجزه فيه؟',
-    'بداية أسبوع، رتّب يومك وخلّ فيه وقت لنفسك',
+    g(
+      'أسبوع جديد. وش أهم شي تبغى تنجزه فيه؟',
+      'أسبوع جديد. وش أهم شي تبغين تنجزينه فيه؟',
+    ),
+    g(
+      'بداية أسبوع، رتّب يومك وخلّ فيه وقت لنفسك',
+      'بداية أسبوع، رتّبي يومك وخلّي فيه وقت لنفسك',
+    ),
     'أسبوع جديد وفرصة جديدة. خطوة خطوة',
   ],
   PhraseMood.nearGoal: [
-    'باقي لك شوي على هدفك. لا توقف الحين',
-    'قربت توصل. كمّل',
-    'هدفك صار قريب. يوم أو يومين التزام وتوصل',
+    g(
+      'باقي لك شوي على هدفك. لا توقف الحين',
+      'باقي لك شوي على هدفك. لا توقفين الحين',
+    ),
+    g('قربت توصل. كمّل', 'قربتي توصلين. كمّلي'),
+    g(
+      'هدفك صار قريب. يوم أو يومين التزام وتوصل',
+      'هدفك صار قريب. يوم أو يومين التزام وتوصلين',
+    ),
   ],
   PhraseMood.steady: [
-    'رتّب يومك، وخلّ فيه وقت للناس اللي يهمّونك',
+    g(
+      'رتّب يومك، وخلّ فيه وقت للناس اللي يهمّونك',
+      'رتّبي يومك، وخلّي فيه وقت للناس اللي يهمّونك',
+    ),
     'القليل الدائم أحسن من الكثير المنقطع',
-    'خذ يومك بهدوء، مهمة ورا مهمة',
-    'وقتك لك. وزّعه على اللي يهمّك',
-    'ابدأ بالأهم، والباقي يمشي',
+    g('خذ يومك بهدوء، مهمة ورا مهمة', 'خذي يومك بهدوء، مهمة ورا مهمة'),
+    g('وقتك لك. وزّعه على اللي يهمّك', 'وقتك لك. وزّعيه على اللي يهمّك'),
+    g('ابدأ بالأهم، والباقي يمشي', 'ابدئي بالأهم، والباقي يمشي'),
   ],
 };
 
 /// هل اليوم يوم عبارة؟
 bool phraseDue(Day d, PhraseFreq f) => switch (f) {
+  PhraseFreq.away => false,
   PhraseFreq.daily => true,
   PhraseFreq.everyOther => d.difference(const Day(2026, 1, 1)).isEven,
   PhraseFreq.twiceWeek =>
@@ -316,12 +353,12 @@ RewardTrigger? rewardTrigger(
   }
 
   // 2) هدف تحقق.
-  for (final g in goals) {
-    if (e.goalStatus(g).state == GoalState.achieved) {
+  for (final goal in goals) {
+    if (e.goalStatus(goal).state == GoalState.achieved) {
       return RewardTrigger(
         RewardReason.goal,
-        'وصلت هدفك: ${g.title}',
-        key: g.id,
+        g('وصلت هدفك: ${goal.title}', 'وصلتي هدفك: ${goal.title}'),
+        key: goal.id,
       );
     }
   }
@@ -344,7 +381,10 @@ RewardTrigger? rewardTrigger(
       if (all) {
         return RewardTrigger(
           RewardReason.streak,
-          'التزمت بـ «${i.title}» 7 أيام ورا بعض',
+          g(
+            'التزمت بـ «${i.title}» 7 أيام ورا بعض',
+            'التزمتي بـ «${i.title}» 7 أيام ورا بعض',
+          ),
           key: rk,
         );
       }
@@ -365,4 +405,59 @@ RewardTrigger? rewardTrigger(
     }
   }
   return null;
+}
+
+/// بعد كم يوم من آخر فتح للتطبيق نرسل «وحشتنا»، ثم نوقف.
+const comebackDays = [2, 5, 10];
+
+/// رسالة الغياب: مربوطة بعادة أو هدف إذا فيه، وإلا حكمة قصيرة.
+/// [n] ترتيب الرسالة (0، 1، 2) عشان ما تتكرر نفس الجملة.
+String comebackText({required int n, String? habit, String? goal}) {
+  final wisdom = [
+    g(
+      'القليل الدائم خير من الكثير المنقطع. ابدأ اليوم بخطوة وحدة.',
+      'القليل الدائم خير من الكثير المنقطع. ابدئي اليوم بخطوة وحدة.',
+    ),
+    g(
+      'ما فات ما يرجع، بس اليوم كله لك. وش أول شي بتسويه؟',
+      'ما فات ما يرجع، بس اليوم كله لك. وش أول شي بتسوينه؟',
+    ),
+    g(
+      'ابدأ من مكانك، بخطوة صغيرة. يومك ينتظرك في مُتَّسَع.',
+      'ابدئي من مكانك، بخطوة صغيرة. يومك ينتظرك في مُتَّسَع.',
+    ),
+  ];
+  if (n == 0 && habit != null) {
+    return 'خطوة صغيرة اليوم أحسن من ولا شي. «$habit» ينتظرك.';
+  }
+  if (n == 1 && goal != null) {
+    return g(
+      'هدفك «$goal» أقرب مما تتوقع. افتح وشوف وين وصلت.',
+      'هدفك «$goal» أقرب مما تتوقعين. افتحي وشوفي وين وصلتي.',
+    );
+  }
+  return wisdom[n % wisdom.length];
+}
+
+/// تنبيه الغياب ليوم [d] لو هو بعد آخر فتح بيومين أو 5 أو 10.
+PlannedNotification? comebackNotification(
+  MotivationSettings m,
+  Day d, {
+  required Day? lastOpen,
+  String? habit,
+  String? goal,
+}) {
+  if (!m.enabled || m.freq != PhraseFreq.away || lastOpen == null) return null;
+  final n = comebackDays.indexOf(d.difference(lastOpen));
+  if (n < 0) return null;
+  return PlannedNotification(
+    id: notificationId(d, 'comeback'),
+    date: d,
+    minute: m.minute,
+    kind: NotifyKind.suggestions,
+    itemKey: 'comeback',
+    title: 'مُتَّسَع',
+    body: comebackText(n: n, habit: habit, goal: goal),
+    suggestion: true,
+  );
 }

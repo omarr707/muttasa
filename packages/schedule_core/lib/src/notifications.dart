@@ -3,6 +3,7 @@ import 'engine.dart';
 import 'format.dart';
 import 'goals.dart';
 import 'motivation.dart';
+import 'moves.dart';
 import 'plan.dart';
 import 'profile.dart';
 import 'records.dart';
@@ -21,7 +22,19 @@ class PlannedNotification {
     this.actionable = false,
     this.contact = false,
     this.suggestion = false,
+    this.med = false,
+    this.sound,
+    this.important = false,
   });
+
+  /// تنبيه دواء: أزرار «أخذته» و«بعد 10 د»، وما يسقط بالحد ولا الهدوء.
+  final bool med;
+
+  /// ملف صوت (بدون امتداد)، أو null للافتراضي.
+  final String? sound;
+
+  /// ما يسكت مع النوم المؤقت والقيلولة.
+  final bool important;
 
   /// اقتراح أو عبارة: أول ما يسقط إذا تعدّى الحد اليومي.
   final bool suggestion;
@@ -183,7 +196,7 @@ NotificationPlan planNotifications(
           minute: l.minute,
           kind: NotifyKind.water,
           itemKey: l.key,
-          title: 'اشرب ماء',
+          title: g('اشرب ماء', 'اشربي ماء'),
           body: 'كوب ماء الحين؟',
         ),
       );
@@ -214,10 +227,41 @@ NotificationPlan planNotifications(
               'من الحين لين أول وجبة بكرة. الماء عادي',
             _ when l.key == 'fast:close' => 'آخر وجبة قبل ما يبدأ الصيام',
             _ when l.key == 'work:leave' => 'باقي ربع ساعة على نهاية دوامك',
-            LineKind.stand => 'دقيقتين حركة خفيفة؟ افتح التمرين',
-            LineKind.breathe => 'جلسة هادئة مع الزهرة',
-            _ => 'سجّلها بلمسة',
+            _ when isTomorrowLine(l.key) =>
+              (l.subtitle ?? '').isEmpty
+                  ? g('جهّز له من الليلة', 'جهّزي له من الليلة')
+                  : l.subtitle!,
+            LineKind.stand when l.subtitle?.startsWith('مكتبية') ?? false =>
+              '${g('دقيقتين وأنت على مكتبك', 'دقيقتين وأنتِ على مكتبك')}: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'حركة خفيفة'}',
+            LineKind.stand =>
+              'دقيقتين حركة: ${MoveTheme.fromLine(l.subtitle)?.label ?? 'خفيفة'}',
+            LineKind.breathe => 'دقيقة شهيق وزفير تريّحك',
+            _ => g('سجّلها بلمسة', 'سجّليها بلمسة'),
           },
+        ),
+      );
+    }
+  }
+  // الطريق: «اطلع الحين عشان توصل» على وقت الطلعة للدوام.
+  if (s.notifyEnabled.contains(NotifyKind.routine)) {
+    for (final l in plan.lines.where(
+      (l) =>
+          l.kind == LineKind.commute &&
+          !l.done &&
+          l.key.startsWith('commute:to:'),
+    )) {
+      if (isToday && l.minute <= now) continue;
+      final mins = int.tryParse(l.subtitle ?? '') ?? 0;
+      candidates.add(
+        PlannedNotification(
+          id: notificationId(d, l.key),
+          date: d,
+          minute: l.minute,
+          kind: NotifyKind.routine,
+          itemKey: l.key,
+          title: g('اطلع الحين عشان توصل', 'اطلعي الحين عشان توصلين'),
+          body:
+              'الدوام ${fmtTime(l.minute + mins)}، والطريق ${fmtDuration(mins)}',
         ),
       );
     }
@@ -232,8 +276,44 @@ NotificationPlan planNotifications(
           minute: at,
           kind: NotifyKind.routine,
           itemKey: 'review',
-          title: 'راجع يومك',
-          body: 'سجّل اللي سويته قبل تنام',
+          title: g('راجع يومك', 'راجعي يومك'),
+          body: g('سجّل اللي سويته قبل تنام', 'سجّلي اللي سويتيه قبل تنامين'),
+        ),
+      );
+    }
+  }
+
+  // الأدوية: تذكير في وقته، وواحد ثاني بعد 10 د إذا طلبته وما سجّلت.
+  final meds = <PlannedNotification>[];
+  for (final l in plan.lines.where(
+    (l) => l.kind == LineKind.med && !l.done && !l.skipped,
+  )) {
+    final again = l.renag;
+    for (final (m, k, t) in [
+      (l.minute, l.key, false),
+      if (again) (l.minute + 10, '${l.key}#again', true),
+    ]) {
+      if (isToday && m <= now) continue;
+      final hide = l.hideName;
+      meds.add(
+        PlannedNotification(
+          id: notificationId(d, k),
+          date: d,
+          minute: m,
+          kind: NotifyKind.appointments,
+          itemKey: l.key,
+          title: t
+              ? g('ما سجّلت دواءك', 'ما سجّلتي دواءك')
+              : (hide ? 'وقت دوائك' : 'وقت ${l.title}'),
+          body: t
+              ? (hide
+                    ? 'نذكّرك مرة ثانية بس'
+                    : '${l.title} · نذكّرك مرة ثانية بس')
+              : (l.subtitle ?? g('سجّله بلمسة', 'سجّليه بلمسة')),
+          actionable: true,
+          med: true,
+          sound: l.sound,
+          important: l.important,
         ),
       );
     }
@@ -266,7 +346,8 @@ NotificationPlan planNotifications(
       ),
     );
   }
-  final send = [...prayers, ...kept]..sort((a, b) => a.minute - b.minute);
+  final send = [...prayers, ...meds, ...kept]
+    ..sort((a, b) => a.minute - b.minute);
   dropped.sort((a, b) => a.minute - b.minute);
   return NotificationPlan(send, dropped);
 }

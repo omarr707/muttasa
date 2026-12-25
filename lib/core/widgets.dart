@@ -4,7 +4,11 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import 'pickers.dart' show OptionGrid, OptionTile;
 import 'theme.dart';
+import 'app_sheet.dart';
+
+export 'form_sheet.dart';
 
 /// حلقة الإنجاز. نرسمها بـ CustomPainter.
 class ProgressRing extends StatelessWidget {
@@ -370,7 +374,7 @@ Future<int?> pickTime(
   if (h12 == 0) h12 = 12;
   var minute = (initial % 60) ~/ 5 * 5;
   var pm = (initial ~/ 60) >= 12;
-  return showModalBottomSheet<int>(
+  return showAppSheet<int>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) {
@@ -435,7 +439,7 @@ Future<int?> pickTime(
               ),
               const SizedBox(height: 12),
               PrimaryButton(
-                label: 'تم',
+                label: 'تمّ',
                 onPressed: () {
                   final h24 = (h12 % 12) + (pm ? 12 : 0);
                   Navigator.pop(ctx, h24 * 60 + minute);
@@ -495,8 +499,7 @@ class TimeField extends StatelessWidget {
   }
 }
 
-/// شرائح اختيار من قائمة، في سطر واحد يتمرر أفقيًا مع تلاشي عند الطرف،
-/// بدل ما تنزل لصف ثاني وتزحم الشاشة.
+/// شرائح اختيار من قائمة. تلتف لسطر ثاني بدل ما تنقطع عند حافة الشاشة.
 class ChoiceChips<V> extends StatelessWidget {
   const ChoiceChips({
     super.key,
@@ -510,35 +513,34 @@ class ChoiceChips<V> extends StatelessWidget {
   final bool Function(V) selected;
   final ValueChanged<V> onSelected;
 
+  /// خانات متساوية (نفس «المدة» و«متى؟»)، عدد الأعمدة حسب أطول اسم،
+  /// بدل أزرار متفرقة بأطوال مختلفة.
   @override
-  Widget build(BuildContext context) => ShaderMask(
-    // يتلاشى الطرف الأيسر (نهاية السطر في العربي) ليبيّن إن فيه المزيد.
-    shaderCallback: (r) => const LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: [Color(0x00000000), Color(0xFF000000)],
-      stops: [0, .08],
-    ).createShader(r),
-    blendMode: BlendMode.dstIn,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsetsDirectional.only(end: 24),
-      child: Row(
-        children: [
-          for (final v in values)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 6),
-              child: ChoiceChip(
-                label: Text(label(v)),
-                selected: selected(v),
-                showCheckmark: false,
-                onSelected: (_) => onSelected(v),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final longest = values.fold<int>(0, (m, v) {
+      final n = label(v).length;
+      return n > m ? n : m;
+    });
+    var cols = longest <= 5
+        ? 4
+        : longest <= 10
+        ? 3
+        : 2;
+    if (values.length < cols) cols = values.length < 2 ? 2 : values.length;
+    // ٤ خيارات في ٣ أعمدة تترك واحد لحاله: نخليها عمودين.
+    if (cols == 3 && values.length == 4) cols = longest <= 7 ? 4 : 2;
+    return OptionGrid(
+      columns: cols,
+      children: [
+        for (final v in values)
+          OptionTile(
+            label: label(v),
+            selected: selected(v),
+            onTap: () => onSelected(v),
+          ),
+      ],
+    );
+  }
 }
 
 /// أيام الأسبوع: سبع دوائر بالحرف الأول من السبت، وتحتها ملخص واختصارات.
@@ -778,6 +780,12 @@ void toast(
     SnackBar(
       content: Text(msg),
       duration: const Duration(seconds: 4),
+      // فلاتر يثبّت الشريط اللي فيه زر للأبد؛ نبيه يختفي بعد ثواني.
+      persist: false,
+      // فوق صف «صار شي» و«+» عشان ما يغطيها.
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+      dismissDirection: DismissDirection.horizontal,
+      showCloseIcon: true,
       action: actionLabel == null
           ? null
           : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
@@ -818,14 +826,23 @@ class SettingsGroup extends StatelessWidget {
             border: Border.all(color: c.line),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0)
-                  Divider(height: 1, indent: 16, endIndent: 16, color: c.line),
-                children[i],
+          // Material شفاف عشان لمسة ListTile تبان فوق لون البطاقة.
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: c.line,
+                    ),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -923,7 +940,7 @@ class SettingsRow extends StatelessWidget {
                 else if (onTap != null)
                   Padding(
                     padding: const EdgeInsetsDirectional.only(start: 4),
-                    child: Icon(Icons.chevron_right, size: 20, color: c.muted),
+                    child: EnterChevron(size: 20, color: c.muted),
                   ),
               ],
             ),
@@ -1086,6 +1103,54 @@ class WakeFajrRow extends StatelessWidget {
           ),
           b(Icons.remove, -5),
           b(Icons.add, 5),
+        ],
+      ),
+    );
+  }
+}
+
+/// سهم «ادخل» الموحّد: يشير لليسار في العربي (القاعدة 7 في المنهجية).
+/// لا تستخدم chevron_left للدخول: ينقلب في RTL ويصير يشير لليمين.
+class EnterChevron extends StatelessWidget {
+  const EnterChevron({super.key, this.size = 20, this.color});
+  final double size;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) =>
+      Icon(Icons.chevron_right, size: size, color: color ?? context.c.muted);
+}
+
+/// الصفحة أو القسم الفاضي: وش بيظهر هنا ومتى (بدل مساحة بيضا).
+class EmptyHint extends StatelessWidget {
+  const EmptyHint({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.when,
+  });
+  final IconData icon;
+  final String title;
+
+  /// متى يظهر: «بعد 3 أيام تشوف ملخص أسبوعك».
+  final String when;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return MCard(
+      child: Row(
+        children: [
+          IconSquare(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: T.cardTitle),
+                const SizedBox(height: 2),
+                Text(when, style: T.meta.copyWith(color: c.muted)),
+              ],
+            ),
+          ),
         ],
       ),
     );

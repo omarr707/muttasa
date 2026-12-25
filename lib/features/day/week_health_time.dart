@@ -9,7 +9,11 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart' show taskListsProvider;
 import 'fun.dart' show FunWeekCard;
-import 'health_sheet.dart' show healthKindOf, readingText;
+import '../logs/log_page.dart' show openLogPage;
+import '../logs/logs.dart' show seriesIdOf;
+import 'health_sheet.dart'
+    show healthKindOf, levelOfLog, readingText, readingValue;
+import '../health/ranges.dart' show LevelChip, rangeContextOf;
 
 const _prayerKeys = [
   'prayer:fajr',
@@ -209,6 +213,8 @@ class HealthWeekSection extends ConsumerWidget {
     final logs = ref.watch(appDataProvider.select((d) => d.logs));
     final readings = <String, (String, int)>{};
     final series = <String, List<double>>{};
+    final ids = <String, (String, String)>{};
+    final lastLog = <String, (HealthCheckKind, ItemLog?)>{};
     for (final p in past) {
       for (final i in p.items) {
         final k = healthKindOf(i);
@@ -217,9 +223,13 @@ class HealthWeekSection extends ConsumerWidget {
         final t = readingText(k, log);
         if (t == null) continue;
         final v = log?.value;
-        if (v != null) (series[i.title] ??= []).add(v.toDouble());
+        if (v != null) {
+          (series[i.title] ??= []).add(readingValue(k, v)!.toDouble());
+        }
         final prev = readings[i.title];
         readings[i.title] = (t, (prev?.$2 ?? 0) + 1);
+        ids[i.title] = (seriesIdOf(i), i.icon);
+        lastLog[i.title] = (k, log);
       }
     }
     if (readings.isNotEmpty) {
@@ -229,29 +239,57 @@ class HealthWeekSection extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _head(context, Icons.monitor_heart_outlined, 'القراءات', null),
-              const SizedBox(height: 6),
-              for (final e in readings.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    nums(
-                      '${e.key}: آخر قراءة ${e.value.$1} · ${e.value.$2} قراءات هالأسبوع',
+              const SizedBox(height: 2),
+              // كل قراءة سطر يفتح صفحة سجلها الموحدة (نفس «سجلّاتي»).
+              for (final e in readings.entries)
+                InkWell(
+                  onTap: () => openLogPage(
+                    context,
+                    id: ids[e.key]!.$1,
+                    title: e.key,
+                    icon: ids[e.key]!.$2,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                e.key,
+                                style: T.cardTitle.copyWith(fontSize: 14),
+                              ),
+                              Text(
+                                nums(
+                                  'آخر قراءة ${e.value.$1} · ${e.value.$2} هالأسبوع',
+                                ),
+                                style: T.meta.copyWith(color: c.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (levelOfLog(
+                              lastLog[e.key]!.$1,
+                              lastLog[e.key]!.$2,
+                              rangeContextOf(ref.read(appDataProvider)),
+                            )
+                            case final lv?)
+                          LevelChip(lastLog[e.key]!.$1, lv),
+                        if ((series[e.key]?.length ?? 0) > 1)
+                          SizedBox(
+                            height: 28,
+                            width: 64,
+                            child: CustomPaint(
+                              painter: _Spark(series[e.key]!, c.accent),
+                            ),
+                          ),
+                        const EnterChevron(),
+                      ],
                     ),
-                    style: T.meta.copyWith(color: c.ink2),
                   ),
                 ),
-                if ((series[e.key]?.length ?? 0) > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: SizedBox(
-                      height: 36,
-                      width: double.infinity,
-                      child: CustomPaint(
-                        painter: _Spark(series[e.key]!, c.accent),
-                      ),
-                    ),
-                  ),
-              ],
               const SizedBox(height: 4),
               Text(
                 'تسجيل فقط. أي تقييم عند طبيبك.',

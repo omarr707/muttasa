@@ -467,6 +467,7 @@ List<(String, String, String, bool)> familyFeatures(Relation r) => switch (r) {
       'مرتين بالأسبوع: وردة بطريقك، أو اتصال تقول فيه كلمة حلوة',
       true,
     ),
+    _surpriseFeature,
   ],
   Relation.child => [
     ('outing', 'طلعة عائلية', 'اقتراح كل أسبوع في الإجازة', true),
@@ -475,10 +476,57 @@ List<(String, String, String, bool)> familyFeatures(Relation r) => switch (r) {
   Relation.parent => [
     ('visit', 'زيارة البيت', 'ثابتة كل جمعة بعد العصر', true),
     ('dailyCall', 'اتصال يومي قصير', 'بدل 4 مرات بالأسبوع', false),
+    _surpriseFeature,
   ],
   Relation.sibling => [('birthday', 'عيد الميلاد', 'تهنئة في يومه', true)],
   _ => const [],
 };
+
+const _surpriseFeature = (
+  'surprise',
+  'لفتة بدون مناسبة',
+  'مرة بالشهر في يوم مفاجئ: هدية صغيرة أو طلعة',
+  true,
+);
+
+/// يوم «اللفتة» في الشهر: ثابت للشخص والشهر، ويتغيّر كل شهر (5..24).
+int surpriseDay(Person p, int year, int month) {
+  var h = 2166136261;
+  for (final c in '${p.id}|$year-$month'.codeUnits) {
+    h = ((h ^ c) * 16777619) & 0x7fffffff;
+  }
+  return 5 + h % 20;
+}
+
+/// أفكار «لفتة بدون مناسبة»: (العنوان، التفاصيل). [female] = المستخدمة أنثى.
+List<(String, String)> surpriseIdeas(Person p, {bool female = false}) {
+  final n = p.name.trim();
+  if (p.relation == Relation.wife) {
+    return [
+      ('هدية بدون مناسبة ل$n', 'عطر صغير أو ورد، وأنت راجع للبيت'),
+      ('عشاء برّا مع $n', 'مكان جديد ما رحتوه قبل'),
+      ('مشوار قهوة مع $n', 'بس أنتم الاثنين، بدون جوالات'),
+      ('خذ ل$n شي تحبه', 'حلاها أو كتاب أو شي قالت عنه'),
+    ];
+  }
+  if (p.relation == Relation.husband) {
+    return [
+      ('مفاجأة بدون مناسبة ل$n', 'عطر أو شي يحبه'),
+      ('عشاء برّا مع $n', 'مكان جديد ما رحتوه قبل'),
+      ('مشوار قهوة مع $n', 'بس أنتم الاثنين، بدون جوالات'),
+      ('جهّزي ل$n أكلته المفضلة', 'بدون مناسبة'),
+    ];
+  }
+  return [
+    ('هدية بدون مناسبة ل$n', 'عطر أو بخور أو ورد'),
+    ('غدا برّا مع $n', 'مطعم يحبه، أو مكان جديد'),
+    (female ? 'خذي $n مشوار' : 'خذ $n مشوار', 'سوق أو بحر أو مكان يرتاح فيه'),
+    (
+      female ? 'جيبي ل$n شي يحبه' : 'جيب ل$n شي يحبه',
+      female ? 'وأنتِ رايحة لهم' : 'وأنت رايح لهم',
+    ),
+  ];
+}
 
 /// قوالب «رسالة لطيفة»: شكر، شوق، دعاء.
 List<String> kindMessages(Person p) {
@@ -887,3 +935,16 @@ const defaultOutings = [
     windowEnd: 22 * 60 + 30,
   ),
 ];
+
+/// «أمس»، «قبل يومين»، «قبل 5 أيام»، «قبل أسبوعين»، «قبل شهر».
+String daysAgoLabel(int days) {
+  if (days <= 0) return 'اليوم';
+  if (days == 1) return 'أمس';
+  if (days == 2) return 'قبل يومين';
+  if (days <= 10) return 'قبل $days أيام';
+  if (days < 14) return 'قبل $days يوم';
+  if (days < 21) return 'قبل أسبوعين';
+  if (days < 45) return 'قبل ${days ~/ 7} أسابيع';
+  if (days < 60) return 'قبل شهر';
+  return 'قبل ${days ~/ 30} شهور';
+}

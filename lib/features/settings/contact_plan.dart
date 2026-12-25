@@ -14,10 +14,10 @@ Person applyRelation(Person p, Relation r) {
   };
   return p.copyWith(
     relation: r,
-    freq: ContactEvery(
-      1,
-      def.unit == EveryUnit.day ? EveryUnit.week : def.unit,
-    ),
+    // نحافظ على العدد (كل أسبوعين للأصحاب والأقارب)، واليومي يصير أسبوعي.
+    freq: def.unit == EveryUnit.day
+        ? const ContactEvery(1, EveryUnit.week)
+        : ContactEvery(def.n, def.unit),
     times: relationTimes(r),
     ways: {
       for (final w in ContactWay.values)

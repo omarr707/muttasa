@@ -5,6 +5,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// أقرب يوم بعد [from] (خلال أسبوع) فيه وقت فاضٍ للطلعة داخل فترتها.
 (Day, int)? nextOutingSlot(WidgetRef ref, OutingConfig o, Day from) {
@@ -43,7 +44,7 @@ Future<void> showOutingSlotSheet(
   final alt = nextOutingSlot(ref, o, date);
   final ctrl = ref.read(appDataProvider.notifier);
   final key = 'outing:${kind.name}';
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) {

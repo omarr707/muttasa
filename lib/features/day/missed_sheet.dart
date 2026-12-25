@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import 'details_sheet.dart' show hasDetails, openDetails;
 
 import '../../core/icons.dart';
 import '../../core/art/scene.dart';
@@ -8,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'item_sheet.dart';
+import '../../core/app_sheet.dart';
 
 /// ما فات وقته اليوم ولم يُسجّل.
 List<PlanItem> missedToday(DayPlan plan, int now) => plan.items
@@ -98,7 +100,7 @@ Future<void> showMissedSheet(
   BuildContext context,
   WidgetRef ref,
   Day date,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,
@@ -219,10 +221,17 @@ Future<void> showMissedSheet(
                                     ]
                                   : [
                                       SmallButton(
-                                        label: 'تمّت',
+                                        label: 'تمّ',
                                         icon: Icons.check,
                                         onTap: () => ctrl.markDone(date, i),
                                       ),
+                                      // القرآن والقراءة: «تمّ» تكفي، أو تسجّل كم.
+                                      if (hasDetails(i))
+                                        SmallButton(
+                                          label: 'تمّ وأضف تفاصيل',
+                                          onTap: () =>
+                                              openDetails(ctx, ref, i, date),
+                                        ),
                                       SmallButton(
                                         label: 'أجّل',
                                         onTap: () => showPostponeSheet(
@@ -347,7 +356,7 @@ Future<void> rearrangeFlow(
       },
     );
   } else {
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(

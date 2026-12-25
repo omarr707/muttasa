@@ -1,0 +1,31 @@
+name: iOS build check
+
+# بناء iOS بلا توقيع ولا رفع: يتأكد إن كود Swift (Siri، الإضافات) يترجم.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['ios/**', 'pubspec.yaml']
+
+concurrency:
+  group: ios-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: |
+          xcodebuild -version
+          flutter pub get
+          flutter build ios --release --no-codesign

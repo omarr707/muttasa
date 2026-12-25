@@ -9,6 +9,7 @@ import '../data/calendar_link.dart';
 import '../data/defaults.dart';
 import '../data/repository.dart';
 import '../services/fx.dart';
+import '../services/review.dart';
 import '../services/calendar.dart';
 
 final repositoryProvider = Provider<Repository>(
@@ -206,6 +207,27 @@ class AppController extends Notifier<AppData> {
     if (s.sounds && !_quietNow()) Fx.play(sound);
   }
 
+  /// طلب التقييم بعد ما يكتمل اليوم، لو الأسبوع اللي فات كان قوي.
+  Future<void> _maybeAskReview(Day d) async {
+    final join = state.profile?.joinDay;
+    if (join == null || !ReviewAsk.enabled) return;
+    final askedRaw = state.meta[ReviewAsk.key] ?? '';
+    final asked = askedRaw.isEmpty ? null : Day.parse(askedRaw);
+    final week = _engine.week(d.add(-7));
+    final p = week.map(dayProgress).fold(Progress.zero, (a, b) => a + b);
+    if (!ReviewAsk.due(
+      daysSinceJoin: d.difference(join),
+      daysSinceAsked: asked == null ? null : d.difference(asked),
+      strongWeek: p.total >= 10 && p.ratio >= .7,
+    )) {
+      return;
+    }
+    await setMeta(ReviewAsk.key, d.key);
+    // بعد ما يخلص الاحتفال.
+    await Future<void>.delayed(const Duration(seconds: 3));
+    await ReviewAsk.ask();
+  }
+
   /// احتفال اكتمال اليوم: مرة وحدة في اليوم بس.
   Future<void> _maybeCelebrate(Day d) async {
     if (d != _today) return;
@@ -215,6 +237,7 @@ class AppController extends Notifier<AppData> {
     if (p.total == 0 || p.done < p.total) return;
     await setMeta(key, '1');
     ref.read(celebrateProvider.notifier).fire();
+    unawaited(_maybeAskReview(d));
     final s = state.settings;
     if (s.haptics) Fx.success();
     if (s.sounds && !_quietNow()) {
@@ -295,6 +318,11 @@ class AppController extends Notifier<AppData> {
     int? value2,
   }) async {
     final when = at ?? (d == _today ? _nowMin : i.start);
+    // ورد بالصفحات: «تم» بدون تحديد = قرأ المخطط له، فيتقدّم الورد.
+    if (value == null && i.pagesFrom != null) {
+      value = i.pagesFrom;
+      value2 = i.pagesTo ?? i.pagesFrom;
+    }
     if (d == _today) fx(FxSound.done);
     await _putLog(
       _baseLog(d, i).copyWith(
@@ -309,6 +337,21 @@ class AppController extends Notifier<AppData> {
         clearTimer: true,
       ),
     );
+    // بطاقة الوالدين المدمجة: تُحسب تواصلًا مع كل واحد منهم.
+    if (i.key.startsWith('contact:') && i.key.contains('+')) {
+      for (final pid in i.key.substring(8).split('+')) {
+        await _putLog(
+          ItemLog(
+            date: d,
+            itemKey: 'contact:$pid',
+            status: ItemStatus.done,
+            doneAt: when,
+            category: 'contacts',
+            title: i.title,
+          ),
+        );
+      }
+    }
     // الطلعة مع أشخاص تُحسب تواصلًا معهم.
     final outing = outingKindOf(i.key);
     if (outing != null) {
@@ -342,6 +385,9 @@ class AppController extends Notifier<AppData> {
       clearTimer: true,
     ),
   );
+
+  /// تصحيح تسجيل من صفحة السجل (وقت أو رقم)، أو إرجاعه بعد «تراجع».
+  Future<void> restoreLog(ItemLog l) => _putLog(l);
 
   /// تراجع: يرجع العنصر لحالته قبل التسجيل.
   Future<void> undo(Day d, String key) async {
@@ -381,6 +427,20 @@ class AppController extends Notifier<AppData> {
     }
   }
 
+  /// تعديل شربات الماء (وقت/كمية/حذف) من سطرها في يومي: المجموع يتبعها.
+  Future<void> setWaterSips(Day d, List<(int, int)> sips) async {
+    final cur = state.logs[recordKey(d, 'water')];
+    final total = sips.fold<int>(0, (a, s) => a + s.$2).clamp(0, 10000);
+    await _putLog(
+      (cur ?? ItemLog(date: d, itemKey: 'water', status: ItemStatus.pending))
+          .copyWith(value: total, category: 'water'),
+    );
+    await setMeta(
+      'water.${d.key}',
+      sips.map((s) => '${s.$1}:${s.$2}').join(','),
+    );
+  }
+
   /// تراجع عن آخر شربة.
   Future<void> undoWater(Day d) async {
     final sips = waterSips(d);
@@ -405,6 +465,12 @@ class AppController extends Notifier<AppData> {
   Future<void> setMeta(String key, String value) async {
     await _repo.setMeta(key, value);
     state = state.copyWith(meta: {...state.meta, key: value});
+  }
+
+  /// يشيل مفتاح (لـ«تراجع» عن شي انضاف للتو).
+  Future<void> deleteMeta(String key) async {
+    await _repo.deleteMeta(key);
+    state = state.copyWith(meta: {...state.meta}..remove(key));
   }
 
   // --------------------------------------------------------------------------
@@ -539,8 +605,26 @@ class AppController extends Notifier<AppData> {
     state = state.copyWith(contacts: c);
   }
 
+  /// مرة وحدة: «لفتة بدون مناسبة» تتفعّل للزوج/الزوجة والوالدين المضافين قبلها.
+  Future<void> _enableSurpriseOnce() async {
+    if (state.meta['mig.surprise'] != null) return;
+    await setMeta('mig.surprise', '1');
+    final list = [
+      for (final p in state.people)
+        (p.relation.spouse || p.relation == Relation.parent) &&
+                !p.features.contains('surprise')
+            ? p.copyWith(features: {...p.features, 'surprise'})
+            : p,
+    ];
+    if (list.any((p) => !state.people.contains(p))) {
+      await _repo.savePeople(list);
+      state = state.copyWith(people: list);
+    }
+  }
+
   /// مرة وحدة: «لفتة حب» تتفعّل للزوج أو الزوجة المضافين قبلها.
   Future<void> enableLoveTouchOnce() async {
+    await _enableSurpriseOnce();
     if (state.meta['mig.loveTouch'] != null) return;
     await setMeta('mig.loveTouch', '1');
     final list = [
@@ -615,6 +699,20 @@ class AppController extends Notifier<AppData> {
     await _putLog(
       (cur ?? ItemLog(date: d, itemKey: key, status: ItemStatus.pending))
           .copyWith(value: v, category: 'light'),
+    );
+  }
+
+  /// سطر الدواء: «أخذته» أو «تخطيت» (بدون صوت النجاح لـ«تخطيت»).
+  Future<void> setLineStatus(Day d, String key, ItemStatus s) async {
+    if (s == ItemStatus.done && d == _today) fx(FxSound.done);
+    await _putLog(
+      ItemLog(
+        date: d,
+        itemKey: key,
+        status: s,
+        doneAt: _nowMin,
+        category: 'med',
+      ),
     );
   }
 
@@ -1131,6 +1229,11 @@ class AppController extends Notifier<AppData> {
 
   Future<void> importBackup(AppData d) async {
     await _repo.replaceAll(d);
+    state = await _repo.loadAll();
+  }
+
+  /// بعد سحب بيانات من السحابة: نقرأ القاعدة من جديد.
+  Future<void> reloadFromDb() async {
     state = await _repo.loadAll();
   }
 

@@ -94,7 +94,7 @@ class _RewardCardState extends ConsumerState<RewardCard> {
         toast(
           context,
           at == null
-              ? 'حطيناها بكرة، اختر وقتها'
+              ? g('حطيناها بكرة، اختر وقتها', 'حطيناها بكرة، اختاري وقتها')
               : 'حطيناها ${day == today ? 'اليوم' : 'بكرة'} ${fmtTime(at)}.${strong ? ' تستاهل' : ''}',
         );
       }
@@ -162,11 +162,14 @@ class _RewardCardState extends ConsumerState<RewardCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(strong ? 'كافئ نفسك' : 'خذ لك نفَس', style: T.cardTitle),
+                  Text(
+                    strong ? 'كافئ نفسك' : g('خذ لك نفَس', 'خذي لك نفَس'),
+                    style: T.cardTitle,
+                  ),
                   Text(
                     strong
                         ? '${nums(trigger.text)}. تستاهل شي حلو'
-                        : '$breather. خذ لك شي خفيف يريحك اليوم.',
+                        : '$breather. ${g('خذ', 'خذي')} لك شي خفيف يريحك اليوم.',
                     style: T.meta.copyWith(color: c.ink2),
                   ),
                   const SizedBox(height: 8),

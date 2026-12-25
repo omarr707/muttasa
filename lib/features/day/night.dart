@@ -9,18 +9,22 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart' show unlockPrivate;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // التدوين
 // ---------------------------------------------------------------------------
 
 /// أسئلة التدوين: سؤال واحد كل يوم، ويتبدّل بـ «سؤال ثاني».
-const journalQuestions = [
+List<String> get journalQuestions => [
   'وش أبرز شي صار لك اليوم؟',
   'مين الشخص اللي فرّحك اليوم؟',
   'وش الشي اللي تعلمته اليوم؟',
   'شي صغير تشكر الله عليه اليوم؟',
-  'وش الشي اللي تبغى تسويه أحسن بكرة؟',
+  g(
+    'وش الشي اللي تبغى تسويه أحسن بكرة؟',
+    'وش الشي اللي تبغين تسوينه أحسن بكرة؟',
+  ),
 ];
 
 Day? _tryDay(String s) {
@@ -99,7 +103,7 @@ Future<void> saveJournal(
 String bestOfWeekKey(Day weekStart) => 'journal.best.${weekStart.key}';
 
 Future<void> showJournalSheet(BuildContext context, WidgetRef ref, Day date) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -339,6 +343,17 @@ class _JournalPageState extends ConsumerState<JournalPage> {
                       label: Text(locked ? 'مقفل بالبصمة' : 'قفل بالبصمة'),
                     ),
                   ),
+                // إضافة سطر من هنا مباشرة، مو بس من صفحة الليل.
+                FilledButton.tonalIcon(
+                  onPressed: () => showJournalSheet(context, ref, today),
+                  icon: const Icon(Icons.edit_note),
+                  label: Text(
+                    journalOf(meta, today)?.answer.trim().isNotEmpty == true
+                        ? 'عدّل سطر اليوم'
+                        : 'اكتب في دفترك',
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Segmented<int>(
                   values: const [0, 1, 2],
                   labels: const ['الأسبوع', 'الشهر', 'الكل'],
@@ -384,64 +399,67 @@ class _JournalPageState extends ConsumerState<JournalPage> {
                         'سطر واحد الليلة يكفي. التدوين يجيك قبل النوم بسؤال واحد.',
                   ),
                 for (final e in list)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: c.card,
-                      borderRadius: BorderRadius.circular(R.md),
-                      border: Border.all(color: c.line),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                fmtDayLong(e.date),
-                                style: T.micro.copyWith(color: c.ink2),
-                              ),
-                            ),
-                            if (e.mood != null)
-                              Text(
-                                e.mood!,
-                                style: T.micro.copyWith(color: c.muted),
-                              ),
-                            // نجمة «أبرز أسبوعك» من أيام الأسبوع نفسه.
-                            InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () => ref
-                                  .read(appDataProvider.notifier)
-                                  .setMeta(
-                                    bestOfWeekKey(e.date.weekStart),
-                                    e.date.key,
-                                  ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(
-                                  meta[bestOfWeekKey(e.date.weekStart)] ==
-                                          e.date.key
-                                      ? Icons.star
-                                      : Icons.star_border,
-                                  size: 18,
-                                  color: c.amber,
+                  GestureDetector(
+                    onTap: () => showJournalSheet(context, ref, e.date),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.card,
+                        borderRadius: BorderRadius.circular(R.md),
+                        border: Border.all(color: c.line),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  fmtDayLong(e.date),
+                                  style: T.micro.copyWith(color: c.ink2),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          e.question,
-                          style: T.micro.copyWith(
-                            color: c.amber,
-                            fontWeight: FontWeight.w400,
+                              if (e.mood != null)
+                                Text(
+                                  e.mood!,
+                                  style: T.micro.copyWith(color: c.muted),
+                                ),
+                              // نجمة «أبرز أسبوعك» من أيام الأسبوع نفسه.
+                              InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: () => ref
+                                    .read(appDataProvider.notifier)
+                                    .setMeta(
+                                      bestOfWeekKey(e.date.weekStart),
+                                      e.date.key,
+                                    ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Icon(
+                                    meta[bestOfWeekKey(e.date.weekStart)] ==
+                                            e.date.key
+                                        ? Icons.star
+                                        : Icons.star_border,
+                                    size: 18,
+                                    color: c.amber,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(e.answer, style: T.body),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            e.question,
+                            style: T.micro.copyWith(
+                              color: c.amber,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(e.answer, style: T.body),
+                        ],
+                      ),
                     ),
                   ),
                 const SizedBox(height: 8),

@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // النموذج: القوائم تعيش في meta['lists'] كـ JSON.
@@ -351,10 +353,21 @@ class _MyListsScreenState extends ConsumerState<MyListsScreen> {
             ),
             const SizedBox(height: 12),
             if (ordered.every((l) => l.entries.isEmpty))
-              const EmptyArt(
+              EmptyArt(
                 kind: EmptyArtKind.lists,
                 title: 'قوائمك فاضية',
-                body: 'مقاضي، مشاريع، أو أي شي تبغى تشطبه. أضف أول قائمة',
+                body: 'ابدأ بوحدة جاهزة بضغطة، وعدّلها على كيفك:',
+                action: OptionGrid(
+                  columns: 2,
+                  children: [
+                    for (final (t, icon, items) in listStarters)
+                      OptionTile(
+                        label: t,
+                        selected: false,
+                        onTap: () => _startList(context, ref, t, icon, items),
+                      ),
+                  ],
+                ),
               ),
             for (final l in ordered)
               _ListTile(
@@ -419,7 +432,7 @@ class _ListTile extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: c.muted),
+            EnterChevron(color: c.muted),
           ],
         ),
       ),
@@ -427,61 +440,77 @@ class _ListTile extends StatelessWidget {
   }
 }
 
+/// قوائم جاهزة لما تكون قوائمك فاضية.
+const listStarters = <(String, String, List<String>)>[
+  ('مشاوير', 'check', ['البنك', 'البريد', 'المغسلة']),
+  ('قبل السفر', 'check', ['الجواز', 'الشاحن', 'حجز الفندق', 'الأدوية']),
+  ('يوم الراتب', 'bills', ['الإيجار', 'الكهرباء', 'الجوال', 'الادخار']),
+  ('مشروع البيت', 'list', ['قياسات', 'أسعار', 'موعد الفني']),
+];
+
+Future<void> _startList(
+  BuildContext context,
+  WidgetRef ref,
+  String title,
+  String icon,
+  List<String> items,
+) async {
+  final today = ref.read(todayProvider);
+  final l = TaskList(
+    id: _newId(),
+    title: title,
+    icon: icon,
+    repeat: icon == 'bills' ? ListRepeat.payday : ListRepeat.none,
+    monthDay: today.day,
+    period: _periodOf(today),
+    entries: [for (final t in items) ListEntry(id: _newId(), title: t)],
+  );
+  await saveList(ref, l);
+  if (context.mounted) await openTaskList(context, l.id);
+}
+
 Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
   final ctrl = TextEditingController();
   var icon = 'list';
   var repeat = ListRepeat.none;
-  final ok = await showModalBottomSheet<bool>(
+  final ok = await showAppSheet<bool>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          8,
-          16,
-          16 + MediaQuery.viewInsetsOf(ctx).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHeader('قائمة جديدة'),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'مثلًا: يوم الراتب، مقاضي البيت',
-              ),
+      builder: (ctx, set) => FormSheet(
+        title: 'قائمة جديدة',
+        saveLabel: 'أنشئ القائمة',
+        onSave: () => Navigator.pop(ctx, true),
+        children: [
+          TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'مثلًا: يوم الراتب، مقاضي البيت',
             ),
-            const FieldLabel('الرمز'),
-            ChoiceChips<String>(
-              values: const ['list', 'bills', 'cart', 'gift', 'check'],
-              label: (i) => switch (i) {
-                'bills' => 'فواتير',
-                'cart' => 'مقاضي',
-                'gift' => 'هدايا',
-                'check' => 'مهام',
-                _ => 'قائمة',
-              },
-              selected: (i) => i == icon,
-              onSelected: (i) => set(() => icon = i),
-            ),
-            const FieldLabel('التكرار'),
-            ChoiceChips<ListRepeat>(
-              values: ListRepeat.values,
-              label: (r) => r.label,
-              selected: (r) => r == repeat,
-              onSelected: (r) => set(() => repeat = r),
-            ),
-            const SizedBox(height: 16),
-            PrimaryButton(
-              label: 'أنشئ القائمة',
-              onPressed: () => Navigator.pop(ctx, true),
-            ),
-          ],
-        ),
+          ),
+          const FieldLabel('الرمز'),
+          ChoiceChips<String>(
+            values: const ['list', 'bills', 'cart', 'gift', 'check'],
+            label: (i) => switch (i) {
+              'bills' => 'فواتير',
+              'cart' => 'مقاضي',
+              'gift' => 'هدايا',
+              'check' => 'مهام',
+              _ => 'قائمة',
+            },
+            selected: (i) => i == icon,
+            onSelected: (i) => set(() => icon = i),
+          ),
+          const FieldLabel('التكرار'),
+          ChoiceChips<ListRepeat>(
+            values: ListRepeat.values,
+            label: (r) => r.label,
+            selected: (r) => r == repeat,
+            onSelected: (r) => set(() => repeat = r),
+          ),
+        ],
       ),
     ),
   );
@@ -615,7 +644,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   Future<void> _schedule(ListEntry e) async {
     final n = ref.read(appDataProvider.notifier);
     if (e.timed) {
-      final remove = await showModalBottomSheet<bool>(
+      final remove = await showAppSheet<bool>(
         context: context,
         useRootNavigator: true,
         builder: (ctx) => SafeArea(
@@ -646,11 +675,11 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
     }
     if (!mounted) return;
     final today = ref.read(todayProvider);
-    final d = await showDatePicker(
-      context: context,
-      firstDate: today.at(0),
-      lastDate: today.add(365).at(0),
-      initialDate: (e.date ?? today).at(0),
+    final d = await pickDay(
+      context,
+      from: today,
+      days: 365,
+      initial: e.date ?? today,
     );
     if (d == null || !mounted) return;
     final t = await pickTime(
@@ -659,7 +688,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
       title: 'متى؟',
     );
     if (t == null) return;
-    final day = Day.fromDateTime(d);
+    final day = d;
     await n.addOneOff(
       OneOff(
         id: e.oneOffId,
@@ -679,68 +708,55 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
     var repeat = _l.repeat;
     var title = _l.title;
     final ctrl = TextEditingController(text: title);
-    final res = await showModalBottomSheet<String>(
+    final res = await showAppSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            16 + MediaQuery.viewInsetsOf(ctx).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SheetHeader('القائمة'),
-              if (!_l.isMisc)
-                TextField(
-                  controller: ctrl,
-                  decoration: const InputDecoration(labelText: 'الاسم'),
-                ),
-              if (!_l.isMisc) ...[
-                const FieldLabel('التكرار'),
-                ChoiceChips<ListRepeat>(
-                  values: ListRepeat.values,
-                  label: (r) => r.label,
-                  selected: (r) => r == repeat,
-                  onSelected: (r) => set(() => repeat = r),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  repeat.linked
-                      ? 'تطلع لك في ${repeat == ListRepeat.work ? 'إطار الدوام' : 'يومي'}، واللي ما خلص ينتقل لليوم الجاي.'
-                      : 'المتكررة تنمسح علاماتها في يومها كل شهر، والمهام تبقى.',
-                  style: T.meta.copyWith(color: ctx.c.muted),
-                ),
-              ],
-              const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.remove_done),
-                title: const Text('امسح العلامات'),
-                onTap: () => Navigator.pop(ctx, 'clear'),
+        builder: (ctx, set) => FormSheet(
+          title: 'القائمة',
+          saveLabel: 'احفظ',
+          onSave: () => Navigator.pop(ctx, 'save'),
+          children: [
+            if (!_l.isMisc)
+              TextField(
+                controller: ctrl,
+                decoration: const InputDecoration(labelText: 'الاسم'),
               ),
-              if (!_l.isMisc)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.delete_outline, color: ctx.c.amber),
-                  title: Text(
-                    'احذف القائمة',
-                    style: TextStyle(color: ctx.c.amber),
-                  ),
-                  onTap: () => Navigator.pop(ctx, 'delete'),
-                ),
-              const SizedBox(height: 8),
-              PrimaryButton(
-                label: 'احفظ',
-                onPressed: () => Navigator.pop(ctx, 'save'),
+            if (!_l.isMisc) ...[
+              const FieldLabel('التكرار'),
+              ChoiceChips<ListRepeat>(
+                values: ListRepeat.values,
+                label: (r) => r.label,
+                selected: (r) => r == repeat,
+                onSelected: (r) => set(() => repeat = r),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                repeat.linked
+                    ? 'تطلع لك في ${repeat == ListRepeat.work ? 'إطار الدوام' : 'يومي'}، واللي ما خلص ينتقل لليوم الجاي.'
+                    : 'المتكررة تنمسح علاماتها في يومها كل شهر، والمهام تبقى.',
+                style: T.meta.copyWith(color: ctx.c.muted),
               ),
             ],
-          ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.remove_done),
+              title: const Text('امسح العلامات'),
+              onTap: () => Navigator.pop(ctx, 'clear'),
+            ),
+            if (!_l.isMisc)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.delete_outline, color: ctx.c.amber),
+                title: Text(
+                  'احذف القائمة',
+                  style: TextStyle(color: ctx.c.amber),
+                ),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+          ],
         ),
       ),
     );
@@ -1333,19 +1349,17 @@ class _LinkedListsBlockState extends ConsumerState<LinkedListsBlock> {
                   SmallButton(
                     label: 'أجّلها لتاريخ',
                     onTap: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        firstDate: DateTime.now().add(const Duration(days: 1)),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                        initialDate: DateTime.now().add(
-                          const Duration(days: 7),
-                        ),
+                      final today = Day.fromDateTime(DateTime.now());
+                      final d = await pickDay(
+                        context,
+                        from: today,
+                        first: today.next,
+                        last: today.add(365),
+                        initial: today.add(7),
+                        title: 'أجّلها لين',
                       );
                       if (d == null) return;
-                      await put(
-                        l,
-                        e.copyWith(until: Day.fromDateTime(d), carries: 0),
-                      );
+                      await put(l, e.copyWith(until: d, carries: 0));
                     },
                   ),
                   SmallButton(

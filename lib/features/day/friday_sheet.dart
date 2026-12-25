@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'item_card.dart';
+import '../../core/app_sheet.dart';
 
 /// عمل من أعمال الجمعة: يُضاف كمهمة لمرة واحدة بمعرّف ثابت لليوم.
 class _Deed {
@@ -19,7 +20,12 @@ class _Deed {
 }
 
 final _deeds = [
-  _Deed('kahf', 'قراءة سورة الكهف', 'kahf', (_, _) => 'بعد الفجر · ٢٠ دقيقة'),
+  _Deed(
+    'kahf',
+    'قراءة سورة الكهف',
+    'kahf',
+    (_, _) => nums('بعد الفجر · 20 دقيقة'),
+  ),
   _Deed(
     'ghusl',
     'الغُسل والطيب',
@@ -67,7 +73,7 @@ int _jumuahStart(DayPlan plan) =>
 /// ورقة «جمعة مباركة».
 Future<void> showFridaySheet(BuildContext context, WidgetRef ref, Day date) {
   ref.read(appDataProvider.notifier).setMeta('friday.seen', date.key);
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

@@ -4,7 +4,10 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../data/library.dart' show libraryEntries;
 import '../../state/providers.dart';
+import '../settings/plus_page.dart' show FreeLimit, withinFreeLimit;
+import '../../core/app_sheet.dart';
 
 /// التعديلات تذهب إلى مسودة، والجدول الحالي لا يتغير.
 /// عند «احفظ» نولّد الأيام السبعة القادمة بالقواعد القديمة والجديدة ونعرض الفروق.
@@ -18,6 +21,27 @@ Future<bool> saveWithPreview(
 }) async {
   final ctrl = ref.read(appDataProvider.notifier);
   final today = ref.read(todayProvider);
+  // حد المجاني للعادات: عادة جديدة بس، التعديل مفتوح دائمًا.
+  if (old == null &&
+      cfg is FlexConfig &&
+      cfg.kind == RuleKind.habit &&
+      countsAsHabit(key)) {
+    final have = ref
+        .read(engineProvider)
+        .rulesOn(today)
+        .where(
+          (r) =>
+              r.key != key &&
+              r.kind == RuleKind.habit &&
+              r.config is FlexConfig &&
+              countsAsHabit(r.key),
+        )
+        .length;
+    if (!await withinFreeLimit(context, ref, FreeLimit.habits, have) ||
+        !context.mounted) {
+      return false;
+    }
+  }
   final data = ref.read(appDataProvider);
   final calc = ref.read(prayerCalcProvider);
   final before = ref.read(engineProvider);
@@ -44,7 +68,7 @@ Future<bool> saveWithPreview(
     return true;
   }
   if (!context.mounted) return false;
-  final choice = await showModalBottomSheet<String>(
+  final choice = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -165,4 +189,12 @@ Future<bool> saveWithPreview(
     toast(context, choice == 'today' ? 'تطبّق من اليوم' : 'يبدأ من بكرة');
   }
   return true;
+}
+
+/// العادات اللي تنحسب في حد المجاني: مهام البيت والعناية وغسيل السيارة
+/// مواعيد مو عادات.
+bool countsAsHabit(String? key) {
+  if (key == null) return true;
+  if (key.startsWith('care:') || key.startsWith('car:')) return false;
+  return !libraryEntries.any((e) => e.key == key && e.group == 'home');
 }
