@@ -288,6 +288,56 @@ exception when check_violation then raise notice 'ok - unknown feature rejected'
 end $$;
 reset role;
 
+-- مشاركة v3: «عليّ»، الإيموجي، البلاغ، الحجب، والدعوة المرتبطة ببطاقة.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+update public.shared_responses set status = 'claim' where user_id = '00000000-0000-0000-0000-0000000000d2';
+select pg_temp.ok((select status from public.shared_responses where user_id = '00000000-0000-0000-0000-0000000000d2') = 'claim', 'member claims a request');
+insert into public.shared_reactions (item_id, user_id, emoji)
+  values ((select id from public.shared_items limit 1), '00000000-0000-0000-0000-0000000000d2', '🔥');
+do $$ begin
+  insert into public.shared_reactions (item_id, user_id, emoji)
+    values ((select id from public.shared_items limit 1), '00000000-0000-0000-0000-0000000000d1', '😂');
+  raise exception 'FAIL: reacted for someone else';
+exception when insufficient_privilege then raise notice 'ok - cannot react for someone else';
+end $$;
+insert into public.shared_reports (item_id, reporter, reason)
+  values ((select id from public.shared_items limit 1), '00000000-0000-0000-0000-0000000000d2', 'مزعج');
+select pg_temp.ok((select count(*) from public.shared_reports) = 0, 'reporter cannot read reports');
+insert into public.user_blocks (blocker, blocked)
+  values ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000d1');
+select pg_temp.ok((select count(*) from public.user_blocks) = 1, 'own block visible');
+update public.group_members set muted = true, shop_summary = true where user_id = '00000000-0000-0000-0000-0000000000d2';
+select pg_temp.ok((select muted from public.group_members where user_id = '00000000-0000-0000-0000-0000000000d2'), 'member mutes group');
+insert into public.push_tokens (token, user_id, platform)
+  values ('abcdef0123456789abcdef', '00000000-0000-0000-0000-0000000000d2', 'ios');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select pg_temp.ok((select count(*) from public.user_blocks) = 0, 'other blocks hidden');
+select pg_temp.ok((select count(*) from public.push_tokens) = 0, 'other push tokens hidden');
+select pg_temp.ok((select count(*) from public.shared_reactions) = 1, 'member sees reactions');
+-- دعوة لبطاقة: C يدخل ويرجع له رقم البطاقة. بعد الإلغاء الكود ما يصلح.
+create temp table if not exists t_inv (code text, item uuid);
+grant all on t_inv to authenticated;
+insert into t_inv select public.create_invite((select id from t_grp), i.id), i.id from (select id from public.shared_items limit 1) i;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select pg_temp.ok((public.join_invite((select code from t_inv), 'فهد') ->> 'item')::uuid = (select item from t_inv), 'invite opens the card');
+select pg_temp.ok((public.join_invite((select code from t_inv), 'فهد') ->> 'group')::uuid = (select id from t_grp), 'reopening the link works for a member');
+reset role;
+update public.group_invites set expires_at = now() - interval '1 day';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select pg_temp.ok((public.join_invite((select code from t_inv), 'فهد') ->> 'group') is not null, 'member reopens expired link');
+select public.leave_group((select id from t_grp));
+do $$ begin
+  perform public.join_invite((select code from t_inv), 'فهد');
+  raise exception 'FAIL: expired code joined';
+exception when no_data_found then raise notice 'ok - expired code rejected for new member';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select public.revoke_invites((select id from t_grp));
+reset role;
+select pg_temp.ok((select count(*) from public.group_invites) = 0, 'invites revoked');
+
 -- A يطلع: B يصير المالك. B يطلع: المجموعة تنحذف.
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';

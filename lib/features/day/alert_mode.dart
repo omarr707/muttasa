@@ -9,6 +9,7 @@ import '../../services/notifications.dart' show alarmMetaKey, alertKeyOf;
 import '../../services/plus.dart' show plusUnlockedProvider;
 import '../../state/providers.dart';
 import '../settings/plus_page.dart' show PlusBadge, requirePlus;
+import '../../core/app_sheet.dart';
 
 /// كيف ننبّهك لنشاط: إشعار عادي، منبّه بصوت، أو بدون.
 enum AlertMode {
@@ -89,7 +90,7 @@ Future<void> pickAlertMode(
 ) async {
   final cur = alertModeOf(ref.read(appDataProvider).meta, item.key);
   final plus = ref.read(plusUnlockedProvider);
-  final m = await showModalBottomSheet<AlertMode>(
+  final m = await showAppSheet<AlertMode>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) => SafeArea(

@@ -7,6 +7,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show FastListenPage;
+import '../../core/app_sheet.dart';
 
 /// «فطرت قبل الوقت» ليوم: الدقيقة اللي فطرت فيها.
 String fastBrokeKey(Day d) => 'fast.broke.${d.key}';
@@ -37,7 +38,7 @@ int? fastBrokeAt(WidgetRef ref, Day d) => int.tryParse(
 
 /// ضغطة على علامة الصيام أو «صايم · باقي»: كل خيارات الصيام بمكان واحد.
 Future<void> showFastSheet(BuildContext context, Day date) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,

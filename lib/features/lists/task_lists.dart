@@ -13,6 +13,7 @@ import '../../core/line_art.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // النموذج: القوائم تعيش في meta['lists'] كـ JSON.
@@ -472,7 +473,7 @@ Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
   final ctrl = TextEditingController();
   var icon = 'list';
   var repeat = ListRepeat.none;
-  final ok = await showModalBottomSheet<bool>(
+  final ok = await showAppSheet<bool>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -643,7 +644,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
   Future<void> _schedule(ListEntry e) async {
     final n = ref.read(appDataProvider.notifier);
     if (e.timed) {
-      final remove = await showModalBottomSheet<bool>(
+      final remove = await showAppSheet<bool>(
         context: context,
         useRootNavigator: true,
         builder: (ctx) => SafeArea(
@@ -707,7 +708,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
     var repeat = _l.repeat;
     var title = _l.title;
     final ctrl = TextEditingController(text: title);
-    final res = await showModalBottomSheet<String>(
+    final res = await showAppSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

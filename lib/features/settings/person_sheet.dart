@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart' show newId;
 import 'contact_plan.dart';
+import '../../core/app_sheet.dart';
 
 /// «كل كم تتواصل معه؟»: خمسة اختيارات جاهزة بشبكة ثابتة، و«عدد مخصص»
 /// يفتح «كل N يوم/أسبوع/شهر».
@@ -196,7 +197,7 @@ Future<Person?> showPersonSheet(
         Person(id: newId(), name: name, phone: phone, addedAt: today),
         Relation.parent,
       );
-  final res = await showModalBottomSheet<Person>(
+  final res = await showAppSheet<Person>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

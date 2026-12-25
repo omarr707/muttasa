@@ -13,6 +13,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/settings_screen.dart' show pushPage;
 import 'sport_plan.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // أوزان التمارين (اختياري): جولات × تكرار × وزن لكل تمرين في جلسة اليوم.
@@ -115,7 +116,7 @@ Future<void> showSportLogSheet(
     ];
   }
   final snap = UndoSnap.take(context);
-  final ok = await showModalBottomSheet<bool>(
+  final ok = await showAppSheet<bool>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

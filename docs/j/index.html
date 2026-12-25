@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>دعوة لمجموعة في مُتَّسَع</title>
+<meta name="robots" content="noindex">
+<meta property="og:title" content="دعوة لمجموعة في مُتَّسَع">
+<meta property="og:description" content="اضغط الرابط وانضم. المهام والطلعات والمقاضي في مكان واحد.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#FAEDE1,#141114);--card:light-dark(#FFF9F4,#1F1A1E);--line:light-dark(#ECD7C8,#3A3038);
+--ink:light-dark(#2B1824,#FFF8F2);--ink2:light-dark(#5E4655,#E8DAE0);--mut:light-dark(#7E6574,#B8A8B1);
+--acc:light-dark(#4F233E,#E3A6BD);--onacc:light-dark(#FAEDE1,#2A1222);--now:light-dark(#E2603F,#F2805F)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);
+font:16.5px/1.7 "IBM Plex Sans Arabic","Noto Sans Arabic",system-ui,sans-serif;padding:24px max(16px,env(safe-area-inset-left))}
+main{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 22px;text-align:center}
+h1{font-size:24px;margin:6px 0 4px;line-height:1.3}
+p{margin:0 0 14px;color:var(--ink2)}
+.logo{font-size:30px;font-weight:700;color:var(--acc)}
+.code{font:600 34px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.18em;direction:ltr;margin:10px 0 4px;color:var(--ink)}
+.btn{display:flex;align-items:center;justify-content:center;min-height:50px;margin:10px 0 0;padding:8px 16px;border-radius:12px;
+font:600 16.5px/1.3 inherit;text-decoration:none;border:1.5px solid var(--acc);color:var(--acc);background:none;width:100%;cursor:pointer;font-family:inherit}
+.btn.p{background:var(--acc);color:var(--onacc)}
+ol{text-align:right;margin:16px 0 0;padding-inline-start:22px;color:var(--ink2)}
+ol li{margin:4px 0}
+small{display:block;color:var(--mut);margin-top:16px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">مُتَّسَع</div>
+  <h1>انعزمت على مجموعة</h1>
+  <p>المهام والطلعات والمقاضي مع ناسك، بدون محادثات.</p>
+
+  <div id="has" class="hide">
+    <a class="btn p" id="open" href="#">افتح الدعوة في التطبيق</a>
+  </div>
+
+  <a class="btn" id="get" href="https://testflight.apple.com/join/q49mt8jn">حمّل التطبيق</a>
+
+  <ol>
+    <li>حمّل مُتَّسَع وافتحه.</li>
+    <li><b>ارجع للواتساب واضغط الرابط مرة ثانية</b>، وتنفتح لك الدعوة على طول.</li>
+    <li>ما انفتحت؟ من «مشاركة» اختر «انضم بكود» واكتب:</li>
+  </ol>
+  <div class="code" id="code">——</div>
+  <button class="btn" id="copy" type="button">انسخ الكود</button>
+  <small>الكود صالح يومين. لو انتهى اطلب رابط جديد من اللي عزمك.</small>
+</main>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search), c=(q.get('c')||'').replace(/\D/g,'');
+  if(!/^\d{6}$/.test(c)){document.getElementById('code').textContent='——';return;}
+  document.getElementById('code').textContent=c.slice(0,3)+' '+c.slice(3);
+  var has=document.getElementById('has');has.classList.remove('hide');
+  document.getElementById('open').href='muttasa://j/?c='+c;
+  var ua=navigator.userAgent;
+  if(/android/i.test(ua)){
+    var g=document.getElementById('get');
+    g.textContent='نسخة أندرويد جاية قريب';
+    g.removeAttribute('href');
+  }
+  document.getElementById('copy').onclick=function(){
+    var b=this;
+    (navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).then(function(){b.textContent='انتسخ ✓';},function(){b.textContent=c;});
+  };
+})();
+</script>
+</body>
+</html>

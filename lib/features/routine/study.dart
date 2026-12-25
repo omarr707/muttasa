@@ -18,6 +18,7 @@ import '../settings/settings_screen.dart' show pushPage;
 import 'library_add.dart' show addOrEditLibraryEntry;
 import 'preview.dart' show saveWithPreview;
 import 'rule_editors.dart' show editRuleConfig;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «مذاكرتي»: المذاكرة عادة بموادها، والاختبار والواجب مهام لها تاريخ.
@@ -287,7 +288,7 @@ Future<void> showStudyDetails(
   final other = TextEditingController();
   int? level = prior?.level;
   final snap = UndoSnap.take(context);
-  final ok = await showModalBottomSheet<bool>(
+  final ok = await showAppSheet<bool>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -820,7 +821,7 @@ Future<void> showExamSheet(
           beforeKeyForOneOff(edit.o.id),
         );
   final key = GlobalKey();
-  final result = await showModalBottomSheet<String>(
+  final result = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -929,7 +930,7 @@ Future<void> showHomeworkSheet(
   final what = TextEditingController(text: edit?.what ?? '');
   var due = edit?.due ?? today.next;
   final key = GlobalKey();
-  final result = await showModalBottomSheet<String>(
+  final result = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

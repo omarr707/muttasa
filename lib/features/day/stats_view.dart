@@ -13,6 +13,7 @@ import '../../state/providers.dart';
 import 'sleep_log.dart' show SleepWeekCard;
 import 'report_view.dart';
 import 'week_health_time.dart';
+import '../../core/app_sheet.dart';
 
 const categoryLabels = {
   'prayer': 'الصلاة والأذكار',
@@ -470,7 +471,7 @@ class _BadgeTile extends StatelessWidget {
 }
 
 void _showBadge(BuildContext context, Medal b) {
-  showModalBottomSheet<void>(
+  showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) {

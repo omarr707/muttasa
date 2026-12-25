@@ -13,6 +13,7 @@ import 'log_edit.dart';
 import 'logs.dart';
 import '../settings/plus_page.dart' show requirePlus;
 import 'report_pdf.dart';
+import '../../core/app_sheet.dart';
 
 /// أوقات المتابعة الصحية المعتمدة من قواعدك.
 HealthLookup healthLookupOf(AppData d) {
@@ -555,7 +556,7 @@ Future<void> showLogEditSheet(
   LogSeries s,
   Day d,
   List<String> keys,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   builder: (ctx) => Consumer(

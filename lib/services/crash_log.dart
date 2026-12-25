@@ -11,9 +11,11 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 /// (Sentry أو Crashlytics) نرسلها من هنا.
 /// مفتاح Sentry (DSN عام بطبيعته، يُضمَّن في التطبيق). يمكن تجاوزه بـ
 /// `--dart-define=SENTRY_DSN=...`، وفاضي = ما نرسل شي.
-const sentryDsn = String.fromEnvironment('SENTRY_DSN',
-    defaultValue:
-        'https://b2b3c354af27cca15cc514a096fad51a@o4512567432118272.ingest.us.sentry.io/4512570839793664');
+const sentryDsn = String.fromEnvironment(
+  'SENTRY_DSN',
+  defaultValue:
+      'https://b2b3c354af27cca15cc514a096fad51a@o4512567432118272.ingest.us.sentry.io/4512570839793664',
+);
 
 /// يشغّل التطبيق مع Sentry لو فيه مفتاح، وإلا يشغّله عادي.
 /// نرسل الخطأ ومكانه في الكود بس: بدون أي بيانات شخصية من جدولك.

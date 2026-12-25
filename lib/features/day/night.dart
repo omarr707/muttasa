@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart' show unlockPrivate;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // التدوين
@@ -102,7 +103,7 @@ Future<void> saveJournal(
 String bestOfWeekKey(Day weekStart) => 'journal.best.${weekStart.key}';
 
 Future<void> showJournalSheet(BuildContext context, WidgetRef ref, Day date) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,

@@ -6,6 +6,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import 'pickers.dart' show OptionGrid, OptionTile;
 import 'theme.dart';
+import 'app_sheet.dart';
 
 export 'form_sheet.dart';
 
@@ -373,7 +374,7 @@ Future<int?> pickTime(
   if (h12 == 0) h12 = 12;
   var minute = (initial % 60) ~/ 5 * 5;
   var pm = (initial ~/ 60) >= 12;
-  return showModalBottomSheet<int>(
+  return showAppSheet<int>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) {

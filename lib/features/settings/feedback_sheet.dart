@@ -10,6 +10,7 @@ import '../../core/widgets.dart';
 import '../../services/backend.dart';
 import '../../services/crash_log.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// بريد الدعم. فاضي = نرسل عن طريق المشاركة (واتساب، بريد…).
 const supportEmail = 'info@muttasa.app';
@@ -27,7 +28,7 @@ Future<void> showFeedbackSheet(BuildContext context, WidgetRef ref) async {
   final ctrl = TextEditingController();
   var kind = 'فكرة';
   var withCrashes = CrashLog.count > 0;
-  final send = await showModalBottomSheet<bool>(
+  final send = await showAppSheet<bool>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,

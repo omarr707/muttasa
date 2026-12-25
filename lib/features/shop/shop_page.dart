@@ -15,6 +15,7 @@ import '../settings/settings_screen.dart' show SettingsPage;
 import 'shop_model.dart';
 import '../../core/reveal.dart';
 import '../../core/pickers.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // صفحات «تسوّق البيت»: القوائم، القائمة الواحدة، «تسوّقت»، و«ناقص شي».
@@ -201,7 +202,7 @@ Future<void> _pickShopDay(
   int current,
   List<String> days,
 ) async {
-  final v = await showModalBottomSheet<int>(
+  final v = await showAppSheet<int>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) => SafeArea(
@@ -374,7 +375,7 @@ Future<void> pickShopTemplate(BuildContext context, WidgetRef ref) async {
     for (final t in shopTemplates)
       if (!have.contains(t.title) && (!t.kids || kids)) t,
   ];
-  final res = await showModalBottomSheet<Object>(
+  final res = await showAppSheet<Object>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -470,7 +471,7 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
 
   Future<void> _editPrice(ShopList l, ShopItem i) async {
     final ctl = TextEditingController(text: i.price?.toString() ?? '');
-    final v = await showModalBottomSheet<String>(
+    final v = await showAppSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -949,7 +950,7 @@ class ShopTripPage extends ConsumerStatefulWidget {
 class _ShopTripPageState extends ConsumerState<ShopTripPage> {
   Future<void> _addThere(ShopList l) async {
     final ctl = TextEditingController();
-    final t = await showModalBottomSheet<String>(
+    final t = await showAppSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -1149,7 +1150,7 @@ Future<void> finishShopTrip(
   final planned = tripPlanned(l);
   final ctl = TextEditingController();
   var keepAll = l.keepAll;
-  final res = await showModalBottomSheet<(int?, bool)>(
+  final res = await showAppSheet<(int?, bool)>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -1324,7 +1325,7 @@ Future<void> showShopListSettings(
     text: l.budget == null ? '' : '${l.budget}',
   );
   var repeat = l.repeat;
-  final res = await showModalBottomSheet<String>(
+  final res = await showAppSheet<String>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -1428,7 +1429,7 @@ Future<void> showShopCheckout(
     await openShopPage(context);
     return;
   }
-  final res = await showModalBottomSheet<(List<ShopList>, Map<String, int>)>(
+  final res = await showAppSheet<(List<ShopList>, Map<String, int>)>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -1687,7 +1688,7 @@ Future<void> showShopSpendEdit(
   final list = shopListsOf(
     ref.read(appDataProvider).meta,
   ).where((l) => l.id == s.list).firstOrNull;
-  final res = await showModalBottomSheet<String>(
+  final res = await showAppSheet<String>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -1770,7 +1771,7 @@ Future<void> showShopQuickAdd(BuildContext context, WidgetRef ref) async {
     lists = [l];
   }
   if (!context.mounted) return;
-  final res = await showModalBottomSheet<(String, String)>(
+  final res = await showAppSheet<(String, String)>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -1883,7 +1884,7 @@ Future<void> showShopTripPicker(BuildContext context, WidgetRef ref) async {
     ...lists.where((l) => due.contains(l.id)),
     ...lists.where((l) => !due.contains(l.id)),
   ];
-  final res = await showModalBottomSheet<String>(
+  final res = await showAppSheet<String>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,

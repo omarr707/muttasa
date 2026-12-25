@@ -23,6 +23,7 @@ import '../routine/rule_editors.dart';
 import '../day/first_run.dart' show notifAskedKey;
 import '../settings/account_page.dart';
 import '../settings/person_sheet.dart' show showPersonSheet;
+import '../../core/app_sheet.dart';
 
 /// اهتمام في شاشة «وش تبغى يكون في يومك؟» وما يفعّله من القواعد.
 class _Interest {
@@ -1002,7 +1003,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 value: fmtWeekdays(_days),
                 onTap: () async {
                   var sel = {..._days};
-                  final ok = await showModalBottomSheet<bool>(
+                  final ok = await showAppSheet<bool>(
                     useRootNavigator: true,
                     context: context,
                     builder: (ctx) => StatefulBuilder(

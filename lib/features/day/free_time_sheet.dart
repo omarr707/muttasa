@@ -10,6 +10,7 @@ import '../lists/task_lists.dart';
 import 'breathe_sheet.dart';
 import 'move_sheet.dart';
 import 'water_sheet.dart';
+import '../../core/app_sheet.dart';
 
 /// أقل من هذا = «شي سريع».
 const quickFreeMinutes = 20;
@@ -26,7 +27,7 @@ Future<void> showFreeTimeSheet(
   Day date, {
   required int from,
   required int minutes,
-}) => showModalBottomSheet<void>(
+}) => showAppSheet<void>(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,

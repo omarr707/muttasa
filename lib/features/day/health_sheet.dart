@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../health/ranges.dart';
+import '../../core/app_sheet.dart';
 
 export '../health/ranges.dart' show rangeContextOf;
 
@@ -62,7 +63,7 @@ Future<void> logReading(
   // السكر: الصبح قبل 11 صايم، وغيره عشوائي. تقدر تغيّره.
   var g = item.start < 11 * 60 ? GlucoseContext.fasting : GlucoseContext.random;
   final decimal = kind.scale > 1;
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'item_sheet.dart';
+import '../../core/app_sheet.dart';
 
 /// ما فات وقته اليوم ولم يُسجّل.
 List<PlanItem> missedToday(DayPlan plan, int now) => plan.items
@@ -99,7 +100,7 @@ Future<void> showMissedSheet(
   BuildContext context,
   WidgetRef ref,
   Day date,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,
@@ -228,12 +229,8 @@ Future<void> showMissedSheet(
                                       if (hasDetails(i))
                                         SmallButton(
                                           label: 'تمّ وأضف تفاصيل',
-                                          onTap: () => openDetails(
-                                            ctx,
-                                            ref,
-                                            i,
-                                            date,
-                                          ),
+                                          onTap: () =>
+                                              openDetails(ctx, ref, i, date),
                                         ),
                                       SmallButton(
                                         label: 'أجّل',
@@ -359,7 +356,7 @@ Future<void> rearrangeFlow(
       },
     );
   } else {
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(

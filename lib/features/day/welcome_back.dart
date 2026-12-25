@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'light_day_sheet.dart' show showLightDaySheet;
+import '../../core/app_sheet.dart';
 
 const _lastOpenKey = 'last.open';
 
@@ -28,7 +29,7 @@ Future<bool> maybeWelcomeBack(BuildContext context, WidgetRef ref) async {
   if (away < 3 || !context.mounted) return false;
   final name = ref.read(appDataProvider).profile?.name ?? '';
   final today = ref.read(todayProvider);
-  final light = await showModalBottomSheet<bool>(
+  final light = await showAppSheet<bool>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) {

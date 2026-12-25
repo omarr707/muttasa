@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/plus.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// ما يحصل عليه المشترك. الأساس يبقى مجاني.
 const _features = [
@@ -59,7 +60,8 @@ const _features = [
 final _free =
     'الجدول والصلاة والدوام والنوم والماء والأدوية مع تذكيرها، '
     'و${FreeLimit.habits.max} عادات، وهدف واحد، وقائمة تسوّق وحدة، '
-    'و${FreeLimit.people.max} أشخاص، وإحصائيات الأسبوع، وسجلّات آخر $freeLogDays يوم.';
+    'و${FreeLimit.people.max} أشخاص، ومجموعة مشاركة وحدة لين ${FreeLimit.groupSize.max} أشخاص (والانضمام لمجموعات غيرك مجاني)، '
+    'وإحصائيات الأسبوع، وسجلّات آخر $freeLogDays يوم.';
 
 /// السجلّات المجانية: آخر 30 يوم.
 const freeLogDays = 30;
@@ -69,7 +71,10 @@ enum FreeLimit {
   habits(5, 'عادات', 'عادة'),
   goals(1, 'هدف واحد', 'هدف'),
   shopLists(1, 'قائمة تسوّق وحدة', 'قائمة'),
-  people(5, 'أشخاص', 'شخص');
+  people(5, 'أشخاص', 'شخص'),
+  // الانضمام بدعوة مجاني دايمًا؛ الحد على إنشاء المجموعات وحجمها (umar 2026-12-25).
+  groups(1, 'مجموعة وحدة تنشئها', 'مجموعة'),
+  groupSize(6, 'أشخاص في مجموعتك', 'شخص');
 
   const FreeLimit(this.max, this.label, this.one);
   final int max;
@@ -88,12 +93,15 @@ Future<bool> withinFreeLimit(
   final ctrl = ref.read(appDataProvider.notifier);
   await ctrl.setMeta(plusLimitKey, DateTime.now().toIso8601String());
   if (!context.mounted) return false;
-  final go = await showModalBottomSheet<bool>(
+  final go = await showAppSheet<bool>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) {
       final c = ctx.c;
-      final n = l == FreeLimit.goals || l == FreeLimit.shopLists
+      final n =
+          l == FreeLimit.goals ||
+              l == FreeLimit.shopLists ||
+              l == FreeLimit.groups
           ? l.label
           : '${l.max} ${l.label}';
       return SafeArea(
@@ -321,16 +329,16 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                   plan(
                     yearly: true,
                     title: 'سنوي',
-                    price: s.yearly?.price ?? '99.99 ر.س',
-                    note: 'يعني 8.33 ر.س بالشهر',
-                    badge: 'وفّر 44٪',
+                    price: s.yearly?.price ?? '119.99 ر.س',
+                    note: nums('أول سنة بخصم 33٪'),
+                    badge: 'عرض الأوائل',
                   ),
                   const SizedBox(width: 10),
                   plan(
                     yearly: false,
                     title: 'شهري',
                     price: s.monthly?.price ?? '14.99 ر.س',
-                    note: 'تلغي متى ما بغيت',
+                    note: nums('أول 7 أيام مجانًا'),
                   ),
                 ],
               ),
@@ -348,7 +356,9 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                 const Center(child: LogoLoader(size: 36))
               else
                 PrimaryButton(
-                  label: 'جرّب ${nums(7)} أيام مجانًا',
+                  label: _yearly
+                      ? nums('اشترك بخصم 33٪ أول سنة')
+                      : 'جرّب ${nums(7)} أيام مجانًا',
                   onPressed: pick == null ? null : () => ctrl.buy(pick),
                 ),
               const SizedBox(height: 8),
@@ -356,7 +366,9 @@ class _PlusPageState extends ConsumerState<PlusPage> {
                 !s.storeOk && !s.loading
                     ? 'الاشتراك يفتح قريبًا في المتجر.'
                     : nums(
-                        'بعد ${nums(7)} أيام يتجدد تلقائيًا ${_yearly ? 'كل سنة' : 'كل شهر'}. تلغيه من إعدادات حسابك في Apple قبل نهاية التجربة وما ينخصم شي.',
+                        _yearly
+                            ? 'أول سنة بسعر العرض، وبعدها يتجدد تلقائيًا كل سنة بالسعر العادي. تلغيه متى ما بغيت من إعدادات حسابك في Apple.'
+                            : 'بعد 7 أيام يتجدد تلقائيًا كل شهر. تلغيه من إعدادات حسابك في Apple قبل نهاية التجربة وما ينخصم شي.',
                       ),
                 textAlign: TextAlign.center,
                 style: T.micro.copyWith(color: c.muted),

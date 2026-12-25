@@ -17,6 +17,7 @@ import '../../data/library.dart' show libraryEntries;
 import '../routine/labels.dart' show recurrenceLabel;
 import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show editRuleConfig;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «سيارتي»: الصفحة، وأوراق الإدخال، وبطاقة يومي.
@@ -89,7 +90,7 @@ Future<void> showCarSetup(BuildContext context, WidgetRef ref) {
   final name = TextEditingController(text: car?.name ?? 'سيارتي');
   final km = TextEditingController(text: car?.km?.toString() ?? '');
   var per = car?.perMonth ?? 1500;
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -155,7 +156,7 @@ Future<void> showKmSheet(BuildContext context, WidgetRef ref) {
   if (car == null) return showCarSetup(context, ref);
   final today = ref.read(todayProvider);
   final km = TextEditingController();
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -202,7 +203,7 @@ Future<void> showCarDoneSheet(
   final cost = TextEditingController();
   final place = TextEditingController();
   var date = today;
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -313,7 +314,7 @@ Future<void> showCarTaskSheet(
   var expires = task.expires;
   var on = task.on;
   final today = ref.read(todayProvider);
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -591,8 +592,8 @@ class _WashRow extends ConsumerWidget {
         .firstOrNull;
     final cfg = rule?.config;
     Future<void> edit() async {
-      final initial = cfg ??
-          libraryEntries.firstWhere((e) => e.key == 'car:wash').build();
+      final initial =
+          cfg ?? libraryEntries.firstWhere((e) => e.key == 'car:wash').build();
       final next = await editRuleConfig(
         context,
         initial,

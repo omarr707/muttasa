@@ -23,6 +23,7 @@ import 'occasion.dart' show OccasionDetails, deleteOccasion, isOccasionItem;
 import 'series.dart' show deleteMaybeSeries;
 import 'sleep_now.dart' show showSleepNowSheet;
 import 'wake_reflow.dart' show expectedArriveReason, hasRealArrive;
+import '../../core/app_sheet.dart';
 
 class _Action {
   const _Action(this.icon, this.label, this.run, {this.danger = false});
@@ -324,9 +325,7 @@ Future<void> showItemSheet(
             context,
             ref,
             i.oneOffId!,
-            remove: isOccasionItem(i)
-                ? (id) => deleteOccasion(ref, id)
-                : null,
+            remove: isOccasionItem(i) ? (id) => deleteOccasion(ref, id) : null,
           ),
           danger: true,
         ),
@@ -400,7 +399,7 @@ Future<void> showItemSheet(
     );
   }
 
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -555,7 +554,7 @@ Future<void> showPostponeSheet(
       : null;
   final recurring =
       i.ruleKey != null && i.oneOffId == null && i.carriedFrom == null;
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) => SafeArea(
@@ -719,7 +718,7 @@ Future<void> moveItemTo(
     await ctrl.moveOnce(date, i, t);
     return;
   }
-  final scope = await showModalBottomSheet<String>(
+  final scope = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) => SafeArea(
@@ -764,7 +763,7 @@ Future<Map<String, int>?> askReflow(
   final r = reflowAfter(plan, item, start);
   if (!r.needed) return const {};
   final names = r.overlapped.map((x) => '«${x.title}»').take(3).join('، ');
-  final choice = await showModalBottomSheet<String>(
+  final choice = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) => SafeArea(

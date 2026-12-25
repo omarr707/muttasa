@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import 'theme.dart';
 import 'widgets.dart';
+import 'app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // الأدوات الموحّدة: نفس الشكل في كل التطبيق.
@@ -347,7 +348,7 @@ Future<int?> pickDuration(
   String? subtitle,
 }) {
   var v = initial;
-  return showModalBottomSheet<int>(
+  return showAppSheet<int>(
     useRootNavigator: true,
     isScrollControlled: true,
     context: context,
@@ -415,7 +416,9 @@ class DayChooser extends StatelessWidget {
         ),
         OptionTile(
           label: other
-              ? nums('${arabicWeekdays[value.weekday]} ${value.day}/${value.month}')
+              ? nums(
+                  '${arabicWeekdays[value.weekday]} ${value.day}/${value.month}',
+                )
               : 'يوم ثاني',
           icon: other ? null : Icons.calendar_month_outlined,
           selected: other,
@@ -449,11 +452,12 @@ Future<Day?> pickDay(
   final today = from;
   final lo = first ?? from;
   final hi = last ?? from.add(days - 1);
-  final start = initial ?? (today.isAfter(hi) ? hi : (today.isBefore(lo) ? lo : today));
+  final start =
+      initial ?? (today.isAfter(hi) ? hi : (today.isBefore(lo) ? lo : today));
   var month = Day(start.year, start.month, 1);
   final longRange = hi.difference(lo) > 400;
   final pastOnly = !hi.isAfter(today);
-  return showModalBottomSheet<Day>(
+  return showAppSheet<Day>(
     useRootNavigator: true,
     isScrollControlled: true,
     context: context,
@@ -478,6 +482,7 @@ Future<Day?> pickDay(
           if (d.isAfter(hiM)) d = hiM;
           return d;
         }
+
         bool inRange(Day d) => !d.isBefore(lo) && !d.isAfter(hi);
         final friday = today.add((DateTime.friday - today.weekday) % 7);
         final shortcuts = <(String, Day)>[
@@ -488,8 +493,10 @@ Future<Day?> pickDay(
           ] else ...[
             ('اليوم', today),
             ('بكرة', today.next),
-            (friday == today ? 'الجمعة الجاية' : 'الجمعة',
-                friday == today ? today.add(7) : friday),
+            (
+              friday == today ? 'الجمعة الجاية' : 'الجمعة',
+              friday == today ? today.add(7) : friday,
+            ),
           ],
         ].where((x) => inRange(x.$2)).toList();
         Widget dayCell(Day d) {
@@ -520,7 +527,9 @@ Future<Day?> pickDay(
                     fontSize: 14,
                     color: sel
                         ? c.onAccent
-                        : (ok ? (isToday ? c.accent : c.ink) : c.muted.withValues(alpha: .45)),
+                        : (ok
+                              ? (isToday ? c.accent : c.ink)
+                              : c.muted.withValues(alpha: .45)),
                     fontWeight: sel || isToday
                         ? FontWeight.w600
                         : FontWeight.w400,
@@ -577,7 +586,9 @@ Future<Day?> pickDay(
                     ),
                     IconButton(
                       tooltip: 'الشهر الجاي',
-                      onPressed: canNext ? () => set(() => month = nextMonth) : null,
+                      onPressed: canNext
+                          ? () => set(() => month = nextMonth)
+                          : null,
                       icon: const Icon(Icons.chevron_left),
                     ),
                     if (longRange)
@@ -611,7 +622,9 @@ Future<Day?> pickDay(
                         for (final d in cells.skip(r).take(7))
                           Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
                               child: dayCell(d),
                             ),
                           ),

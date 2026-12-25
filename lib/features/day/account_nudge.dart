@@ -7,6 +7,7 @@ import '../../services/cloud/cloud.dart';
 import '../../state/providers.dart';
 import '../settings/account_page.dart';
 import '../settings/settings_screen.dart' show pushPage;
+import '../../core/app_sheet.dart';
 
 const _nudgedKey = 'account.nudged';
 
@@ -21,7 +22,7 @@ Future<bool> maybeAccountNudge(BuildContext context, WidgetRef ref) async {
   if (DateTime.now().difference(prof.joinedAt).inDays < 7) return false;
   await ref.read(appDataProvider.notifier).setMeta(_nudgedKey, '1');
   if (!context.mounted) return false;
-  final save = await showModalBottomSheet<bool>(
+  final save = await showAppSheet<bool>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) {

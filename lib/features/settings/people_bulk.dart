@@ -11,6 +11,7 @@ import '../../state/providers.dart';
 import 'contact_plan.dart';
 import 'plus_page.dart' show FreeLimit, withinFreeLimit;
 import 'settings_screen.dart' show pushPage;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // إضافة كذا شخص مرة وحدة (مثل الواتساب): تختارهم من جهات الاتصال
@@ -126,7 +127,7 @@ class _AddPeoplePageState extends ConsumerState<AddPeoplePage> {
 
   Future<void> _relationFor(int? index) async {
     final cur = index == null ? null : _drafts[index].relation;
-    final r = await showModalBottomSheet<Relation>(
+    final r = await showAppSheet<Relation>(
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(

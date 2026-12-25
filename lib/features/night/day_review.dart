@@ -14,6 +14,7 @@ import '../day/water_sheet.dart' show fmtLiters;
 import '../routine/study.dart' show isStudyItem;
 import '../../data/repository.dart' show AppData;
 import 'night_page.dart' show NightInk;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «راجع يومي»: خيار في صفحة الليل، مو إجبار. يعرض كل عناصر اليوم اللي
@@ -148,9 +149,7 @@ List<DayNumber> dayNumbersOf(DayPlan plan, AppData data) {
       if (suddenOcc(i)) i.title.replaceFirst('مناسبة · ', ''),
   ];
   if (occ.isNotEmpty) {
-    out.add(
-      DayNumber(Icons.celebration_outlined, 'المناسبات', occ.join('، ')),
-    );
+    out.add(DayNumber(Icons.celebration_outlined, 'المناسبات', occ.join('، ')));
   }
   // «صار شي»: غير الدواء والمناسبات.
   final sudden = [
@@ -164,7 +163,7 @@ List<DayNumber> dayNumbersOf(DayPlan plan, AppData data) {
 }
 
 Future<void> showDayReview(BuildContext context, Day date) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

@@ -110,7 +110,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
     // 1) الصفحات.
     final pages = <(String, IconData, Future<void> Function(BuildContext))>[
-      ('الإعدادات', Icons.settings_outlined, (c) async => _route(c, '/settings')),
+      (
+        'الإعدادات',
+        Icons.settings_outlined,
+        (c) async => _route(c, '/settings'),
+      ),
       ('ملفي وحسابك', Icons.person_outline, (c) async => _route(c, '/profile')),
       (
         'التواصل والناس',

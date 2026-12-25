@@ -6,11 +6,12 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// «يوم خفيف»: يعرض الثابت اللي يبقى، ويقترح تأجيل المرن. المستخدم يغيّر
 /// أي اقتراح (خلّه / المساء / بكرة) ثم يطبّق.
 Future<void> showLightDaySheet(BuildContext context, WidgetRef ref, Day date) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -182,7 +183,7 @@ int reviewDayOf(WidgetRef ref) =>
 String reviewDoneKey(Day today) => 'review:${today.weekStart.key}';
 
 Future<void> showWeeklyReview(BuildContext context, WidgetRef ref) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muttasa/core/widgets.dart' show MCard;
 import 'package:muttasa/app.dart';
 import 'package:muttasa/features/day/notification_open.dart';
 import 'package:muttasa/features/settings/people_bulk.dart';
@@ -390,6 +391,9 @@ void main() {
   setUpAll(() async {
     tzdata.initializeTimeZones();
     await loadFonts();
+    if (storeShotMode != null) {
+      goldenFileComparator = _StoreShotComparator(storeShotMode!);
+    }
   });
 
   Future<void> pumpApp(
@@ -402,8 +406,9 @@ void main() {
     GroupsRemote? groups,
     List<Override> extra = const [],
   }) async {
-    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
-    tester.view.devicePixelRatio = 2;
+    final shot = storeShotSize();
+    tester.view.physicalSize = shot.$1 * shot.$2;
+    tester.view.devicePixelRatio = shot.$2;
     tester.platformDispatcher.platformBrightnessTestValue = brightness;
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
@@ -963,7 +968,7 @@ void main() {
     await tester.tap(find.text('تمّ').last);
     await tester.pumpAndSettle();
     // نقفل «صار شي».
-    await tester.tapAt(const Offset(200, 40));
+    await closeSheet(tester);
     await tester.pumpAndSettle();
 
     final review = find.text('افتحها');
@@ -971,7 +976,7 @@ void main() {
       await tester.tap(review.first);
       await tester.pumpAndSettle();
       await shot(tester, 'weekly_review');
-      await tester.tapAt(const Offset(200, 40));
+      await closeSheet(tester);
       await tester.pumpAndSettle();
     }
 
@@ -981,7 +986,7 @@ void main() {
     await tester.tap(find.text('يوم خفيف'));
     await tester.pumpAndSettle();
     await shot(tester, 'light_day');
-    await tester.tapAt(const Offset(200, 40));
+    await closeSheet(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('روتيني').last);
@@ -1090,7 +1095,7 @@ void main() {
     await tester.tap(find.textContaining('راجع').first);
     await tester.pumpAndSettle();
     await shot(tester, 'missed_sheet');
-    await tester.tapAt(const Offset(200, 40));
+    await closeSheet(tester);
     await tester.pumpAndSettle();
     await openSudden(tester);
     await tester.longPress(find.text('ماء').last);
@@ -1744,6 +1749,8 @@ void main() {
     await tester.tap(find.text('مُتَّسَع بلس').first);
     await tester.pumpAndSettle();
     await shot(tester, 'rv_plus');
+    await scrollTo(tester, 'عرض الأوائل');
+    await shot(tester, 'rv_plus_plans');
     await back(tester);
     await tester.scrollUntilVisible(
       find.text('حسابك والمزامنة'),
@@ -2194,6 +2201,40 @@ void main() {
             by: 'w',
             at: DateTime(2026, 11, 18, 9),
           ),
+          SharedItem(
+            id: 'i6-rota-0000000',
+            groupId: 'g1',
+            kind: SharedKind.rota,
+            payload: {
+              'title': 'غسيل الصحون',
+              'days': const [1, 2, 3, 4, 5, 6, 7],
+              'start': 21 * 60,
+              'dur': 20,
+              'who': const ['me', 'k'],
+              'from': today.key,
+            },
+            by: 'me',
+            at: DateTime(2026, 11, 25, 20),
+          ),
+          SharedItem(
+            id: 'i7-poll-0000000',
+            groupId: 'g1',
+            kind: SharedKind.poll,
+            payload: const {
+              'q': 'وين نتعشى الخميس؟',
+              'o': ['البيت', 'مطعم', 'عند الوالدة'],
+            },
+            by: 'k',
+            at: DateTime(2026, 11, 26, 11),
+          ),
+          SharedItem(
+            id: 'i8-comment-0000',
+            groupId: 'g1',
+            kind: SharedKind.comment,
+            payload: const {'on': 'i3-event-000000', 'text': 'بنجي الساعة 1'},
+            by: 'k',
+            at: DateTime(2026, 11, 26, 9, 30),
+          ),
         ],
         responses: const [
           SharedResponse(
@@ -2222,38 +2263,94 @@ void main() {
         ],
       );
     await pumpApp(tester, groups: fake);
-    // «مشاركة» أيقونة فوق في «يومي».
+    // «مشاركة» أيقونة فوق في «يومي»: المجموعات مثل محادثات الواتساب.
     await toTop(tester);
     await tester.tap(find.byTooltip('مشاركة'));
     await tester.pumpAndSettle();
-    expect(find.text('مجموعاتك'), findsOneWidget);
+    expect(find.byTooltip('مجموعة جديدة'), findsOneWidget);
+    expect(find.textContaining('خالد: تصويت'), findsOneWidget);
     await shot(tester, 'share_home');
+    // «+» فوق: مجموعة جديدة أو كود.
+    await tester.tap(find.byTooltip('مجموعة جديدة'));
+    await tester.pumpAndSettle();
+    expect(find.text('عندي كود: انضم لمجموعة'), findsOneWidget);
+    await shot(tester, 'share_new');
+    await tester.tap(find.byTooltip('سكّر'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('بيتنا'));
     await tester.pumpAndSettle();
     await shot(tester, 'share_group');
-    // المناسبات: «بحضر» تدخل يومي.
-    await tester.tap(find.text('المناسبات'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('بيحضر: أم خالد'), findsOneWidget);
-    await tester.tap(find.text('بحضر'));
-    await tester.pumpAndSettle();
     final ctx = tester.element(find.byType(MaterialApp).first);
     var data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    // جدول الأدوار: دوري اليوم دخل يومي.
+    expect(
+      data.oneOffs.where(
+        (o) => o.title == 'غسيل الصحون (دورك)' && o.date == today,
+      ),
+      hasLength(1),
+    );
+    expect(data.meta[groupSeenKey('g1')], isNotNull);
+    // التصويت: لمسة على خيار.
+    await tester.tap(find.text('مطعم'));
+    await tester.pumpAndSettle();
+    expect(fake.responses['i7-poll-0000000'], 'vote');
+    expect(fake.values['i7-poll-0000000'], {'o': 1});
+    // المناسبة: «بحضر» تدخل يومي، وتعليقها تحتها.
+    await tester.dragUntilVisible(
+      find.text('بحضر'),
+      find.byType(Scrollable).last,
+      const Offset(0, 200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('بنجي الساعة 1'), findsOneWidget);
+    await tester.tap(find.text('بحضر'));
+    await tester.pumpAndSettle();
+    data = ProviderScope.containerOf(ctx).read(appDataProvider);
     expect(fake.responses['i3-event-000000'], 'going');
     final ev = data.oneOffs.where((o) => o.title == 'غدا عند الوالدة');
     expect(ev.single.date, today.add(1));
     expect(ev.single.start, 13 * 60);
-    await tester.tap(find.byType(BackButton).last);
-    await tester.pumpAndSettle();
     // الطلب: «تمّ».
-    await tester.tap(find.text('طلبات البيت'));
+    await tester.dragUntilVisible(
+      find.text('جيب الحليب'),
+      find.byType(Scrollable).last,
+      const Offset(0, 200),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('جيب الحليب'));
+    final req = find
+        .ancestor(of: find.text('جيب الحليب'), matching: find.byType(MCard))
+        .first;
+    expect(
+      find.descendant(of: req, matching: find.text('بانتظار أحد')),
+      findsOneWidget,
+    );
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: req, matching: find.text('عليّ')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: req, matching: find.text('عليك')),
+      findsOneWidget,
+    );
+    await tester.tap(find.descendant(of: req, matching: find.text('تمّ')));
     await tester.pumpAndSettle();
     expect(fake.done, contains('i1-request-0000'));
-    await tester.tap(find.byType(BackButton).last);
+    // تعليق على بطاقة.
+    await tester.tap(find.text('علّق').hitTestable().first);
     await tester.pumpAndSettle();
-    // المقاضي: إضافة سريعة، اقتراح + كتابة، وإرسال مرة وحدة.
+    await tester.enterText(find.byType(TextField).last, 'تمام');
+    await tester.tap(find.text('أرسل'));
+    await tester.pumpAndSettle();
+    expect(fake.added.last.$1, SharedKind.comment);
+    expect(fake.added.last.$2['text'], 'تمام');
+    // المقاضي: بطاقة وحدة تفتح القائمة، وإضافة سريعة.
+    await tester.dragUntilVisible(
+      find.text('المقاضي'),
+      find.byType(Scrollable).last,
+      const Offset(0, -200),
+    );
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('المقاضي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('+ أضف أغراض'));
@@ -2266,13 +2363,25 @@ void main() {
     await shot(tester, 'share_quick_add');
     await tester.tap(find.textContaining('أرسل'));
     await tester.pumpAndSettle();
-    expect([for (final (_, p) in fake.added) p['text']], ['حليب', 'رز بسمتي']);
+    expect(
+      [
+        for (final (k, p) in fake.added)
+          if (k == SharedKind.shop) p['text'],
+      ],
+      ['حليب', 'رز بسمتي'],
+    );
     expect(find.text('رز بسمتي'), findsOneWidget);
     await shot(tester, 'share_shop');
     await tester.tap(find.byType(BackButton).last);
     await tester.pumpAndSettle();
-    // تحدي سوا: انضم، وينحسب من سجلاتي.
-    await tester.tap(find.text('التحديات'));
+    // تحدي سوا: انضم من البطاقة نفسها.
+    await tester.dragUntilVisible(
+      find.text('انضم للتحدي'),
+      find.byType(Scrollable).last,
+      const Offset(0, 200),
+    );
+    await tester.ensureVisible(find.text('انضم للتحدي'));
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -300));
     await tester.pumpAndSettle();
     await tester.tap(find.text('انضم للتحدي'));
     await tester.pumpAndSettle();
@@ -2282,9 +2391,40 @@ void main() {
     expect(mine.mode, ChallengeMode.coop);
     expect(fake.responses['i4-chall-000000'], 'joined');
     await shot(tester, 'share_challenge');
-    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.dragUntilVisible(
+      find.textContaining('الماء'),
+      find.byType(Scrollable).last,
+      const Offset(0, 200),
+    );
     await tester.pumpAndSettle();
     await shot(tester, 'share_results');
+    // «+» تحت: تصويت جديد.
+    await tester.tap(find.byTooltip('شارك'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'share_actions');
+    await tester.tap(find.text('تصويت'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'نطلب عشاء؟');
+    await tester.enterText(find.byType(TextField).at(1), 'إي');
+    await tester.enterText(find.byType(TextField).at(2), 'لا');
+    await tester.pumpAndSettle();
+    await shot(tester, 'share_poll_form');
+    await tester.tap(find.text('شارك التصويت'));
+    await tester.pumpAndSettle();
+    expect(fake.added.last.$1, SharedKind.poll);
+    expect(fake.added.last.$2['o'], ['إي', 'لا']);
+    // وجدول أدوار.
+    await tester.tap(find.byTooltip('شارك'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('جدول أدوار'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'توصيل المدارس');
+    await tester.pumpAndSettle();
+    await shot(tester, 'share_rota_form');
+    await tester.tap(find.text('شارك الجدول'));
+    await tester.pumpAndSettle();
+    expect(fake.added.last.$1, SharedKind.rota);
+    expect(fake.added.last.$2['who'], ['me', 'w', 'k']);
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -2295,7 +2435,7 @@ void main() {
     await tester.tap(find.byTooltip('مشاركة'));
     await tester.pumpAndSettle();
     await shot(tester, 'share_start');
-    await tester.tap(find.text('البيت'));
+    await tester.tap(find.text('بيتنا'));
     await tester.pumpAndSettle();
     await shot(tester, 'share_setup');
     // ما يبون المقاضي هنا.
@@ -2303,13 +2443,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('أنشئها وادعُ'));
     await tester.pumpAndSettle();
-    expect(fake.features['g2'], {GroupFeature.request, GroupFeature.event});
+    expect(fake.features['g2'], {
+      GroupFeature.request,
+      GroupFeature.event,
+      GroupFeature.rota,
+    });
     expect(find.text('ادعُ أحد'), findsOneWidget);
     await tester.tapAt(const Offset(200, 100));
     await tester.pumpAndSettle();
-    // صفحة المجموعة: الأقسام المختارة بس.
-    expect(find.text('طلبات البيت'), findsOneWidget);
-    expect(find.text('المقاضي'), findsNothing);
+    // داخل المجموعة: فاضية، و«+» تحت فيه أقسامها بس.
+    expect(find.textContaining('ما فيه شي للحين'), findsOneWidget);
+    await tester.tap(find.byTooltip('شارك'));
+    await tester.pumpAndSettle();
+    expect(find.text('طلب'), findsOneWidget);
+    expect(find.text('مقاضي'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 
@@ -2403,17 +2550,17 @@ void main() {
     await tester.tap(find.text('إجراء').first);
     await tester.pumpAndSettle();
     await shot(tester, 'rv_work_action');
-    await tester.tapAt(const Offset(200, 40));
+    await closeSheet(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('صلاة الظهر').last);
     await tester.pumpAndSettle();
     await shot(tester, 'rv_prayer_sheet');
-    await tester.tapAt(const Offset(200, 40));
+    await closeSheet(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('اقترح').first);
     await tester.pumpAndSettle();
     await shot(tester, 'rv_free_time');
-    await tester.tapAt(const Offset(200, 40));
+    await closeSheet(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة'));
     await tester.pumpAndSettle();
@@ -2487,7 +2634,7 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/usage_sudden.png'),
     );
-    await tester.tapAt(const Offset(200, 40));
+    await closeSheet(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إضافة'));
     await tester.pumpAndSettle();
@@ -2592,6 +2739,233 @@ void main() {
     );
     expect(find.textContaining('اشربي ماء'), findsWidgets);
   });
+
+  testWidgets('صار شي: المزيد والبحث، و✕ يسكّر النافذة', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('المزيد'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('المزيد'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('ناسك'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await shot(tester, 'sudden_more');
+    await tester.enterText(find.byType(TextField).last, 'نادي');
+    await tester.pumpAndSettle();
+    expect(find.text('رياضة'), findsOneWidget);
+    await shot(tester, 'sudden_search');
+    await tester.tap(find.byTooltip('سكّر').last);
+    await tester.pumpAndSettle();
+    expect(find.text('وش صار؟'), findsNothing);
+  });
+
+  testWidgets('صار شي: طلعة مع الأصحاب', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('طلعة').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'عشاء مع الشباب');
+    await tester.pumpAndSettle();
+    await shot(tester, 'sudden_outing');
+  });
+
+  testWidgets('مواعيدي: كل اللي مو روتين في تقويم', (tester) async {
+    final base = sample();
+    const d = Day(2026, 11, 26);
+    await pumpApp(
+      tester,
+      data: base.copyWith(
+        oneOffs: [
+          ...base.oneOffs,
+          OneOff(
+            id: 'dent',
+            kind: OneOffKind.event,
+            title: 'موعد الأسنان',
+            date: d.add(1),
+            start: 10 * 60 + 30,
+            duration: 45,
+            note: 'مستشفى الحبيب',
+          ),
+          OneOff(
+            id: 'wed',
+            kind: OneOffKind.event,
+            title: 'زواج ناصر',
+            date: d.add(4),
+            start: 21 * 60,
+            duration: 180,
+            icon: 'occ.wedding',
+            note: 'قاعة الريم',
+          ),
+          OneOff(
+            id: 'cin',
+            kind: OneOffKind.event,
+            title: 'طلعة سينما',
+            date: d.add(1),
+            start: 21 * 60,
+            duration: 150,
+            icon: 'movie',
+          ),
+          OneOff(
+            id: 'rota',
+            kind: OneOffKind.event,
+            title: 'غسيل الصحون (دورك)',
+            date: d.add(1),
+            start: 21 * 60,
+            duration: 20,
+          ),
+        ],
+      ),
+    );
+    await toTop(tester);
+    await tester.tap(find.byTooltip('مواعيدي'));
+    await tester.pumpAndSettle();
+    expect(find.text('زواج سعد'), findsOneWidget);
+    expect(find.text('موعد الأسنان'), findsOneWidget);
+    expect(find.textContaining('(دورك)'), findsNothing);
+    await shot(tester, 'calendar');
+    // يوم بكرة: موعدين.
+    await tester.tap(find.text('27'));
+    await tester.pumpAndSettle();
+    expect(find.text('طلعة سينما'), findsOneWidget);
+    await shot(tester, 'calendar_day');
+    // لمسة على موعد ترجعك ليومه في «يومي».
+    await tester.tap(find.text('موعد الأسنان').first);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    expect(ProviderScope.containerOf(ctx).read(selectedDayProvider), d.add(1));
+  });
+  testWidgets('مشاركة: طلعة بتصويت، تأكيد، وتغيير موعد', (tester) async {
+    final today = const Day(2026, 11, 26);
+    Map<String, Object?> opt(Day d, int s) => {
+      'date': d.key,
+      'start': s,
+      'dur': 150,
+    };
+    final fake = FakeGroups()
+      ..snap = GroupsSnapshot(
+        groups: [
+          const Group(
+            id: 'g1',
+            kind: GroupKind.friends,
+            name: 'الشباب',
+            members: [
+              Member(userId: 'me', name: 'عمر'),
+              Member(userId: 'k', name: 'خالد', owner: true),
+              Member(userId: 's', name: 'سعد'),
+            ],
+          ),
+        ],
+        items: [
+          SharedItem(
+            id: 'e1-event-000000',
+            groupId: 'g1',
+            kind: SharedKind.event,
+            payload: {
+              'text': 'سينما',
+              'opts': [opt(today.add(1), 21 * 60), opt(today.add(2), 20 * 60)],
+              'place': 'الرياض بارك',
+            },
+            by: 'k',
+            at: DateTime(2026, 11, 26, 9),
+          ),
+        ],
+        responses: const [
+          SharedResponse(
+            itemId: 'e1-event-000000',
+            userId: 's',
+            status: 'vote',
+            value: {
+              'o': [0, 1],
+            },
+          ),
+        ],
+      );
+    await pumpApp(tester, groups: fake);
+    await toTop(tester);
+    await tester.tap(find.byTooltip('مشاركة'));
+    await tester.pumpAndSettle();
+    // «بانتظار ردّك» فوق المجموعات.
+    expect(find.textContaining('بانتظار ردّك'), findsWidgets);
+    await tester.tap(find.text('الشباب').first);
+    await tester.pumpAndSettle();
+    expect(find.text('اقتراح طلعة'), findsOneWidget);
+    expect(find.text('ما يناسبني أي موعد'), findsOneWidget);
+    // أختار الموعد الأول، والإضافة التلقائية تبدأ مقفولة.
+    await tester.dragUntilVisible(
+      find.text('ما يناسبني أي موعد'),
+      find.byType(Scrollable).last,
+      const Offset(0, -150),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.check_box_outline_blank).first);
+    await tester.pumpAndSettle();
+    expect(fake.values['e1-event-000000'], {
+      'o': [0],
+    });
+    await tester.tap(find.text('أضف الموعد لي إذا تأكّد أحد اختياراتي'));
+    await tester.pumpAndSettle();
+    expect(fake.values['e1-event-000000'], {
+      'o': [0],
+      'auto': true,
+    });
+    expect(find.textContaining('ينتظر خالد يأكّد'), findsOneWidget);
+    await shot(tester, 'share_outing_vote');
+    // خالد يأكّد الموعد الأول: ينضاف ليومي لحاله لأني اخترته.
+    final ctx = tester.element(find.byType(Scaffold).last);
+    final ctrl = ProviderScope.containerOf(ctx).read(groupsProvider.notifier);
+    final p1 = fake.snap.items.single.payload;
+    fake.patches['e1-event-000000'] = {
+      ...p1,
+      'conf': 0,
+      ...opt(today.add(1), 21 * 60),
+      'rev': 1,
+    };
+    await ctrl.refresh();
+    await tester.pumpAndSettle();
+    var data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    var ev = data.oneOffs.where((o) => o.title == 'سينما').toList();
+    expect(ev.single.date, today.add(1));
+    expect(ev.single.start, 21 * 60);
+    expect(fake.responses['e1-event-000000'], 'going');
+    await ctrl.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('حضورك مؤكد'), findsOneWidget);
+    await shot(tester, 'share_outing_confirmed');
+    // تغيّر الموعد: القديم ينشال من يومي، ويطلب موافقة جديدة.
+    fake.patches['e1-event-000000'] = {
+      ...fake.patches['e1-event-000000']!,
+      ...opt(today.add(2), 22 * 60),
+      'rev': 2,
+      'prev': 'الجمعة 9:00 م',
+    };
+    await ctrl.refresh();
+    await tester.pumpAndSettle();
+    data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    expect(data.oneOffs.where((o) => o.title == 'سينما'), isEmpty);
+    expect(find.text('تغيّر الموعد'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('بحضر الموعد الجديد'),
+      find.byType(Scrollable).last,
+      const Offset(0, -150),
+    );
+    await tester.pumpAndSettle();
+    await shot(tester, 'share_outing_changed');
+    await tester.tap(find.text('بحضر الموعد الجديد'));
+    await tester.pumpAndSettle();
+    data = ProviderScope.containerOf(ctx).read(appDataProvider);
+    ev = data.oneOffs.where((o) => o.title == 'سينما').toList();
+    expect(ev.single.date, today.add(2));
+    expect(ev.single.start, 22 * 60);
+    expect(fake.values['e1-event-000000'], {'rev': 2});
+  });
 }
 
 /// الإعدادات صارت أيقونة ⚙︎ فوق: نفتحها من «روتيني» (يومي ممكن يكون نازل).
@@ -2602,13 +2976,23 @@ Future<void> openSettings(WidgetTester tester) async {
 }
 
 /// سيرفر «بيتنا» وهمي للاختبار.
-class FakeGroups implements GroupsRemote {
+class FakeGroups extends GroupsRemote {
   GroupsSnapshot snap = const GroupsSnapshot();
   final responses = <String, String>{};
+  final values = <String, Map<String, Object?>?>{};
   final done = <String>{};
 
   @override
   String? get myId => 'me';
+
+  final patches = <String, Map<String, Object?>>{};
+  final notified = <(String, String)>[];
+  @override
+  Future<void> updateItem(String itemId, Map<String, Object?> p) async =>
+      patches[itemId] = p;
+  @override
+  Future<void> notify(String itemId, String event) async =>
+      notified.add((itemId, event));
 
   @override
   Future<GroupsSnapshot> fetch() async => GroupsSnapshot(
@@ -2624,9 +3008,9 @@ class FakeGroups implements GroupsRemote {
         ),
     ],
     items: [
-      for (final (k, p) in added)
+      for (final (n, (k, p)) in added.indexed)
         SharedItem(
-          id: 'new-${p['text']}-000000',
+          id: 'new-$n-${p['text']}-000000',
           groupId: 'g1',
           kind: k,
           payload: p,
@@ -2645,12 +3029,26 @@ class FakeGroups implements GroupsRemote {
                 doneBy: 'me',
                 doneAt: DateTime(2026, 11, 26, 10),
               )
+            : patches[i.id] != null
+            ? SharedItem(
+                id: i.id,
+                groupId: i.groupId,
+                kind: i.kind,
+                payload: patches[i.id]!,
+                by: i.by,
+                at: i.at,
+              )
             : i,
     ],
     responses: [
       ...snap.responses,
       for (final e in responses.entries)
-        SharedResponse(itemId: e.key, userId: 'me', status: e.value),
+        SharedResponse(
+          itemId: e.key,
+          userId: 'me',
+          status: e.value,
+          value: values[e.key],
+        ),
     ],
   );
 
@@ -2689,11 +3087,15 @@ class FakeGroups implements GroupsRemote {
     GroupTemplate? template,
   ) async => features[groupId] = f;
   @override
-  Future<void> addItem(
+  Future<String?> addItem(
     String groupId,
     SharedKind kind,
     Map<String, Object?> p,
-  ) async => added.add((kind, p));
+  ) async {
+    added.add((kind, p));
+    return 'new-${added.length - 1}-${p['text']}-000000';
+  }
+
   @override
   Future<void> setDone(String itemId, bool d) async =>
       d ? done.add(itemId) : done.remove(itemId);
@@ -2704,5 +3106,43 @@ class FakeGroups implements GroupsRemote {
     String itemId,
     String status, [
     Map<String, Object?>? value,
-  ]) async => responses[itemId] = status;
+  ]) async {
+    responses[itemId] = status;
+    values[itemId] = value;
+  }
+}
+
+/// صور المتجر: `STORE_SHOT=phone` (1320×2868) أو `STORE_SHOT=ipad`
+/// (2064×2752) يرسم نفس الشاشات بمقاس الجهاز ويحفظها في build/store/
+/// بدل مقارنتها بالصور المرجعية.
+final String? storeShotMode = Platform.environment['STORE_SHOT'];
+
+(Size, double) storeShotSize() => switch (storeShotMode) {
+  'phone' => (const Size(440, 956), 3.0),
+  'ipad' => (const Size(825.6, 1100.8), 2.5),
+  _ => (const Size(390, 844), 2.0),
+};
+
+class _StoreShotComparator extends GoldenFileComparator {
+  _StoreShotComparator(this.mode);
+  final String mode;
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    await update(golden, imageBytes);
+    return true;
+  }
+
+  @override
+  Future<void> update(Uri golden, Uint8List imageBytes) async {
+    final f = File('build/store/$mode/${golden.pathSegments.last}');
+    await f.create(recursive: true);
+    await f.writeAsBytes(imageBytes);
+  }
+}
+
+/// يسكّر الورقة من ✕ (الضغط فوق صار يوصل لأيقونات الشريط العلوي).
+Future<void> closeSheet(WidgetTester tester) async {
+  final x = find.byTooltip('سكّر');
+  if (x.evaluate().isNotEmpty) await tester.tap(x.last);
 }

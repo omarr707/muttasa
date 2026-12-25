@@ -20,6 +20,7 @@ import '../settings/account_page.dart';
 import '../settings/plus_page.dart' show PlusPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'week_summary.dart' show insightsOf;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «المحلّل»: Claude يقرأ أرقام أسبوعك المجمّعة (بموافقتك) ويطلع 3 ملاحظات
@@ -158,7 +159,7 @@ class _AnalystCardState extends ConsumerState<AnalystCard> {
   String? _error;
 
   Future<bool> _consent() async {
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showAppSheet<bool>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

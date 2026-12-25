@@ -12,6 +12,7 @@ import '../../core/widgets.dart';
 import '../../services/cloud/cloud.dart';
 import '../../state/providers.dart';
 import 'settings_screen.dart' show SettingsPage;
+import '../../core/app_sheet.dart';
 
 /// «حسابك والمزامنة»: اختياري. بدونه التطبيق يشتغل مثل ما هو على جهازك.
 class AccountPage extends ConsumerWidget {
@@ -251,7 +252,7 @@ class AccountPage extends ConsumerWidget {
     bool restore = false,
     bool pop = true,
   }) async {
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showAppSheet<bool>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

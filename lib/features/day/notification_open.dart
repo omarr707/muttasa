@@ -13,6 +13,7 @@ import 'item_sheet.dart' show showItemSheet;
 import 'move_sheet.dart' show showMoveDialog;
 import 'night.dart' show showJournalSheet;
 import 'water_sheet.dart' show showWaterSheet;
+import '../../core/app_sheet.dart';
 
 /// ضغطة الإشعار تفتح الشي نفسه بخياره السريع: الدواء «أخذته»، الماء
 /// والحركة والتنفّس نوافذها، وأي عنصر ثاني ورقته («تمّ»، «بعد ساعة»…).
@@ -75,7 +76,7 @@ Future<void> showLineDoneSheet(
   WidgetRef ref,
   Day date,
   ReminderLine line,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   context: context,
   useRootNavigator: true,
   builder: (ctx) {

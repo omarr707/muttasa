@@ -13,6 +13,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/notifications.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «أدويتي»: تذكير وتسجيل فقط. ما نقترح جرعة ولا وقت، وإذا فات يُسجّل «فات».
@@ -273,7 +274,7 @@ Future<void> showMedSheet(
   WidgetRef ref,
   Day date,
   int minute,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,
@@ -1004,7 +1005,7 @@ class _MedEditorState extends State<MedEditor> {
 
   Future<void> _pickTime(int k) async {
     final cur = m.times[k];
-    final picked = await showModalBottomSheet<MedTime>(
+    final picked = await showAppSheet<MedTime>(
       context: context,
       useRootNavigator: true,
       builder: (ctx) => SafeArea(

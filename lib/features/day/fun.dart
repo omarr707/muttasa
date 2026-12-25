@@ -7,6 +7,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// الترفيه: أفلام، مسلسلات، ألعاب. وقت لك تحدده أنت، ما يدخل في الإنجاز.
 bool isFun(PlanItem i) => i.category == 'fun';
@@ -36,7 +37,7 @@ const _types = [
 ];
 
 Future<void> showFunSheet(BuildContext context, WidgetRef ref) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,

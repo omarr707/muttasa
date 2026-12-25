@@ -30,6 +30,7 @@ import 'sleep_now.dart';
 import '../routine/study.dart' show StudyHubPage;
 import 'sudden.dart' show showSuddenSheet;
 import 'occasion.dart' show openOccasionPage, lateNote, NoteBox;
+import '../../core/app_sheet.dart';
 
 enum _Extra {
   list,
@@ -152,7 +153,7 @@ const _rows = [
 
 /// «+ إضافة»: ثلاثة كبار، والباقي صفوف بوصف.
 Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
-  final picked = await showModalBottomSheet<_Tile>(
+  final picked = await showAppSheet<_Tile>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -405,7 +406,7 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     return;
   }
   if (kind == null || !context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

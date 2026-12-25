@@ -10,6 +10,7 @@ import '../../data/defaults.dart';
 import '../../services/calendar.dart';
 import '../../state/providers.dart';
 import 'settings_screen.dart' show SettingsPage, pushPage;
+import '../../core/app_sheet.dart';
 
 // -----------------------------------------------------------------------------
 // رمضان والعيد
@@ -392,7 +393,7 @@ class _ModeEditorState extends ConsumerState<ModeEditor> {
 
   Future<void> _pickPlace() async {
     final defaults = ref.read(defaultsProvider);
-    final picked = await showModalBottomSheet<(Country, City)>(
+    final picked = await showAppSheet<(Country, City)>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,

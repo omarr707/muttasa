@@ -5,6 +5,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/pickers.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «ذكّرني قبلها»: لأي شي له يوم (موعد، مهمة، حلاقة، غسيل سيارة، تجديد جواز).
@@ -76,7 +77,7 @@ Future<void> showRemindBeforeSheet(
 ) async {
   final key = beforeKeyOf(i);
   final cur = beforeDaysOf(ref.read(appDataProvider).meta, key);
-  final v = await showModalBottomSheet<int>(
+  final v = await showAppSheet<int>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) => SafeArea(
@@ -111,10 +112,7 @@ Future<void> showRemindBeforeSheet(
   if (v == null) return;
   await setBeforeDays(ref, key, v);
   if (context.mounted) {
-    toast(
-      context,
-      v == 0 ? 'بدون تذكير مسبق' : 'نذكّرك ${beforeLabel(v)}',
-    );
+    toast(context, v == 0 ? 'بدون تذكير مسبق' : 'نذكّرك ${beforeLabel(v)}');
   }
 }
 

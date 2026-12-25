@@ -4,12 +4,17 @@ import 'features/day/sudden.dart' show showSuddenSheet;
 import 'services/badge.dart';
 import 'services/live_activity.dart';
 import 'services/shortcuts.dart';
+import 'services/push.dart';
+import 'features/home/groups.dart' show inviteCodeOf, groupsProvider;
+import 'features/home/sharing_page.dart' show handleInviteLink, openSharedItem;
 import 'features/progress/plus_offer.dart' show plusNotifications;
 import 'features/car/car_model.dart' show carNotifications;
 import 'features/day/remind_before.dart' show beforeNotifications;
 import 'features/day/sleep_now.dart' show sleepNowOf;
 import 'features/day/parent_frame.dart' show isContainer;
 import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +52,8 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     with WidgetsBindingObserver {
   Timer? _debounce;
   StreamSubscription<NotificationTap>? _taps;
+  StreamSubscription<Uri>? _links;
+  StreamSubscription<Map<String, String>>? _pushTaps;
 
   /// وضع توفير البطارية: نوقف حركة الرسومات لحالها.
   bool _saver = false;
@@ -79,6 +86,44 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => LiveActivity.sync(ref.read(appDataProvider)),
       );
+      _startLinks();
+    }
+  }
+
+  /// رابط دعوة (muttasa.app/j/?c=…) وإشعارات المجموعات: تفتح البطاقة.
+  Future<void> _startLinks() async {
+    PushService.instance.start();
+    _pushTaps = PushService.instance.taps.stream.listen(_openPush);
+    try {
+      final links = AppLinks();
+      _links = links.uriLinkStream.listen(_openLink);
+    } catch (_) {}
+    final launch = await PushService.instance.launchTap();
+    if (launch != null) unawaited(_openPush(launch));
+  }
+
+  Future<BuildContext?> _rootContext() async {
+    final router = ref.read(routerProvider);
+    router.go('/day');
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final nav = router.routerDelegate.navigatorKey.currentContext;
+    return nav != null && nav.mounted ? nav : null;
+  }
+
+  Future<void> _openLink(Uri uri) async {
+    // روابطنا بس (مو رجوع تسجيل الدخول من قوقل مثلًا).
+    if (uri.host != 'muttasa.app' && uri.scheme != 'muttasa') return;
+    final code = inviteCodeOf(uri.toString());
+    if (code == null || !ref.read(appDataProvider).onboarded) return;
+    final nav = await _rootContext();
+    if (nav != null && nav.mounted) await handleInviteLink(nav, ref, code);
+  }
+
+  Future<void> _openPush(Map<String, String> p) async {
+    final nav = await _rootContext();
+    if (nav != null && nav.mounted) {
+      await openSharedItem(nav, ref, p['group']!, p['item']);
     }
   }
 
@@ -117,6 +162,8 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _taps?.cancel();
+    _links?.cancel();
+    _pushTaps?.cancel();
     super.dispose();
   }
 
@@ -124,7 +171,10 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) _pausedAt = DateTime.now();
+    if (state == AppLifecycleState.paused) {
+      _pausedAt = DateTime.now();
+      ref.read(groupsProvider.notifier).flushShop();
+    }
     if (state == AppLifecycleState.resumed) {
       if (widget.notifications) _takeLaunchTap();
       _onOpen();
@@ -292,6 +342,7 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
     }
     // يبقي الحساب والمزامنة شغّالة طول ما التطبيق مفتوح.
     ref.watch(cloudProvider.select((c) => c.signedIn));
+    if (widget.notifications) ref.watch(pushSyncProvider);
     final router = ref.watch(routerProvider);
     final s = ref.watch(appDataProvider.select((d) => d.settings));
     useArabicDigits = s.arabicDigits;
