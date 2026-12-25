@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'parent_frame.dart';
+import '../../core/app_sheet.dart';
 
 int _ceil5(int m) => ((m + 4) ~/ 5) * 5;
 
@@ -78,7 +79,7 @@ Future<void> showReorderSheet(
     return;
   }
   final isha = plan.items.where((i) => i.key == 'prayer:isha').firstOrNull;
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

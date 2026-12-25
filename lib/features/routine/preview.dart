@@ -7,6 +7,7 @@ import '../../core/widgets.dart';
 import '../../data/library.dart' show libraryEntries;
 import '../../state/providers.dart';
 import '../settings/plus_page.dart' show FreeLimit, withinFreeLimit;
+import '../../core/app_sheet.dart';
 
 /// التعديلات تذهب إلى مسودة، والجدول الحالي لا يتغير.
 /// عند «احفظ» نولّد الأيام السبعة القادمة بالقواعد القديمة والجديدة ونعرض الفروق.
@@ -67,7 +68,7 @@ Future<bool> saveWithPreview(
     return true;
   }
   if (!context.mounted) return false;
-  final choice = await showModalBottomSheet<String>(
+  final choice = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

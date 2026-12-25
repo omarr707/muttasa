@@ -2598,6 +2598,43 @@ void main() {
     );
     expect(find.textContaining('اشربي ماء'), findsWidgets);
   });
+
+  testWidgets('صار شي: المزيد والبحث، و✕ يسكّر النافذة', (tester) async {
+    await pumpApp(tester, data: withMeds());
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('المزيد'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('المزيد'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('ناسك'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await shot(tester, 'sudden_more');
+    await tester.enterText(find.byType(TextField).last, 'نادي');
+    await tester.pumpAndSettle();
+    expect(find.text('رياضة'), findsOneWidget);
+    await shot(tester, 'sudden_search');
+    await tester.tap(find.byTooltip('سكّر').last);
+    await tester.pumpAndSettle();
+    expect(find.text('وش صار؟'), findsNothing);
+  });
+
+  testWidgets('صار شي: طلعة مع الأصحاب', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('صار شي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('طلعة').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'عشاء مع الشباب');
+    await tester.pumpAndSettle();
+    await shot(tester, 'sudden_outing');
+  });
 }
 
 /// الإعدادات صارت أيقونة ⚙︎ فوق: نفتحها من «روتيني» (يومي ممكن يكون نازل).

@@ -10,6 +10,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// «ترك عادة»: عادتين على الأكثر في نفس الوقت، أكثر من كذا يشتّت.
 const maxQuits = 2;
@@ -102,7 +103,7 @@ Future<void> urgeFor(BuildContext context, WidgetRef ref, Day date) async {
   if (quits.isEmpty) return;
   var q = quits.first;
   if (quits.length > 1) {
-    final picked = await showModalBottomSheet<QuitPlan>(
+    final picked = await showAppSheet<QuitPlan>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(
@@ -1009,7 +1010,7 @@ Future<void> showUrgeSheet(
   QuitPlan q,
   Day date,
 ) async {
-  final slip = await showModalBottomSheet<bool>(
+  final slip = await showAppSheet<bool>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -1251,7 +1252,7 @@ Future<void> showSlipSheet(
   final canEase = q.kind == QuitKind.smoking && q.method == QuitMethod.taper;
   final now = ref.read(nowMinuteProvider);
   final altAt = ((now + 10) ~/ 5) * 5;
-  final ok = await showModalBottomSheet<bool>(
+  final ok = await showAppSheet<bool>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

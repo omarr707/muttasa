@@ -45,10 +45,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/lists', builder: (_, _) => const MyListsScreen()),
       // الإعدادات صفحة فوق (من أيقونة ⚙︎) بدل تبويب.
-      GoRoute(
-        path: '/settings',
-        builder: (_, _) => const SettingsScreen(),
-      ),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/goals', redirect: (_, _) => '/progress'),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),

@@ -25,6 +25,7 @@ import 'plus_page.dart';
 import 'profile_screen.dart' show confirmSignOut;
 import '../../services/plus.dart' show plusUnlockedProvider, testersFree;
 import 'season_screens.dart';
+import '../../core/app_sheet.dart';
 
 void pushPage(BuildContext context, Widget page) {
   // شريط «تراجع» يخص الصفحة اللي قبل؛ ما يلحقك للصفحة الجديدة.
@@ -450,7 +451,7 @@ class PrayerTimesPage extends ConsumerWidget {
               title: 'طريقة الحساب',
               value: p.calcMethod.label,
               onTap: () async {
-                final m = await showModalBottomSheet<CalcMethod>(
+                final m = await showAppSheet<CalcMethod>(
                   useRootNavigator: true,
                   context: context,
                   builder: (ctx) => SafeArea(
@@ -533,7 +534,7 @@ class NotificationsPage extends ConsumerWidget {
       List<int> values,
       String Function(int) label,
       int current,
-    ) => showModalBottomSheet<int>(
+    ) => showAppSheet<int>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(
@@ -1070,7 +1071,7 @@ Future<void> pickCity(
   Defaults defaults,
   UserProfile p,
 ) async {
-  final picked = await showModalBottomSheet<(Country, City)>(
+  final picked = await showAppSheet<(Country, City)>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -1146,7 +1147,7 @@ Future<void> previewNotifications(BuildContext context, WidgetRef ref) {
   final now = ref.read(nowMinuteProvider);
   final s = ref.read(appDataProvider).settings;
   final plan = planNotifications(engine.day(today), s, today: today, now: now);
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -1229,7 +1230,7 @@ Future<void> restoreAuto(BuildContext context, WidgetRef ref) async {
     toast(context, 'ما فيه نسخ تلقائية للحين');
     return;
   }
-  final f = await showModalBottomSheet<File>(
+  final f = await showAppSheet<File>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) => SafeArea(
@@ -1345,23 +1346,22 @@ class _PackRow extends ConsumerWidget {
   }
 }
 
-Future<int?> _pickHours(BuildContext context, int current) =>
-    showModalBottomSheet<int>(
-      useRootNavigator: true,
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Wrap(
-          children: [
-            for (final h in [4, 5, 6, 7, 8, 9])
-              ListTile(
-                title: Text('${nums(h)} ساعات'),
-                trailing: current == h * 60 ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(ctx, h * 60),
-              ),
-          ],
-        ),
-      ),
-    );
+Future<int?> _pickHours(BuildContext context, int current) => showAppSheet<int>(
+  useRootNavigator: true,
+  context: context,
+  builder: (ctx) => SafeArea(
+    child: Wrap(
+      children: [
+        for (final h in [4, 5, 6, 7, 8, 9])
+          ListTile(
+            title: Text('${nums(h)} ساعات'),
+            trailing: current == h * 60 ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.pop(ctx, h * 60),
+          ),
+      ],
+    ),
+  ),
+);
 
 Future<int?> _pickMinutes(BuildContext context, int current) => pickDuration(
   context,

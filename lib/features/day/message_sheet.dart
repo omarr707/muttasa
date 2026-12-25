@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../../services/contact_actions.dart';
 import '../../state/providers.dart';
 import 'occasion.dart' show occMessages, occOf;
+import '../../core/app_sheet.dart';
 
 /// «اختر رسالة»: قوالب حسب العلاقة والمناسبة، تعدّلها بأسلوبك، ثم ترسلها
 /// بنفسك من واتساب أو الرسائل أو تنسخها. لا نرسل شيئًا تلقائيًا.
@@ -52,7 +53,7 @@ Future<void> showMessageSheet(
         ? OccasionKind.wedding
         : OccasionKind.other;
   }
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -89,11 +90,13 @@ class _MessageSheet extends ConsumerStatefulWidget {
 }
 
 class _MessageSheetState extends ConsumerState<_MessageSheet> {
-  late final List<String> _templates = widget.templates ?? messageTemplates(
-    widget.person,
-    widget.item.start,
-    occasion: widget.occasion,
-  );
+  late final List<String> _templates =
+      widget.templates ??
+      messageTemplates(
+        widget.person,
+        widget.item.start,
+        occasion: widget.occasion,
+      );
   late int _picked = 0;
   late final _text = TextEditingController(text: _templates.first);
   bool _sent = false;

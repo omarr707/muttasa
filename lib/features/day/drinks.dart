@@ -7,6 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// أنواع المشروب. الماء بس يدخل في هدف الماء؛ الباقي يتسجّل في يومك.
 const drinkTypes = [
@@ -138,7 +139,7 @@ Future<void> showDrinkEdit(
   var ml = e.ml;
   var minute = e.minute;
   final t = drinkType(e.type);
-  final res = await showModalBottomSheet<String>(
+  final res = await showAppSheet<String>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) => StatefulBuilder(

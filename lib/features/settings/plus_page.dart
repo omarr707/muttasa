@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/plus.dart';
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// ما يحصل عليه المشترك. الأساس يبقى مجاني.
 const _features = [
@@ -88,7 +89,7 @@ Future<bool> withinFreeLimit(
   final ctrl = ref.read(appDataProvider.notifier);
   await ctrl.setMeta(plusLimitKey, DateTime.now().toIso8601String());
   if (!context.mounted) return false;
-  final go = await showModalBottomSheet<bool>(
+  final go = await showAppSheet<bool>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) {

@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart';
+import '../../core/app_sheet.dart';
 
 /// الطريقة من مفتاح السطر: `commute:to:drive`.
 CommuteMode commuteModeOf(String key) =>
@@ -101,7 +102,7 @@ Future<void> showCommuteSheet(
   WidgetRef ref,
   Day date,
   ReminderLine line,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
@@ -246,7 +247,7 @@ Future<(TaskList, ListEntry)?> _pickErrand(
   final all = errandCandidates(
     ref.read(taskListsProvider),
   ).where((x) => !taken.contains((x.$1.id, x.$2.id))).toList();
-  return showModalBottomSheet<(TaskList, ListEntry)>(
+  return showAppSheet<(TaskList, ListEntry)>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,

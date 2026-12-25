@@ -44,16 +44,28 @@ const _library = <MoveTheme, List<_Move>>{
     _Move('ميّل رقبتك يمين ويسار', 'بهدوء، بدون ضغط', _Pose.neck),
     _Move('لفّ كتفيك للخلف', 'ببطء، عشر لفّات', _Pose.shoulders),
     _Move('دخّل ذقنك للخلف', 'وظهرك مستقيم، ثم ارجع', _Pose.nod),
-    _Move('ارفع كتفيك لأذنك ونزّلها', 'ثلاث ثواني فوق، ثم استرخِ', _Pose.shoulders),
+    _Move(
+      'ارفع كتفيك لأذنك ونزّلها',
+      'ثلاث ثواني فوق، ثم استرخِ',
+      _Pose.shoulders,
+    ),
   ],
   MoveTheme.wrists: [
     _Move('لفّ رسغيك', 'دوائر صغيرة للجهتين', _Pose.wrists),
     _Move('افتح أصابعك وسكّرها', 'افردها على الآخر، ثم قبضة', _Pose.fingers),
     _Move('ضمّ كفّيك قدام صدرك', 'ونزّلها شوي لين تحس بالشد', _Pose.palms),
-    _Move('مدّ ذراعك واسحب أصابعك', 'بيدك الثانية، بلطف، ثم بدّل', _Pose.fingers),
+    _Move(
+      'مدّ ذراعك واسحب أصابعك',
+      'بيدك الثانية، بلطف، ثم بدّل',
+      _Pose.fingers,
+    ),
   ],
   MoveTheme.back: [
-    _Move('لفّ جذعك وأنت جالس', 'يدك على ظهر الكرسي، يمين ثم يسار', _Pose.twist),
+    _Move(
+      'لفّ جذعك وأنت جالس',
+      'يدك على ظهر الكرسي، يمين ثم يسار',
+      _Pose.twist,
+    ),
     _Move('ميّل جنبك', 'يد لفوق، ومِل للجهة الثانية', _Pose.side),
     _Move('مدّ ظهرك للأمام', 'يداك على الطاولة، وظهرك مستقيم', _Pose.bend),
     _Move('مدّ ذراعيك لفوق', 'شد جسمك للأعلى ونفَس عميق', _Pose.reach),
@@ -79,7 +91,12 @@ const _library = <MoveTheme, List<_Move>>{
 };
 
 /// موضوع الجلسة: من سطرها في الجدول، وإلا حسب وقتك (داخل الدوام = مكتبية).
-(MoveTheme, bool) _themeFor(WidgetRef ref, Day date, String? lineKey, int seed) {
+(MoveTheme, bool) _themeFor(
+  WidgetRef ref,
+  Day date,
+  String? lineKey,
+  int seed,
+) {
   final plan = ref.read(dayPlanProvider(date));
   final line = lineKey == null
       ? null
@@ -229,9 +246,10 @@ class _MoveDialogState extends ConsumerState<_MoveDialog>
     final still = MediaQuery.of(context).disableAnimations;
     final m = _set[_index];
     final title = switch (_phase) {
-      _Phase.ready => _theme.$2
-          ? 'دقيقتين على مكتبك: ${_theme.$1.label}'
-          : 'دقيقتين حركة: ${_theme.$1.label}',
+      _Phase.ready =>
+        _theme.$2
+            ? 'دقيقتين على مكتبك: ${_theme.$1.label}'
+            : 'دقيقتين حركة: ${_theme.$1.label}',
       _Phase.running => m.title,
       _Phase.done => 'أحسنت، جسمك يشكرك',
     };
@@ -658,16 +676,8 @@ class _MoverPainter extends CustomPainter {
         armL = (195.0, 185.0);
         armR = (165.0, 175.0);
         // الكعبين فوق الأرض.
-        canvas.drawLine(
-          Offset(44, 95 - 5 * t),
-          const Offset(44, 95),
-          thin,
-        );
-        canvas.drawLine(
-          Offset(56, 95 - 5 * t),
-          const Offset(56, 95),
-          thin,
-        );
+        canvas.drawLine(Offset(44, 95 - 5 * t), const Offset(44, 95), thin);
+        canvas.drawLine(Offset(56, 95 - 5 * t), const Offset(56, 95), thin);
       case _Pose.seatedLeg:
         chair();
         hip = const Offset(46, 68);

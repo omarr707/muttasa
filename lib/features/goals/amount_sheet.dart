@@ -5,6 +5,7 @@ import 'package:schedule_core/schedule_core.dart';
 import '../../core/pickers.dart' show toLatinDigits;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/app_sheet.dart';
 
 /// ورقة «كم ادّخرت؟»: مبالغ جاهزة أو مبلغ تكتبه. إدخال يدوي فقط.
 Future<int?> showAmountSheet(
@@ -16,7 +17,7 @@ Future<int?> showAmountSheet(
   final presets = <int>{planned, 100, 250, 500, 1000}.toList()..sort();
   var amount = planned;
   final custom = TextEditingController();
-  return showModalBottomSheet<int>(
+  return showAppSheet<int>(
     useRootNavigator: true,
     isScrollControlled: true,
     context: context,

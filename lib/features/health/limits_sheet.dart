@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'ranges.dart';
+import '../../core/app_sheet.dart';
 
 /// «حدود القراءة»: منظمة الصحة (افتراضي) أو حدود طبيبك للسكر والضغط.
 Future<void> showLimitsSheet(BuildContext context, WidgetRef ref) {
@@ -29,7 +30,7 @@ Future<void> showLimitsSheet(BuildContext context, WidgetRef ref) {
       decoration: InputDecoration(labelText: label, isDense: true),
     ),
   );
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

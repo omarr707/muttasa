@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'drinks.dart';
+import '../../core/app_sheet.dart';
 
 const _amounts = [
   ('فنجان', 150, Icons.coffee_outlined),
@@ -28,7 +29,7 @@ String fmtLiters(int ml) {
 
 /// ورقة الماء: ضغطة على الكمية تسجّلها على طول (القاعدة 2)، و«تراجع» بعدها.
 Future<void> showWaterSheet(BuildContext context, WidgetRef ref, Day date) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -128,7 +129,7 @@ class _WaterSheetState extends ConsumerState<_WaterSheet> {
   Future<void> _goal() async {
     final s = ref.read(appDataProvider).settings;
     var goal = s.waterGoalMl;
-    final v = await showModalBottomSheet<int>(
+    final v = await showAppSheet<int>(
       useRootNavigator: true,
       isScrollControlled: true,
       context: context,

@@ -14,6 +14,7 @@ import '../logs/logs.dart' show seriesIdOf;
 import 'amount_log.dart';
 import '../routine/study.dart' show isStudyItem, showStudyDetails, studySummary;
 import 'meals.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «تمّ» أولًا، والتفاصيل بعدين: بعد ما يتعلّم النشاط منجز يطلع تحته
@@ -167,7 +168,7 @@ Future<void> showMealDetails(
   final kcal = TextEditingController(text: log.kcal?.toString() ?? '');
   var size = log.size;
   final recent = recentFoods(meta);
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     isScrollControlled: true,
     context: context,
@@ -269,7 +270,7 @@ Future<void> showWalkDetails(
     if (l.date == date && l.itemKey == i.key) continue;
     best = best > (l.value2?.round() ?? 0) ? best : (l.value2?.round() ?? 0);
   }
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     isScrollControlled: true,
     context: context,

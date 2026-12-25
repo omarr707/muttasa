@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../logs/logs.dart' show seriesIdOf;
+import '../../core/app_sheet.dart';
 
 /// نوع الكمية اللي تنسجّل مع «تم» (اختياري).
 enum AmountKind {
@@ -65,7 +66,7 @@ Future<void> showAmountLogSheet(
       (kind == AmountKind.minutes || kind == AmountKind.walk
           ? (i.end - i.start).clamp(5, 180)
           : 10);
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     builder: (ctx) => StatefulBuilder(

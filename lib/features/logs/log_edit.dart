@@ -16,6 +16,7 @@ import '../night/day_review.dart' show moodFaces, moodKey, moodLabels;
 import '../shop/shop_model.dart';
 import '../shop/shop_page.dart' show showShopSpendEdit;
 import 'logs.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // تصحيح السجلات اللي ما تجي من بطاقة يومي (الماء، النوم، الدوام، السيارة،
@@ -237,7 +238,7 @@ Future<void> _entries(
   BuildContext context,
   String title,
   List<_Entry> entries,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   builder: (ctx) => Consumer(
@@ -303,7 +304,7 @@ Future<void> _entries(
 
 /// المزاج: نفس الوجوه الخمسة، أو حذف.
 Future<void> _moodSheet(BuildContext context, WidgetRef ref, Day d) =>
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => Consumer(

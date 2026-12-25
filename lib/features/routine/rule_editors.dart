@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../settings/settings_screen.dart' show PrayerTimesPage, pushPage;
 import '../../state/providers.dart';
+import '../../core/app_sheet.dart';
 
 /// يفتح محرر القاعدة المناسب ويعيد الإعداد الجديد، أو null عند الإلغاء.
 Future<RuleConfig?> editRuleConfig(
@@ -1780,7 +1781,7 @@ class _HealthEditorState extends State<_HealthEditor> {
 
   Future<void> _edit([int? index]) async {
     final cur = index == null ? null : _checks[index];
-    final res = await showModalBottomSheet<HealthCheck>(
+    final res = await showAppSheet<HealthCheck>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,

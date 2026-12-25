@@ -17,6 +17,7 @@ import 'account_page.dart';
 import 'plus_page.dart';
 import 'feedback_sheet.dart' show appVersion;
 import 'settings_screen.dart';
+import '../../core/app_sheet.dart';
 
 /// صورة المستخدم (أو أيقونة شخص محايدة) قبل التاريخ في «يومي».
 class ProfileAvatar extends ConsumerWidget {
@@ -87,7 +88,7 @@ class ProfileScreen extends ConsumerWidget {
     UserProfile prof,
   ) async {
     if (prof.photo == null) return _pickPhoto(ref, prof);
-    final pick = await showModalBottomSheet<String>(
+    final pick = await showAppSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(

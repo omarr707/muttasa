@@ -59,6 +59,7 @@ import 'parent_frame.dart';
 import 'reorder_sheet.dart';
 import '../../core/reveal.dart';
 import '../settings/settings_gear.dart';
+import '../../core/app_sheet.dart';
 
 enum _Filter { all, done }
 
@@ -822,7 +823,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     DayPlan plan,
     bool isToday,
   ) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAppSheet<String>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(
@@ -2084,7 +2085,7 @@ Future<void> _showConflicts(
   BuildContext context,
   WidgetRef ref,
   Day date,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,

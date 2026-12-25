@@ -33,6 +33,7 @@ import 'rails.dart' show CompanionLine, companionsOf;
 import 'commute_sheet.dart';
 import 'sudden.dart';
 import 'water_sheet.dart';
+import '../../core/app_sheet.dart';
 
 /// بطاقة المهمة من دليل التصميم: مربع أيقونة، عنوان بسطر، وصف بسطر، وإجراء واحد.
 /// النقر أو الضغط المطوّل يفتح الخيارات.
@@ -1380,7 +1381,7 @@ extension on String {
 
 /// «مين تكلّم أول؟» للبطاقة المدمجة.
 Future<Person?> pickPerson(BuildContext context, List<Person> people) =>
-    showModalBottomSheet<Person>(
+    showAppSheet<Person>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(

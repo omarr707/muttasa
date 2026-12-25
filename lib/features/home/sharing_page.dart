@@ -14,6 +14,7 @@ import '../challenges/challenges_page.dart';
 import '../settings/account_page.dart' show AccountPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'groups.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «مشاركة»: مجموعاتك (البيت، العائلة، الأصحاب…). كل مجموعة تختار أقسامها
@@ -462,7 +463,7 @@ Future<void> showInvite(
       .firstOrNull;
   final msg =
       'تعال معي في «${g?.name ?? 'مجموعتنا'}» على تطبيق مُتَّسَع: من «يومي» اضغط أيقونة المشاركة › عندي كود، واكتب $code (يصلح يومين).';
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     context: context,
     useRootNavigator: true,
     builder: (ctx) {
@@ -1054,7 +1055,7 @@ Future<void> showQuickAdd(
   WidgetRef ref,
   Group g,
   GroupFeature f,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,

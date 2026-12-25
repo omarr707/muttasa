@@ -18,6 +18,7 @@ import 'routine_cost.dart';
 import '../day/remind_before.dart' show setBeforeDays, beforeKeyForRule;
 import 'preview.dart';
 import 'rule_editors.dart';
+import '../../core/app_sheet.dart';
 
 enum _Tab { mine, library }
 
@@ -140,7 +141,7 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
   Future<void> _addFixed(BuildContext context, List<Rule> all) async {
     final weekend = ref.read(appDataProvider).profile!.weekend;
     final hasWork = all.any((r) => r.kind == RuleKind.work);
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAppSheet<String>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
@@ -371,8 +372,9 @@ class _RuleTile extends ConsumerWidget {
       FlexConfig(:final track) when track != TrackMode.confirm => trackLabel(
         track,
       ),
-      PrayersConfig(:final track) when track != TrackMode.confirm =>
-        trackLabel(track),
+      PrayersConfig(:final track) when track != TrackMode.confirm => trackLabel(
+        track,
+      ),
       _ => null,
     };
     return Padding(
@@ -430,7 +432,7 @@ class _RuleTile extends ConsumerWidget {
   Future<void> _actions(BuildContext context, WidgetRef ref) async {
     final ctrl = ref.read(appDataProvider.notifier);
     final paused = rule.pausedOn(today);
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAppSheet<String>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(
@@ -490,7 +492,7 @@ class _RuleTile extends ConsumerWidget {
           await saveWithPreview(context, ref, rule, cfg);
         }
       case 'pause':
-        final until = await showModalBottomSheet<int>(
+        final until = await showAppSheet<int>(
           useRootNavigator: true,
           context: context,
           builder: (ctx) => SafeArea(
@@ -783,7 +785,7 @@ Future<void> _pickFocus(
   BuildContext context,
   WidgetRef ref,
   List<Rule> rules,
-) => showModalBottomSheet<void>(
+) => showAppSheet<void>(
   useRootNavigator: true,
   context: context,
   isScrollControlled: true,

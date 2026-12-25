@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'item_sheet.dart' show moveItemFlow;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «عدّل» التعارض: مين أولى، أو الاثنين مع بعض، أو غيّر الوقت.
@@ -42,7 +43,7 @@ Future<void> showConflictFix(
 ) async {
   var weekly = false;
   final day = arabicWeekdays[date.weekday] ?? '';
-  final choice = await showModalBottomSheet<String>(
+  final choice = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

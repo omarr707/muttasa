@@ -37,7 +37,9 @@ import '../lists/task_lists.dart'
 import 'commute_sheet.dart' show errandCandidates;
 import 'occasion.dart' show occTypes;
 import '../shop/shop_model.dart' show shopListsOf;
+import '../search/search_page.dart' show matchesQuery;
 import '../shop/shop_page.dart' show showShopTripPicker, showShopQuickAdd;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «صار شي»: شي ما كان في جدولك ويبدأ الحين (ضيوف، مشوار مستعجل، طارئ…).
@@ -63,21 +65,64 @@ const _types = [
   ('food', 'أكلت شي', Icons.cookie_outlined),
   ('nap', 'قيلولة', Icons.bedtime_outlined),
   ('guests', 'ضيوف', Icons.groups_outlined),
+  ('outing', 'طلعة', Icons.local_cafe_outlined),
   ('errand', 'مشوار', Icons.route_outlined),
   ('occasion', 'مناسبة', Icons.celebration_outlined),
-  ('car', 'السيارة', Icons.directions_car_outlined),
+  ('sport', 'رياضة', Icons.sports_soccer_outlined),
   ('call', 'اتصال مهم', Icons.call_outlined),
   ('shop', 'تسوّقت', Icons.shopping_cart_outlined),
+  ('car', 'السيارة', Icons.directions_car_outlined),
+  ('visit', 'زيارة', Icons.home_outlined),
+  ('appointment', 'موعد', Icons.event_outlined),
+  ('help', 'ساعدت أحد', Icons.handshake_outlined),
+  ('learn', 'درس أو محاضرة', Icons.school_outlined),
+  ('volunteer', 'عمل تطوعي', Icons.volunteer_activism_outlined),
+  ('work', 'شغل زيادة', Icons.work_outline),
+  ('fun', 'ترفيه', Icons.sports_esports_outlined),
   ('tired', 'تعبان', Icons.sick_outlined),
   ('emergency', 'طارئ', Icons.emergency_outlined),
   ('other', 'غيره', Icons.more_horiz),
 ];
+
+/// «المزيد»: كل الأنواع مقسّمة، عشان اللي ما لقى نوعه في المربعات يلقاه هنا.
+const _groups = [
+  ('ناسك', ['guests', 'outing', 'visit', 'occasion', 'call', 'help']),
+  ('جسمك وصحتك', ['med', 'food', 'nap', 'sport', 'tired']),
+  ('مشاويرك', ['errand', 'appointment', 'shop', 'car']),
+  ('وقتك', ['learn', 'volunteer', 'work', 'fun']),
+  ('ثاني', ['emergency', 'other']),
+];
+
+/// كلمات ثانية يلقى فيها البحث النوع (طلعة = عشاء، كوفي، استراحة…).
+const _aliases = {
+  'outing': 'عشاء غداء كوفي قهوة استراحة الشباب الربع الاصحاب برا مطعم',
+  'visit': 'زرت اهل جدة جدتي ابوي امي عمي خالي مريض',
+  'sport': 'نادي جيم تمرين تمارين كورة مشي جري سباحة بادل لعب',
+  'appointment': 'مستشفى طبيب دكتور بنك حكومي معاملة مقابلة',
+  'help': 'ساعدت فزعة نقلت وصلت',
+  'learn': 'حلقة دورة محاضرة درس ذاكرت دراسة',
+  'volunteer': 'تطوع خيري جمعية',
+  'work': 'دوام اضافي اجتماع شغل مشروع',
+  'fun': 'سينما العاب بلايستيشن فيلم مسلسل',
+  'tired': 'مريض صداع حرارة',
+  'emergency': 'حادث مستعجل',
+  'errand': 'مشوار وديت جبت توصيل',
+  'occasion': 'زواج عرس ملكة عزاء عيد تخرج مولود',
+  'guests': 'زوار ضيف جونا',
+  'food': 'اكل سناك وجبة',
+  'nap': 'نوم غفوة',
+  'med': 'دواء حبة جرعة',
+};
 
 /// فعل النهاية لكل نوع (معجم المنهجية): «انتهيت» ما تناسب كل شي.
 const _endVerbs = {
   'nap': 'صحيت',
   'guests': 'راحوا الضيوف',
   'errand': 'رجعت',
+  'outing': 'رجعت',
+  'visit': 'رجعت',
+  'appointment': 'خلص الموعد',
+  'sport': 'خلصت',
   'occasion': 'رجعت',
   'car': 'انحلّت',
   'call': 'خلصت المكالمة',
@@ -125,6 +170,15 @@ Set<String> _hiddenPast(Map<String, String> meta, String type) {
 const _onceTypes = {
   'guests',
   'errand',
+  'outing',
+  'visit',
+  'sport',
+  'appointment',
+  'help',
+  'learn',
+  'volunteer',
+  'work',
+  'fun',
   'occasion',
   'call',
   'tired',
@@ -141,7 +195,7 @@ String _keepKey(String id) => 'sudden.keep.$id';
 
 /// الورقة السريعة: وش صار؟ (مربعات كبيرة) ثم سطر واحد حسب النوع.
 Future<void> showSuddenSheet(BuildContext context, WidgetRef ref) async {
-  final next = await showModalBottomSheet<String>(
+  final next = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -183,7 +237,11 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
   late final (String, String, IconData)? _type = widget.type == null
       ? null
       : _types.firstWhere((x) => x.$1 == widget.type);
-  late int _dur = widget.type == 'occasion' ? 120 : 30;
+  late int _dur = switch (widget.type) {
+    'occasion' || 'outing' || 'volunteer' || 'fun' => 120,
+    'visit' || 'sport' || 'appointment' || 'learn' || 'work' || 'help' => 60,
+    _ => 30,
+  };
 
   /// «مرة وحدة»: ما نحفظها في «سجّلته قبل» (المناسبة مرة وحدة افتراضيًا).
   late bool _once = {'occasion', 'emergency'}.contains(widget.type);
@@ -205,6 +263,10 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
 
   /// التذكير بإشعار أو منبّه.
   AlertMode _alert = AlertMode.notify;
+
+  /// «المزيد»: كل الأنواع مقسّمة مع بحث.
+  bool _more = false;
+  String _q = '';
 
   /// «السيارة»: بنزين، بنشر، عطل.
   String? _car;
@@ -244,7 +306,9 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
       final on = t == x;
       return InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => Navigator.pop(context, x.$1),
+        onTap: () => x.$1 == '_more'
+            ? setState(() => _more = true)
+            : Navigator.pop(context, x.$1),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -311,38 +375,49 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
               const SizedBox(height: 6),
               KeyedSubtree(
                 key: _typeKey,
-                // الأكثر استعمالًا (حسب اختياراتك) كبار فوق، والباقي بنفس الترتيب.
-                child: Column(
-                  children: [
-                    GridView.count(
-                      crossAxisCount: 3,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 1.5,
-                      children: [
-                        for (final x in _types)
-                          if (common.contains(x.$1)) tile(x),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    GridView.count(
-                      crossAxisCount: 4,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 1.15,
-                      children: [
-                        // يعرض بس اللي فعّلته: السيارة لو أضفت سيارة، والتسوّق لو
-                        // عندك قوائم.
-                        for (final x in rest)
-                          if (!common.contains(x.$1)) tile(x),
-                      ],
-                    ),
-                  ],
-                ),
+                child: _more
+                    ? _allTypes(shown, tile)
+                    : Column(
+                        // الأكثر استعمالًا (حسب اختياراتك) كبار فوق، وبعدها
+                        // سبعة بنفس الترتيب، و«المزيد» يفتح كل الأنواع.
+                        children: [
+                          GridView.count(
+                            crossAxisCount: 3,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 1.5,
+                            children: [
+                              for (final x in _types)
+                                if (common.contains(x.$1)) tile(x),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          GridView.count(
+                            crossAxisCount: 4,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 1.15,
+                            children: [
+                              // يعرض بس اللي فعّلته: السيارة لو أضفت سيارة،
+                              // والتسوّق لو عندك قوائم.
+                              for (final x
+                                  in rest
+                                      .where((x) => !common.contains(x.$1))
+                                      .take(7))
+                                tile(x),
+                              tile((
+                                '_more',
+                                'المزيد',
+                                Icons.grid_view_rounded,
+                              )),
+                            ],
+                          ),
+                        ],
+                      ),
               ),
             ],
           ),
@@ -526,6 +601,15 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
                     'guests' => 'مين جاك؟ اكتب اسم',
                     'call' => 'مع مين؟ اكتب اسم',
                     'errand' => 'وين رايح؟ اكتب المشوار',
+                    'outing' => 'مع مين أو وين؟ مثل: عشاء مع الشباب',
+                    'visit' => 'زرت مين؟',
+                    'sport' => 'وش لعبت؟ مثل: كورة، نادي، مشي',
+                    'appointment' => 'موعد وين؟ مثل: المستشفى، البنك',
+                    'help' => 'مين ساعدت؟',
+                    'learn' => 'وش الدرس؟',
+                    'volunteer' => 'وش سويت؟ ومع مين؟',
+                    'work' => 'وش الشغل؟',
+                    'fun' => 'وش سويت؟ مثل: سينما، ألعاب',
                     'occasion' => 'وش المناسبة؟ مثل: زواج محمد',
                     'car' => 'المحطة أو الورشة (اختياري)',
                     'tired' => 'وش فيك؟ (اختياري)',
@@ -605,8 +689,10 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           const SizedBox(height: 6),
           DurationPicker(
             value: _dur,
-            options: _type?.$1 == 'occasion'
+            options: _dur >= 120
                 ? const [60, 120, 180]
+                : _dur == 60
+                ? const [30, 60, 120]
                 : _durations,
             unknown: true,
             onChanged: (d) => setState(() => _dur = d),
@@ -663,7 +749,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
     final out =
         <(String, IconData, List<(String, String?, (TaskList, ListEntry)?)>)>[];
     final shown = <String>{};
-    if (type == 'guests' || type == 'call') {
+    if ({'guests', 'call', 'outing', 'visit', 'help'}.contains(type)) {
       final people = [
         for (final p in data.people.take(12))
           if (shown.add(p.name)) (p.name, null, null),
@@ -704,6 +790,7 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           'call' => 'كلمتهم قبل',
           'errand' => 'رحته قبل',
           'occasion' => 'رحتها قبل',
+          'outing' || 'visit' => 'رحتها قبل',
           _ => 'سجّلته قبل',
         },
         Icons.history,
@@ -873,6 +960,70 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  /// «المزيد»: بحث + كل الأنواع في مجموعات (ناسك، صحتك، مشاويرك، وقتك).
+  Widget _allTypes(
+    List<(String, String, IconData)> shown,
+    Widget Function((String, String, IconData)) tile,
+  ) {
+    final c = context.c;
+    final byId = {for (final x in shown) x.$1: x};
+    final q = _q.trim();
+    bool hit((String, String, IconData) x) =>
+        q.isEmpty ||
+        matchesQuery(x.$2, q) ||
+        matchesQuery(_aliases[x.$1] ?? '', q);
+    Widget grid(List<(String, String, IconData)> xs) => GridView.count(
+      crossAxisCount: 4,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 8,
+      childAspectRatio: 1.15,
+      children: [for (final x in xs) tile(x)],
+    );
+    final groups = [
+      for (final (name, ids) in _groups)
+        (name, [for (final id in ids) ?byId[id]].where(hit).toList()),
+    ].where((g) => g.$2.isNotEmpty).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          autofocus: false,
+          onChanged: (v) => setState(() => _q = v),
+          decoration: InputDecoration(
+            hintText: 'دوّر: طلعة، رياضة، تطوع…',
+            prefixIcon: const Icon(Icons.search),
+            isDense: true,
+            suffixIcon: IconButton(
+              tooltip: 'رجوع',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => setState(() {
+                _more = false;
+                _q = '';
+              }),
+            ),
+          ),
+        ),
+        for (final (name, xs) in groups) ...[
+          const SizedBox(height: 12),
+          Text(name, style: T.label.copyWith(color: c.muted)),
+          const SizedBox(height: 6),
+          grid(xs),
+        ],
+        if (groups.isEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            'ما لقينا «$q». سجّله في «غيره» باسمه.',
+            style: T.meta.copyWith(color: c.muted),
+          ),
+          const SizedBox(height: 8),
+          grid([?byId['other']]),
+        ],
+      ],
     );
   }
 
@@ -1280,7 +1431,7 @@ class SuddenCard extends ConsumerWidget {
     final edge = ended ? c.now.withValues(alpha: .45) : c.now;
 
     /// انقفل على وقته (أو بـ«انتهيت»)، والضغط يسمح بتحديث النهاية.
-    Future<void> endedSheet() => showModalBottomSheet<void>(
+    Future<void> endedSheet() => showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(

@@ -14,6 +14,7 @@ import 'nap.dart' show recordNap;
 import '../night/night_page.dart' show NightMode, nightStateOf;
 import 'wake_reflow.dart' show napWorkWarning, reflowAfterWake;
 import 'sleep_log.dart' show startSleep, endSleep;
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «بنام الحين»: نوم مؤقت من زر +. الصفحة تحط شريط «نوم مؤقت» فوق مع
@@ -160,7 +161,7 @@ Future<void> showSleepNowSheet(BuildContext context, WidgetRef ref) async {
     if (context.mounted) await context.push('/night');
     return;
   }
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
@@ -749,7 +750,7 @@ class NapTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
     final end = (entry.minute + entry.minutes) % minutesPerDay;
-    Future<void> sheet() => showModalBottomSheet<void>(
+    Future<void> sheet() => showAppSheet<void>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(

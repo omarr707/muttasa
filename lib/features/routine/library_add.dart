@@ -9,6 +9,7 @@ import '../../state/providers.dart';
 import '../day/remind_before.dart' show setBeforeDays, beforeKeyForRule;
 import 'preview.dart';
 import 'rule_editors.dart';
+import '../../core/app_sheet.dart';
 
 /// يضيف بند من المكتبة لروتينك، أو يفتح إعداده لو موجود.
 Future<void> addOrEditLibraryEntry(
@@ -56,7 +57,7 @@ Future<void> pickFromLibraryGroup(
             (e.gender == null || p.gender == null || e.gender == p.gender),
       )
       .toList();
-  final key = await showModalBottomSheet<String>(
+  final key = await showAppSheet<String>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,

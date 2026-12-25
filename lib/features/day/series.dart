@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import 'alert_mode.dart';
 import 'occasion.dart' show makeOccasion;
 import 'remind_before.dart';
+import '../../core/app_sheet.dart';
 
 // ---------------------------------------------------------------------------
 // «مرة وحدة أو تتكرر»: الأحداث والمناسبات والتذكيرات والمهام اللي تنضاف من
@@ -111,22 +112,17 @@ Map<String, dynamic> oneOffPayload(
   OneOff o, {
   AlertMode alert = AlertMode.notify,
   int before = 0,
-}) => {
-  ...o.toJson()..remove('id'),
-  'alert': alert.name,
-  'before': before,
-};
+}) => {...o.toJson()..remove('id'), 'alert': alert.name, 'before': before};
 
 Future<String> _makeOneOff(
   WidgetRef ref,
   Map<String, dynamic> j,
   Day date,
 ) async {
-  final o = OneOff.fromJson({
-    ...j,
-    'id': newId(),
-    'date': date.key,
-  }..removeWhere((k, _) => k == 'alert' || k == 'before'));
+  final o = OneOff.fromJson(
+    {...j, 'id': newId(), 'date': date.key}
+      ..removeWhere((k, _) => k == 'alert' || k == 'before'),
+  );
   await ref.read(appDataProvider.notifier).addOneOff(o);
   final alert = AlertMode.values.asNameMap()[j['alert']] ?? AlertMode.notify;
   if (alert != AlertMode.notify) await setAlertMode(ref, o.itemKey, alert);
@@ -186,10 +182,7 @@ Future<void> extendSeries(WidgetRef ref, {String? only}) async {
   if (sid == null) return null;
   final j = _json(meta[seriesKey(sid)]);
   if (j == null) return null;
-  return (
-    sid: sid,
-    repeat: Repeat.values.asNameMap()[j['r']] ?? Repeat.once,
-  );
+  return (sid: sid, repeat: Repeat.values.asNameMap()[j['r']] ?? Repeat.once);
 }
 
 /// يوقف السلسلة ويحذف مراتها من [from] وبعد. [remove] يحذف البطاقة ومتعلقاتها.
@@ -286,7 +279,7 @@ class RepeatField extends StatelessWidget {
 
 /// «هذي بس ولا كلها؟» عند حذف مرة من سلسلة. null = تراجع.
 Future<bool?> askSeriesScope(BuildContext context, String what) =>
-    showModalBottomSheet<bool>(
+    showAppSheet<bool>(
       useRootNavigator: true,
       context: context,
       builder: (ctx) => SafeArea(

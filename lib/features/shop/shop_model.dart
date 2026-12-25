@@ -438,7 +438,6 @@ String budgetText(int spent, int budget) => spent <= budget
         '${fmtThousands(spent)} من ${fmtThousands(budget)} · زاد ${fmtThousands(spent - budget)}',
       );
 
-
 /// مجموع الأسعار، أو null لو ولا غرض له سعر.
 int? plannedOf(Iterable<ShopItem> items) {
   int? sum;
@@ -496,11 +495,12 @@ List<String> usualItems(ShopList l, List<ShopSpend> spends, {int max = 8}) {
   for (var i = 0; i < 10; i++) {
     t = t.replaceAll(ar[i], '$i');
   }
-  final m = RegExp(r'^(.*?)[\s:،,-]+(\d{1,6})\s*(ر\.?س|ريال|رس)$').firstMatch(t);
+  final m = RegExp(
+    r'^(.*?)[\s:،,-]+(\d{1,6})\s*(ر\.?س|ريال|رس)$',
+  ).firstMatch(t);
   if (m == null || m.group(1)!.trim().isEmpty) return (raw.trim(), null);
   return (m.group(1)!.trim(), int.parse(m.group(2)!));
 }
-
 
 /// مبلغ غريب مقارنة بالمتوقع (أكثر من 5 أضعاف): نتأكد قبل ما نسجّله.
 bool unusualAmount(int amount, int? planned) =>
