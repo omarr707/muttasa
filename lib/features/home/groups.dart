@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -42,7 +43,7 @@ enum GroupFeature {
 
 /// مجموعات جاهزة: الاسم والأقسام محددة، وتقدر تغيّرها.
 enum GroupTemplate {
-  home('البيت', 'بيتنا', GroupKind.home, {
+  home('بيتنا', 'بيتنا', GroupKind.home, {
     GroupFeature.request,
     GroupFeature.shop,
     GroupFeature.event,
@@ -60,7 +61,7 @@ enum GroupTemplate {
     GroupFeature.poll,
     GroupFeature.challenge,
   }),
-  friends('الأصحاب', 'الربع', GroupKind.friends, {
+  friends('أصحابي', 'الربع', GroupKind.friends, {
     GroupFeature.event,
     GroupFeature.poll,
     GroupFeature.challenge,
@@ -82,13 +83,28 @@ enum GroupTemplate {
         ].join('، ');
 
   static GroupTemplate? byName(String? n) => values.asNameMap()[n];
+
+  /// يطلعون أول، والباقي تحت «المزيد» (umar 2026-12-25).
+  bool get main => this == home || this == friends;
 }
 
 class Member {
-  const Member({required this.userId, required this.name, this.owner = false});
+  const Member({
+    required this.userId,
+    required this.name,
+    this.owner = false,
+    this.muted = false,
+    this.shopSummary = false,
+  });
   final String userId;
   final String name;
   final bool owner;
+
+  /// كتم إشعارات المجموعة (لي أنا).
+  final bool muted;
+
+  /// إشعار واحد بعد ما يخلص أحد التسوّق (مقفول افتراضيًا).
+  final bool shopSummary;
 }
 
 class Group {
@@ -119,6 +135,12 @@ class Group {
 
   String nameOf(String? userId) =>
       members.where((m) => m.userId == userId).firstOrNull?.name ?? 'عضو';
+
+  Member? member(String? userId) =>
+      members.where((m) => m.userId == userId).firstOrNull;
+
+  /// المنشئ (أو أقدم مالك).
+  String? get ownerId => members.where((m) => m.owner).firstOrNull?.userId;
 }
 
 /// أنواع اللي ينشارك.
@@ -157,6 +179,31 @@ class SharedItem {
   int get start => (payload['start'] as num?)?.toInt() ?? 0;
   int get duration => (payload['dur'] as num?)?.toInt() ?? 60;
 
+  /// الطلعة بعدة مواعيد يصوّتون عليها: [{date, start, dur}].
+  List<EventOpt> get opts => [
+    for (final o in (payload['opts'] as List?) ?? const [])
+      if (o is Map) EventOpt.fromJson(o.cast<String, Object?>()),
+  ];
+  bool get isProposal => opts.length > 1;
+
+  /// المنظّم أكّد موعد (رقم الخيار).
+  int? get confirmedOpt => (payload['conf'] as num?)?.toInt();
+  bool get confirmed => !isProposal || confirmedOpt != null;
+
+  /// رقم نسخة الموعد: يزيد كل ما تغيّر الوقت بعد التأكيد.
+  int get rev => (payload['rev'] as num?)?.toInt() ?? 1;
+
+  /// التصويت يقفل.
+  DateTime? get until => DateTime.tryParse('${payload['until'] ?? ''}');
+  bool get votingClosed => until != null && DateTime.now().isAfter(until!);
+
+  /// صورة الغلاف (مسار في المخزن) ورابط التشويقي.
+  String? get cover => payload['cover'] as String?;
+  String? get trailer => payload['trailer'] as String?;
+
+  /// الطلب موجّه لشخص.
+  String? get to => payload['to'] as String?;
+
   static SharedItem fromRow(Map<String, dynamic> r) => SharedItem(
     id: r['id'] as String,
     groupId: r['group_id'] as String,
@@ -169,6 +216,38 @@ class SharedItem {
         ? null
         : DateTime.parse(r['done_at'] as String),
   );
+}
+
+/// موعد مقترح للطلعة.
+class EventOpt {
+  const EventOpt({required this.date, required this.start, required this.dur});
+  final Day date;
+  final int start;
+  final int dur;
+
+  Map<String, Object?> toJson() => {
+    'date': date.key,
+    'start': start,
+    'dur': dur,
+  };
+
+  factory EventOpt.fromJson(Map<String, Object?> j) => EventOpt(
+    date: Day.parse(j['date']! as String),
+    start: (j['start'] as num?)?.toInt() ?? 20 * 60,
+    dur: (j['dur'] as num?)?.toInt() ?? 120,
+  );
+}
+
+/// تفاعل بإيموجي (واحد لكل شخص على البطاقة).
+class SharedReaction {
+  const SharedReaction({
+    required this.itemId,
+    required this.userId,
+    required this.emoji,
+  });
+  final String itemId;
+  final String userId;
+  final String emoji;
 }
 
 /// ردّ عضو على عنصر: «بحضر/أعتذر» أو «انضميت» للتحدي (مع عدّه).
@@ -199,10 +278,23 @@ class GroupsSnapshot {
     this.groups = const [],
     this.items = const [],
     this.responses = const [],
+    this.reactions = const [],
+    this.blocked = const {},
   });
   final List<Group> groups;
   final List<SharedItem> items;
   final List<SharedResponse> responses;
+  final List<SharedReaction> reactions;
+
+  /// اللي حجبتهم: بطاقاتهم ما تطلع لك.
+  final Set<String> blocked;
+
+  List<SharedReaction> reactionsOf(String itemId) => [
+    for (final r in reactions)
+      if (r.itemId == itemId) r,
+  ];
+
+  Group? group(String id) => groups.where((g) => g.id == id).firstOrNull;
 
   List<SharedItem> of(String groupId, SharedKind k) => [
     for (final i in items)
@@ -233,7 +325,12 @@ abstract class GroupsRemote {
     Set<GroupFeature> f,
     GroupTemplate? template,
   );
-  Future<void> addItem(String groupId, SharedKind kind, Map<String, Object?> p);
+  /// يرجّع رقم البطاقة الجديدة (للإشعار وفتحها).
+  Future<String?> addItem(
+    String groupId,
+    SharedKind kind,
+    Map<String, Object?> p,
+  );
   Future<void> setDone(String itemId, bool done);
   Future<void> deleteItem(String itemId);
   Future<void> respond(
@@ -241,9 +338,46 @@ abstract class GroupsRemote {
     String status, [
     Map<String, Object?>? value,
   ]);
+
+  /// المنظّم يأكّد أو يغيّر موعد الطلعة.
+  Future<void> updateItem(String itemId, Map<String, Object?> payload) async {}
+
+  /// إيموجي على البطاقة (null = تشيله).
+  Future<void> react(String itemId, String? emoji) async {}
+  Future<void> report(String itemId, String reason) async {}
+  Future<void> block(String userId) async {}
+  Future<void> unblock(String userId) async {}
+
+  /// دعوة مرتبطة ببطاقة (رابط واتساب يفتحها).
+  Future<String> inviteFor(String groupId, String? itemId) => invite(groupId);
+  Future<(String, String?)> joinInvite(String code, String me) async =>
+      (await join(code, me), null);
+  Future<void> revokeInvites(String groupId) async {}
+
+  /// كتم المجموعة وملخّص المقاضي (لي أنا).
+  Future<void> setPrefs(
+    String groupId, {
+    required bool muted,
+    required bool shopSummary,
+  }) async {}
+  Future<void> registerPush(
+    String token,
+    String platform, {
+    bool hideDetails = false,
+  }) async {}
+
+  /// يرسل إشعار للي يهمهم (السيرفر يقرر مين، ويحترم الكتم والحجب).
+  Future<void> notify(String itemId, String event) async {}
+
+  /// صور البطاقات: مخزن خاص بالمجموعة.
+  Future<String?> uploadMedia(String groupId, List<int> bytes) async => null;
+  Future<List<int>?> loadMedia(String path) async => null;
+
+  /// تحديث فوري: يرجّع دالة توقف الاستماع.
+  void Function() listen(void Function() onChange) => () {};
 }
 
-class SupabaseGroups implements GroupsRemote {
+class SupabaseGroups extends GroupsRemote {
   SupabaseClient get _c => Supabase.instance.client;
 
   @override
@@ -271,6 +405,17 @@ class SupabaseGroups implements GroupsRemote {
         ? const []
         : (await _c.from('shared_responses').select().inFilter('item_id', ids))
               as List;
+    // الإيموجي والحجب: لو الجدول مو موجود للحين نكمل بدونها.
+    var reactions = const [];
+    var blocks = const [];
+    try {
+      if (ids.isNotEmpty) {
+        reactions =
+            (await _c.from('shared_reactions').select().inFilter('item_id', ids))
+                as List;
+      }
+      blocks = (await _c.from('user_blocks').select('blocked')) as List;
+    } catch (_) {}
     return GroupsSnapshot(
       groups: [
         for (final g in groups.cast<Map<String, dynamic>>())
@@ -292,6 +437,8 @@ class SupabaseGroups implements GroupsRemote {
                     userId: m['user_id'] as String,
                     name: m['name'] as String,
                     owner: m['role'] == 'owner',
+                    muted: m['muted'] == true,
+                    shopSummary: m['shop_summary'] == true,
                   ),
             ],
           ),
@@ -304,6 +451,18 @@ class SupabaseGroups implements GroupsRemote {
         for (final r in responses.cast<Map<String, dynamic>>())
           SharedResponse.fromRow(r),
       ],
+      reactions: [
+        for (final r in reactions.cast<Map<String, dynamic>>())
+          SharedReaction(
+            itemId: r['item_id'] as String,
+            userId: r['user_id'] as String,
+            emoji: r['emoji'] as String,
+          ),
+      ],
+      blocked: {
+        for (final b in blocks.cast<Map<String, dynamic>>())
+          b['blocked'] as String,
+      },
     );
   }
 
@@ -346,16 +505,23 @@ class SupabaseGroups implements GroupsRemote {
       .eq('id', groupId);
 
   @override
-  Future<void> addItem(
+  Future<String?> addItem(
     String groupId,
     SharedKind kind,
     Map<String, Object?> p,
-  ) => _c.from('shared_items').insert({
-    'group_id': groupId,
-    'kind': kind.name,
-    'payload': p,
-    'created_by': myId,
-  });
+  ) async {
+    final r = await _c
+        .from('shared_items')
+        .insert({
+          'group_id': groupId,
+          'kind': kind.name,
+          'payload': p,
+          'created_by': myId,
+        })
+        .select('id')
+        .single();
+    return r['id'] as String?;
+  }
 
   @override
   Future<void> setDone(String itemId, bool done) => _c
@@ -381,7 +547,134 @@ class SupabaseGroups implements GroupsRemote {
     'status': status,
     'value': value,
   });
+
+  @override
+  Future<void> updateItem(String itemId, Map<String, Object?> payload) =>
+      _c.from('shared_items').update({'payload': payload}).eq('id', itemId);
+
+  @override
+  Future<void> react(String itemId, String? emoji) => emoji == null
+      ? _c
+            .from('shared_reactions')
+            .delete()
+            .eq('item_id', itemId)
+            .eq('user_id', myId!)
+      : _c.from('shared_reactions').upsert({
+          'item_id': itemId,
+          'user_id': myId,
+          'emoji': emoji,
+        });
+
+  @override
+  Future<void> report(String itemId, String reason) => _c
+      .from('shared_reports')
+      .upsert({'item_id': itemId, 'reporter': myId, 'reason': reason});
+
+  @override
+  Future<void> block(String userId) =>
+      _c.from('user_blocks').upsert({'blocker': myId, 'blocked': userId});
+
+  @override
+  Future<void> unblock(String userId) => _c
+      .from('user_blocks')
+      .delete()
+      .eq('blocker', myId!)
+      .eq('blocked', userId);
+
+  @override
+  Future<String> inviteFor(String groupId, String? itemId) async =>
+      await _c.rpc(
+            'create_invite',
+            params: {'p_group': groupId, 'p_item': itemId},
+          )
+          as String;
+
+  @override
+  Future<(String, String?)> joinInvite(String code, String me) async {
+    final r =
+        (await _c.rpc('join_invite', params: {'p_code': code, 'p_me': me})
+                as Map)
+            .cast<String, Object?>();
+    return (r['group']! as String, r['item'] as String?);
+  }
+
+  @override
+  Future<void> revokeInvites(String groupId) =>
+      _c.rpc('revoke_invites', params: {'p_group': groupId});
+
+  @override
+  Future<void> setPrefs(
+    String groupId, {
+    required bool muted,
+    required bool shopSummary,
+  }) => _c
+      .from('group_members')
+      .update({'muted': muted, 'shop_summary': shopSummary})
+      .eq('group_id', groupId)
+      .eq('user_id', myId!);
+
+  @override
+  Future<void> registerPush(
+    String token,
+    String platform, {
+    bool hideDetails = false,
+  }) => _c.from('push_tokens').upsert({
+    'token': token,
+    'user_id': myId,
+    'platform': platform,
+    'hide_details': hideDetails,
+    'updated_at': DateTime.now().toUtc().toIso8601String(),
+  });
+
+  @override
+  Future<void> notify(String itemId, String event) async {
+    try {
+      await _c.functions.invoke(
+        'group-notify',
+        body: {'item': itemId, 'event': event},
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<String?> uploadMedia(String groupId, List<int> bytes) async {
+    final path =
+        '$groupId/${DateTime.now().millisecondsSinceEpoch}_${myId!.substring(0, 6)}.jpg';
+    await _c.storage
+        .from('group-media')
+        .uploadBinary(
+          path,
+          Uint8List.fromList(bytes),
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+    return path;
+  }
+
+  @override
+  Future<List<int>?> loadMedia(String path) async {
+    try {
+      return await _c.storage.from('group-media').download(path);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void Function() listen(void Function() onChange) {
+    final ch = _c.channel('grp-${DateTime.now().millisecondsSinceEpoch}');
+    for (final t in ['shared_items', 'shared_responses', 'shared_reactions']) {
+      ch.onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: t,
+        callback: (_) => onChange(),
+      );
+    }
+    ch.subscribe();
+    return () => _c.removeChannel(ch);
+  }
 }
+
 
 /// متاح بس لما تكون داخل بحسابك.
 final groupsRemoteProvider = Provider<GroupsRemote?>((ref) {
@@ -441,9 +734,23 @@ final groupsProvider = NotifierProvider<GroupsController, GroupsState>(
 class GroupsController extends Notifier<GroupsState> {
   @override
   GroupsState build() {
-    ref.watch(groupsRemoteProvider);
+    final r = ref.watch(groupsRemoteProvider);
+    // تحديث فوري: أي تغيير من جهاز ثاني (تأشير غرض، صوت، تأكيد موعد).
+    if (r != null) {
+      Timer? t;
+      final stop = r.listen(() {
+        t?.cancel();
+        t = Timer(const Duration(milliseconds: 600), refresh);
+      });
+      ref.onDispose(() {
+        t?.cancel();
+        stop();
+      });
+    }
     return const GroupsState();
   }
+
+  String? get myId => _r?.myId;
 
   GroupsRemote? get _r => ref.read(groupsRemoteProvider);
 
@@ -452,13 +759,27 @@ class GroupsController extends Notifier<GroupsState> {
     if (r == null) return;
     state = GroupsState(snap: state.snap, loading: true, loaded: state.loaded);
     try {
-      final snap = await r.fetch();
+      final raw = await r.fetch();
+      // اللي حجبته ما تطلع بطاقاته.
+      final snap = raw.blocked.isEmpty
+          ? raw
+          : GroupsSnapshot(
+              groups: raw.groups,
+              items: [
+                for (final i in raw.items)
+                  if (!raw.blocked.contains(i.by)) i,
+              ],
+              responses: raw.responses,
+              reactions: raw.reactions,
+              blocked: raw.blocked,
+            );
       state = GroupsState(snap: snap, loaded: true);
       await ref
           .read(appDataProvider.notifier)
           .setMeta('grp.has', snap.groups.isEmpty ? '0' : '1');
       await _pushChallenges(snap);
       await _syncRota(snap);
+      await _syncEvents(snap);
     } catch (e) {
       state = GroupsState(
         snap: state.snap,
@@ -500,8 +821,20 @@ class GroupsController extends Notifier<GroupsState> {
   Future<String?> invite(String groupId) => _run((r) => r.invite(groupId));
   Future<String?> join(String code, String me) => _run((r) => r.join(code, me));
   Future<void> leave(String groupId) => _run((r) => r.leave(groupId));
-  Future<void> add(String groupId, SharedKind k, Map<String, Object?> p) =>
-      _run((r) => r.addItem(groupId, k, p));
+  /// يضيف بطاقة ويرسل إشعارها للي يهمهم (السيرفر يقرر).
+  Future<String?> add(String groupId, SharedKind k, Map<String, Object?> p) =>
+      _run<String?>((r) async {
+        final id = await r.addItem(groupId, k, p);
+        if (id != null && _notifyOnAdd(k, p)) unawaited(r.notify(id, 'new'));
+        return id;
+      });
+
+  /// الإشعار للدعوة والاقتراح والتصويت، والطلب الموجّه لشخص. الباقي صامت.
+  bool _notifyOnAdd(SharedKind k, Map<String, Object?> p) => switch (k) {
+    SharedKind.event || SharedKind.poll => true,
+    SharedKind.request => p['to'] != null,
+    _ => false,
+  };
 
   /// كذا غرض مرة وحدة (المقاضي والطلبات)، وتحديث واحد بعدها.
   Future<void> addTexts(String groupId, SharedKind k, List<String> texts) =>
@@ -558,13 +891,18 @@ class GroupsController extends Notifier<GroupsState> {
     Map<String, Object?>? value,
   ]) => _run((r) => r.respond(i.id, status, value));
 
-  /// «بحضر»: يدخل يومك حدث بنفس الوقت. «أعتذر»: ينشال.
+  /// «بحضر»: يدخل يومك حدث بنفس الوقت (ويتذكّر نسخة الموعد). «أعتذر»: ينشال.
   Future<void> rsvp(SharedItem i, bool going) async {
+    await _linkEvent(i, going);
+    await respond(i, going ? 'going' : 'sorry', {'rev': i.rev});
+  }
+
+  /// يضيف موعد البطاقة ليومك أو يشيله (وتذكيراته معه).
+  Future<void> _linkEvent(SharedItem i, bool on) async {
     final ctrl = ref.read(appDataProvider.notifier);
-    final data = ref.read(appDataProvider);
-    final link = data.meta[groupEventKey(i.id)];
-    if (going && link == null && i.date != null) {
-      final id = 'g${i.id.substring(0, 8)}';
+    final link = ref.read(appDataProvider).meta[groupEventKey(i.id)];
+    if (on && link == null && i.date != null) {
+      final id = 'g${i.id.substring(0, 8)}r${i.rev}';
       await ctrl.addOneOff(
         OneOff(
           id: id,
@@ -578,12 +916,196 @@ class GroupsController extends Notifier<GroupsState> {
         ),
       );
       await ctrl.setMeta(groupEventKey(i.id), id);
-    } else if (!going && link != null) {
+      await ctrl.setMeta(groupEventRevKey(i.id), '${i.rev}');
+    } else if (!on && link != null) {
       await ctrl.deleteOneOff(link);
       await ctrl.deleteMeta(groupEventKey(i.id));
+      await ctrl.deleteMeta(groupEventRevKey(i.id));
     }
-    await respond(i, going ? 'going' : 'sorry');
   }
+
+  /// حالتي مع المناسبة/الطلعة.
+  AttendState attendOf(SharedItem i, [GroupsSnapshot? snap]) {
+    final s = snap ?? state.snap;
+    final a = s.answer(i.id, myId);
+    if (i.isProposal && i.confirmedOpt == null) {
+      return a?.status == 'vote' ? AttendState.voted : AttendState.vote;
+    }
+    if (a?.status == 'going') {
+      final rev = (a!.value?['rev'] as num?)?.toInt() ?? 1;
+      return rev == i.rev ? AttendState.going : AttendState.changed;
+    }
+    if (a?.status == 'sorry') return AttendState.sorry;
+    return AttendState.invited;
+  }
+
+  /// التصويت على مواعيد الطلعة: أكثر من موعد، أو «ما يناسبني أي موعد».
+  /// [auto]: «أضف الموعد لي إذا تأكّد أحد اختياراتي» (يبدأ غير محدد).
+  Future<void> voteTimes(
+    SharedItem i,
+    Set<int> picks, {
+    bool none = false,
+    bool auto = false,
+  }) => respond(i, 'vote', {
+    'o': none ? <int>[] : (picks.toList()..sort()),
+    if (none) 'none': true,
+    if (auto && !none) 'auto': true,
+  });
+
+  /// المنظّم يأكّد موعد: البطاقة تتحدّث للكل.
+  Future<void> confirmTime(SharedItem i, int opt) async {
+    final o = i.opts[opt];
+    await _run((r) async {
+      await r.updateItem(i.id, {
+        ...i.payload,
+        'conf': opt,
+        'date': o.date.key,
+        'start': o.start,
+        'dur': o.dur,
+        'rev': 1,
+      });
+      unawaited(r.notify(i.id, 'confirmed'));
+    });
+    // المنظّم حاضر.
+    final fresh = state.snap.items.where((x) => x.id == i.id).firstOrNull;
+    if (fresh != null) await rsvp(fresh, true);
+  }
+
+  /// تغيير موعد مؤكد: نسخة جديدة، والكل يأكّد من جديد. التذكير القديم ينشال.
+  Future<void> changeTime(SharedItem i, EventOpt o) async {
+    await _run((r) async {
+      await r.updateItem(i.id, {
+        ...i.payload,
+        'date': o.date.key,
+        'start': o.start,
+        'dur': o.dur,
+        'rev': i.rev + 1,
+      });
+      unawaited(r.notify(i.id, 'changed'));
+    });
+    final fresh = state.snap.items.where((x) => x.id == i.id).firstOrNull;
+    if (fresh != null) await rsvp(fresh, true);
+  }
+
+  /// بعد كل تحديث: الموعد اللي تغيّر ينشال من يومك لين تأكّد، واللي
+  /// تأكّد وأنت مفعّل «أضف لي» ينضاف.
+  Future<void> _syncEvents(GroupsSnapshot snap) async {
+    final me = myId;
+    if (me == null) return;
+    final meta = ref.read(appDataProvider).meta;
+    for (final i in snap.items) {
+      if (i.kind != SharedKind.event || i.date == null) continue;
+      final link = meta[groupEventKey(i.id)];
+      final linkedRev = int.tryParse(meta[groupEventRevKey(i.id)] ?? '') ?? 1;
+      if (link != null && linkedRev != i.rev) {
+        await _linkEvent(i, false);
+        continue;
+      }
+      final a = snap.answer(i.id, me);
+      if (link == null &&
+          i.isProposal &&
+          i.rev == 1 &&
+          a?.status == 'vote' &&
+          a?.value?['auto'] == true &&
+          ((a?.value?['o'] as List?) ?? const []).contains(i.confirmedOpt)) {
+        await _linkEvent(i, true);
+        try {
+          await _r?.respond(i.id, 'going', {'rev': i.rev});
+        } catch (_) {}
+      }
+    }
+  }
+
+  /// «بانتظار ردّك»: دعوات ما رديت عليها، مواعيد تغيّرت، طلعات تصويتها
+  /// مفتوح، وطلبات موجّهة لك.
+  List<SharedItem> pending([String? groupId]) {
+    final s = state.snap;
+    final me = myId;
+    final today = ref.read(todayProvider);
+    final out = <SharedItem>[];
+    for (final i in s.items) {
+      if (groupId != null && i.groupId != groupId) continue;
+      if (i.by == me && i.kind != SharedKind.event) continue;
+      switch (i.kind) {
+        case SharedKind.event:
+          final st = attendOf(i, s);
+          if (st == AttendState.vote && !i.votingClosed) out.add(i);
+          if ((st == AttendState.invited && i.by != me) ||
+              st == AttendState.changed) {
+            if (i.date != null && !i.date!.isBefore(today)) out.add(i);
+          }
+        case SharedKind.request:
+          if (i.to == me && !i.done && claimerOf(i, s) == null) out.add(i);
+        case SharedKind.poll:
+          final until = i.until;
+          if (s.answer(i.id, me) == null &&
+              (until == null || DateTime.now().isBefore(until))) {
+            out.add(i);
+          }
+        default:
+      }
+    }
+    out.sort((a, b) => b.at.compareTo(a.at));
+    return out;
+  }
+
+  /// الطلب: مين قال «عليّ».
+  String? claimerOf(SharedItem i, [GroupsSnapshot? snap]) => (snap ?? state.snap)
+      .answers(i.id)
+      .where((r) => r.status == 'claim')
+      .firstOrNull
+      ?.userId;
+
+  Future<void> claim(SharedItem i) async {
+    await respond(i, 'claim');
+  }
+
+  /// «رجّعه للمجموعة».
+  Future<void> release(SharedItem i) => respond(i, 'left');
+
+  /// إيموجي: لمسة على نفس الإيموجي تشيله.
+  Future<void> react(SharedItem i, String emoji) {
+    final mine = state.snap
+        .reactionsOf(i.id)
+        .where((r) => r.userId == myId)
+        .firstOrNull;
+    return _run((r) => r.react(i.id, mine?.emoji == emoji ? null : emoji));
+  }
+
+  Future<void> report(SharedItem i, String reason) =>
+      _run((r) => r.report(i.id, reason));
+  Future<void> block(String userId) => _run((r) => r.block(userId));
+  Future<void> unblock(String userId) => _run((r) => r.unblock(userId));
+
+  /// رابط واتساب يفتح البطاقة نفسها بعد ما ينضم.
+  Future<String?> inviteLink(String groupId, [String? itemId]) =>
+      _run((r) async => inviteUrl(await r.inviteFor(groupId, itemId)));
+
+  /// رابط أو كود: ينضم (لو مو عضو) ويرجّع المجموعة والبطاقة.
+  Future<(String, String?)?> openInvite(String code, String me) =>
+      _run((r) => r.joinInvite(code, me));
+
+  Future<void> revokeInvites(String groupId) =>
+      _run((r) => r.revokeInvites(groupId));
+
+  Future<void> setPrefs(
+    String groupId, {
+    required bool muted,
+    required bool shopSummary,
+  }) => _run(
+    (r) => r.setPrefs(groupId, muted: muted, shopSummary: shopSummary),
+  );
+
+  /// خلّص التسوّق: إشعار واحد للي مفعّلين الملخّص.
+  Future<void> shopDone(String groupId, String anyItemId) async {
+    final r = _r;
+    if (r == null) return;
+    unawaited(r.notify(anyItemId, 'shop_done'));
+  }
+
+  /// صورة الغلاف: ترتفع لمخزن المجموعة.
+  Future<String?> upload(String groupId, List<int> bytes) =>
+      _run<String?>((r) => r.uploadMedia(groupId, bytes));
 
   /// صوتك في التصويت (لمسة ثانية على نفس الخيار تشيله).
   Future<void> vote(SharedItem i, int option) {
@@ -747,3 +1269,39 @@ List<DayMark>? decodeMarks(Object? s) => s is! String
             _ => DayMark.future,
           },
       ];
+
+/// حالتي مع المناسبة أو الطلعة.
+enum AttendState {
+  /// طلعة بعدة مواعيد: ما صوّتت.
+  vote,
+
+  /// صوّتت وتنتظر تأكيد المنظّم.
+  voted,
+
+  /// موعد مؤكد وما رديت.
+  invited,
+
+  /// حضورك مؤكد.
+  going,
+
+  /// اعتذرت.
+  sorry,
+
+  /// تغيّر الموعد بعد ما أكّدت: أكّد من جديد.
+  changed,
+}
+
+/// نسخة الموعد اللي في يومك (عشان نعرف لو تغيّر).
+String groupEventRevKey(String itemId) => 'grp.evrev.$itemId';
+
+/// رابط الدعوة: يفتح التطبيق لو موجود، وإلا صفحة التحميل والكود.
+String inviteUrl(String code) => 'https://muttasa.app/j/?c=$code';
+
+/// يطلع الكود من رابط الدعوة (أو الكود نفسه).
+String? inviteCodeOf(String s) {
+  final u = Uri.tryParse(s.trim());
+  final c = u?.queryParameters['c'];
+  if (c != null && RegExp(r'^\d{6}$').hasMatch(c)) return c;
+  final m = RegExp(r'\d{3}\s?\d{3}').firstMatch(s);
+  return m?.group(0)?.replaceAll(' ', '');
+}

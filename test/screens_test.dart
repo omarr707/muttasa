@@ -2767,7 +2767,7 @@ Future<void> openSettings(WidgetTester tester) async {
 }
 
 /// سيرفر «بيتنا» وهمي للاختبار.
-class FakeGroups implements GroupsRemote {
+class FakeGroups extends GroupsRemote {
   GroupsSnapshot snap = const GroupsSnapshot();
   final responses = <String, String>{};
   final values = <String, Map<String, Object?>?>{};
@@ -2860,11 +2860,14 @@ class FakeGroups implements GroupsRemote {
     GroupTemplate? template,
   ) async => features[groupId] = f;
   @override
-  Future<void> addItem(
+  Future<String?> addItem(
     String groupId,
     SharedKind kind,
     Map<String, Object?> p,
-  ) async => added.add((kind, p));
+  ) async {
+    added.add((kind, p));
+    return 'new-${added.length - 1}-${p['text']}-000000';
+  }
   @override
   Future<void> setDone(String itemId, bool d) async =>
       d ? done.add(itemId) : done.remove(itemId);
