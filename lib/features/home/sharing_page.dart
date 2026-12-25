@@ -535,7 +535,10 @@ Future<List<String>?> _askTexts(
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (var i = 0; i < fields.length; i++)
+          for (var i = 0; i < fields.length; i++) ...[
+            // مسافة تكفي للعنوان العائم، عشان «اسمك فيها» ما يركب على
+            // حد حقل الكود (umar 2026-12-25).
+            SizedBox(height: i == 0 ? 8 : 18),
             TextField(
               controller: ctrls[i],
               autofocus: i == 0,
@@ -548,6 +551,7 @@ Future<List<String>?> _askTexts(
                 counterText: '',
               ),
             ),
+          ],
         ],
       ),
       actions: [
