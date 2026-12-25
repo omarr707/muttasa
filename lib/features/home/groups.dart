@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -332,6 +333,13 @@ abstract class GroupsRemote {
     SharedKind kind,
     Map<String, Object?> p,
   );
+
+  /// كذا عنصر في طلب واحد (المقاضي): أسرع بكثير من واحد واحد.
+  Future<List<String>> addItems(
+    String groupId,
+    SharedKind kind,
+    List<Map<String, Object?>> ps,
+  ) async => [for (final p in ps) ?await addItem(groupId, kind, p)];
   Future<void> setDone(String itemId, bool done);
   Future<void> deleteItem(String itemId);
   Future<void> respond(
@@ -525,6 +533,28 @@ class SupabaseGroups extends GroupsRemote {
         .select('id')
         .single();
     return r['id'] as String?;
+  }
+
+  @override
+  Future<List<String>> addItems(
+    String groupId,
+    SharedKind kind,
+    List<Map<String, Object?>> ps,
+  ) async {
+    if (ps.isEmpty) return const [];
+    final rows = await _c
+        .from('shared_items')
+        .insert([
+          for (final p in ps)
+            {
+              'group_id': groupId,
+              'kind': kind.name,
+              'payload': p,
+              'created_by': myId,
+            },
+        ])
+        .select('id');
+    return [for (final r in rows) r['id'] as String];
   }
 
   @override
@@ -777,18 +807,56 @@ class GroupsController extends Notifier<GroupsState> {
               blocked: raw.blocked,
             );
       state = GroupsState(snap: snap, loaded: true);
-      await ref
-          .read(appDataProvider.notifier)
-          .setMeta('grp.has', snap.groups.isEmpty ? '0' : '1');
-      await _pushChallenges(snap);
-      await _syncRota(snap);
-      await _syncEvents(snap);
+      // المزامنة مع يومك بعد ما تطلع البطاقات، بدون ما ننتظرها: الإضافة
+      // كانت تعلّق ثواني لين يخلص كل هذا.
+      unawaited(_afterFetch(snap));
     } catch (e) {
       state = GroupsState(
         snap: state.snap,
         loaded: state.loaded,
         error: 'ما قدرنا نوصل. تأكد من النت وجرّب مرة ثانية.',
       );
+    }
+  }
+
+  Future<void>? _syncing;
+  GroupsSnapshot? _syncNext;
+
+  /// وحدة ورا الثانية: لو جا تحديث وهي شغالة، تعيد مرة وحدة بآخر نسخة.
+  Future<void> _afterFetch(GroupsSnapshot snap) async {
+    if (_syncing != null) {
+      _syncNext = snap;
+      return;
+    }
+    final done = Completer<void>();
+    _syncing = done.future;
+    var cur = snap;
+    try {
+      while (true) {
+        try {
+          await ref
+              .read(appDataProvider.notifier)
+              .setMeta('grp.has', cur.groups.isEmpty ? '0' : '1');
+          await _pushChallenges(cur);
+          await _syncRota(cur);
+          await _syncEvents(cur);
+        } catch (_) {}
+        final n = _syncNext;
+        if (n == null) break;
+        _syncNext = null;
+        cur = n;
+      }
+    } finally {
+      _syncing = null;
+      done.complete();
+    }
+  }
+
+  /// للاختبارات: ينتظر المزامنة لين تخلص.
+  @visibleForTesting
+  Future<void> settled() async {
+    while (_syncing != null) {
+      await _syncing;
     }
   }
 
@@ -848,9 +916,17 @@ class GroupsController extends Notifier<GroupsState> {
     List<String> texts, {
     String? to,
   }) async {
-    for (final t in texts) {
-      await add(groupId, k, {'text': t, 'to': ?to});
-    }
+    final p = <String, Object?>{'to': ?to};
+    await _run((r) async {
+      final ids = await r.addItems(groupId, k, [
+        for (final t in texts) {'text': t, ...p},
+      ]);
+      if (_notifyOnAdd(k, p)) {
+        for (final id in ids) {
+          unawaited(r.notify(id, 'new'));
+        }
+      }
+    });
   }
 
   /// الأقسام: لو السيرفر ما فيه العمود للحين، نكمل بالافتراضي بدون خطأ.
@@ -1149,7 +1225,7 @@ class GroupsController extends Notifier<GroupsState> {
   }
 
   /// تعليق قصير على بطاقة.
-  Future<void> comment(SharedItem on, String text) =>
+  Future<String?> comment(SharedItem on, String text) =>
       add(on.groupId, SharedKind.comment, {'on': on.id, 'text': text});
 
   /// جدول الأدوار: دورك خلال الأسبوع الجاي يدخل يومك حدث، واللي مو دورك ينشال.

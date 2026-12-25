@@ -313,7 +313,8 @@ class _MonthGrid extends StatelessWidget {
             IconButton(
               tooltip: 'الشهر اللي قبل',
               onPressed: () => onMonth(Day(month.year, month.month - 1, 1)),
-              icon: const Icon(Icons.chevron_right),
+              // الأيقونة تنقلب في العربي: هذا يطلع سهم لليمين (للخارج).
+              icon: const Icon(Icons.chevron_left),
             ),
             Expanded(
               child: Text(
@@ -325,7 +326,7 @@ class _MonthGrid extends StatelessWidget {
             IconButton(
               tooltip: 'الشهر اللي بعد',
               onPressed: () => onMonth(Day(month.year, month.month + 1, 1)),
-              icon: const Icon(Icons.chevron_left),
+              icon: const Icon(Icons.chevron_right),
             ),
           ],
         ),

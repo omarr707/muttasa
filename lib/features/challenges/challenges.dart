@@ -29,14 +29,17 @@ enum ChallengeMetric {
 /// وحدة الكمية.
 enum ChallengeUnit {
   minutes('دقيقة', 'د'),
-  pages('صفحة', 'صفحة'),
+  pages('صفحة', 'صفحة', 'صفحات'),
   liters('لتر', 'لتر'),
   hours('ساعة', 'س'),
-  prayers('صلاة', 'صلاة');
+  prayers('صلاة', 'صلاة', 'صلوات');
 
-  const ChallengeUnit(this.word, this.short);
+  const ChallengeUnit(this.word, this.short, [this.few]);
   final String word;
   final String short;
+
+  /// الجمع من 3 لين 10 (صلوات، صفحات)، لو له.
+  final String? few;
 }
 
 /// مصدر التحدي: نشاط تسجّله في التطبيق.
@@ -127,9 +130,9 @@ class Challenge {
   /// وصف الهدف: «20 د مشي كل يوم» / «كل يوم».
   String get goalText {
     final per = metric == ChallengeMetric.amount && target != null
-        ? '${_numText(target!)} ${unit?.short ?? ''} في اليوم'
+        ? '${unit?.few != null && target == target!.roundToDouble() ? countOf(target!.toInt(), unit!.short, unit!.few!) : '${_numText(target!)} ${unit?.short ?? ''}'} في اليوم'
         : 'كل يوم';
-    final g = goal >= days ? '' : ' · $goal من $days يوم';
+    final g = goal >= days ? '' : ' · $goal من ${daysCount(days)}';
     return nums('$per$g');
   }
 

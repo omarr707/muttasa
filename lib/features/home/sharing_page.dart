@@ -1083,13 +1083,21 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                PrimaryButton(
-                  label: _picked.isEmpty
-                      ? 'أرسل'
-                      : nums('أرسل (${_picked.length})'),
-                  onPressed: _busy || _picked.isEmpty && _text.text.isEmpty
-                      ? null
-                      : _send,
+                SendingRing(
+                  active: _busy,
+                  radius: R.md,
+                  child: PrimaryButton(
+                    label: _busy
+                        ? 'يرسل…'
+                        : _picked.isEmpty
+                        ? 'أرسل'
+                        : nums('أرسل (${_picked.length})'),
+                    onPressed: _picked.isEmpty && _text.text.isEmpty
+                        ? null
+                        : _busy
+                        ? () {}
+                        : _send,
+                  ),
                 ),
               ],
             ),
@@ -1210,6 +1218,25 @@ class _StartChallenge extends ConsumerStatefulWidget {
 class _StartChallengeState extends ConsumerState<_StartChallenge> {
   var _compete = false;
 
+  /// التحدي اللي ينرسل الحين: حلقة تلف حوله، وباقي اللمسات تنتظر.
+  String? _sending;
+
+  /// بعد ما يبدأ: نرجعك لصفحة المجموعة تشوف بطاقته.
+  Future<void> _start(String id, Challenge ch, {bool back = true}) async {
+    if (_sending != null) return;
+    setState(() => _sending = id);
+    try {
+      await ref
+          .read(groupsProvider.notifier)
+          .startChallenge(widget.group.id, ch);
+    } finally {
+      if (mounted) setState(() => _sending = null);
+    }
+    if (!mounted) return;
+    toast(context, 'بدأ تحدي ${ch.title} للمجموعة 💪');
+    if (back && Navigator.of(context).canPop()) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -1248,53 +1275,63 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
             height: 58,
             children: [
               for (final s in srcs)
-                PickTile(
-                  icon: challengeIcon(s.icon),
-                  label: s.title,
-                  sub: _ideaSub(s),
-                  wide: true,
-                  onTap: () async {
-                    final n = s.unit == null
-                        ? null
-                        : s.targets[s.targets.length ~/ 2];
-                    final d = _daysFor(s);
-                    await noteUse(ref, 'challenge', s.id);
-                    await ctrl.startChallenge(
-                      widget.group.id,
-                      Challenge(
-                        id: 'c${DateTime.now().millisecondsSinceEpoch}',
-                        src: s.id,
-                        title: s.title,
-                        icon: s.icon,
-                        metric: n == null
-                            ? ChallengeMetric.days
-                            : ChallengeMetric.amount,
-                        target: n,
-                        unit: n == null ? null : s.unit,
-                        days: d,
-                        goal: d,
-                        start: today,
-                        mode: _compete && !s.coopOnly
-                            ? ChallengeMode.compete
-                            : ChallengeMode.coop,
-                      ),
-                    );
-                    if (context.mounted) {
-                      toast(context, 'بدأ تحدي ${s.title} للمجموعة 💪');
-                    }
-                  },
+                SendingRing(
+                  active: _sending == s.id,
+                  radius: R.md,
+                  child: PickTile(
+                    icon: challengeIcon(s.icon),
+                    label: s.title,
+                    sub: _sending == s.id ? 'يرسل للمجموعة…' : _ideaSub(s),
+                    wide: true,
+                    onTap: () async {
+                      if (_sending != null) return;
+                      final n = s.unit == null
+                          ? null
+                          : s.targets[s.targets.length ~/ 2];
+                      final d = _daysFor(s);
+                      await noteUse(ref, 'challenge', s.id);
+                      await _start(
+                        s.id,
+                        Challenge(
+                          id: 'c${DateTime.now().millisecondsSinceEpoch}',
+                          src: s.id,
+                          title: s.title,
+                          icon: s.icon,
+                          metric: n == null
+                              ? ChallengeMetric.days
+                              : ChallengeMetric.amount,
+                          target: n,
+                          unit: n == null ? null : s.unit,
+                          days: d,
+                          goal: d,
+                          start: today,
+                          mode: _compete && !s.coopOnly
+                              ? ChallengeMode.compete
+                              : ChallengeMode.coop,
+                        ),
+                      );
+                    },
+                  ),
                 ),
               PickTile(
                 icon: Icons.tune,
                 label: 'على كيفك',
                 sub: 'تختار المدة والهدف',
                 wide: true,
-                onTap: () => pushPage(
-                  context,
-                  NewChallengePage(
-                    onShare: (ch) => ctrl.startChallenge(widget.group.id, ch),
-                  ),
-                ),
+                onTap: () async {
+                  var started = false;
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => NewChallengePage(
+                        onShare: (ch) async {
+                          await ctrl.startChallenge(widget.group.id, ch);
+                          started = true;
+                        },
+                      ),
+                    ),
+                  );
+                  if (started && context.mounted) Navigator.of(context).pop();
+                },
               ),
             ],
           ),
@@ -1309,7 +1346,9 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
   String _ideaSub(ChallengeSource s) {
     final d = _daysFor(s);
     final n = s.unit == null ? null : s.targets[s.targets.length ~/ 2];
-    return nums(n == null ? '$d يوم' : '${amountText(n, s.unit!)} · $d يوم');
+    return nums(
+      n == null ? daysCount(d) : '${amountText(n, s.unit!)} · ${daysCount(d)}',
+    );
   }
 }
 
@@ -1418,7 +1457,7 @@ class _SharedChallengeCard extends ConsumerWidget {
                   children: [
                     Text(nums('$total'), style: T.stat.copyWith(fontSize: 26)),
                     Text(
-                      nums('من $need يوم'),
+                      nums('من ${daysCount(need)}'),
                       style: T.micro.copyWith(color: c.muted),
                     ),
                   ],
@@ -1431,7 +1470,7 @@ class _SharedChallengeCard extends ConsumerWidget {
                   ? 'وصلتوا الهدف سوا 🎉'
                   : over
                   ? nums('وصلتوا $total من $need. المرة الجاية أقرب!')
-                  : nums('باقي ${need - total} يوم للهدف سوا'),
+                  : nums('باقي ${daysCount(need - total)} للهدف سوا'),
               textAlign: TextAlign.center,
               style: T.meta.copyWith(color: c.ink2),
             ),

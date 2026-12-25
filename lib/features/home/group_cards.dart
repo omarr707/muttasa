@@ -645,7 +645,11 @@ class _Attend extends ConsumerWidget {
             ref.read(appDataProvider).meta[groupEventKey(item.id)] != null) ...[
           const SizedBox(height: 6),
           NoteLine(
-            'في يومك، ويذكّرك قبلها بيوم.',
+            switch (item.date?.difference(ref.read(todayProvider))) {
+              final d? when d <= 0 => 'في يومك اليوم.',
+              1 => 'في يومك بكرة، ويذكّرك الليلة.',
+              _ => 'في يومك، ويذكّرك قبلها بيوم.',
+            },
             color: c.good,
             icon: Icons.check_circle_outline,
           ),

@@ -544,10 +544,20 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     return out;
   }
 
-  List<SharedItem> _commentsOf(GroupsSnapshot snap, SharedItem i) => [
-    for (final x in snap.items)
-      if (x.kind == SharedKind.comment && x.payload['on'] == i.id) x,
-  ]..sort((a, b) => a.at.compareTo(b.at));
+  /// تعليقات البطاقة. المقاضي بطاقة وحدة لكل الأغراض، فتعليقاتها على أي
+  /// غرض منها تبقى معها (قبل كانت تختفي أول ما ينضاف غرض جديد).
+  List<SharedItem> _commentsOf(GroupsSnapshot snap, SharedItem i) {
+    final on = i.kind == SharedKind.shop
+        ? {
+            for (final x in snap.items)
+              if (x.groupId == i.groupId && x.kind == SharedKind.shop) x.id,
+          }
+        : {i.id};
+    return [
+      for (final x in snap.items)
+        if (x.kind == SharedKind.comment && on.contains(x.payload['on'])) x,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+  }
 
   Future<void> _leave(BuildContext context, Group group) async {
     final ok = await showDialog<bool>(
@@ -657,7 +667,10 @@ class _Bubble extends ConsumerWidget {
                 snap: ref.watch(groupsProvider).snap,
                 me: ref.watch(groupsRemoteProvider)?.myId,
               ),
-              for (final cm in comments.take(3))
+              // آخر 3 تعليقات (الجديد يبان على طول)، والباقي بلمسة.
+              for (final cm in comments.skip(
+                comments.length > 3 ? comments.length - 3 : 0,
+              ))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
                   child: Text.rich(
@@ -677,12 +690,15 @@ class _Bubble extends ConsumerWidget {
                   ),
                 ),
               if (comments.length > 3)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
-                  child: Text(
-                    nums('و${comments.length - 3} تعليقات ثانية'),
-                    style: T.micro.copyWith(color: c.muted),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: c.accent,
+                    textStyle: T.micro,
+                    minimumSize: const Size(0, 28),
                   ),
+                  onPressed: () => _allComments(context, group, comments),
+                  child: Text(nums('كل التعليقات (${comments.length})')),
                 ),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -728,8 +744,52 @@ Future<void> _askComment(
   );
   final t = res?.first.trim() ?? '';
   if (t.isEmpty) return;
-  await ref.read(groupsProvider.notifier).comment(on, t);
+  final id = await ref.read(groupsProvider.notifier).comment(on, t);
+  if (context.mounted) {
+    toast(
+      context,
+      id == null ? 'ما وصل تعليقك. جرّب مرة ثانية.' : 'وصل تعليقك',
+    );
+  }
 }
+
+Future<void> _allComments(
+  BuildContext context,
+  Group group,
+  List<SharedItem> comments,
+) => showAppSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (ctx) {
+    final c = ctx.c;
+    final today = Day.fromDateTime(DateTime.now());
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+      children: [
+        const Text('التعليقات', style: T.cardTitle),
+        const SizedBox(height: 8),
+        for (final cm in comments)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${group.nameOf(cm.by)} · ${agoLabel(cm.at, today)}',
+                  style: T.micro.copyWith(
+                    color: c.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(cm.text, style: T.body),
+              ],
+            ),
+          ),
+      ],
+    );
+  },
+);
 
 /// «+» تحت: كل اللي تقدر تشاركه في هالمجموعة.
 class _Composer extends ConsumerWidget {
@@ -1050,7 +1110,8 @@ class _RotaCard extends ConsumerWidget {
     ]..sort((a, b) => ((a + 1) % 7).compareTo((b + 1) % 7));
     final start = (item.payload['start'] as num?)?.toInt() ?? 7 * 60;
     final next = <(Day, String)>[];
-    for (var k = 0; k < 21 && next.length < 4; k++) {
+    // أسبوع كامل من أيامه (كان يوقف عند 4، فيطلع الخميس فوق وما له صف).
+    for (var k = 0; k < 14 && next.length < days.length; k++) {
       final d = today.add(k);
       final who = rotaTurn(item, d);
       if (who != null) next.add((d, who));
