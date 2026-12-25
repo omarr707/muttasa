@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/usage.dart';
 import '../../core/pickers.dart';
@@ -16,8 +20,11 @@ import '../settings/settings_screen.dart' show pushPage;
 import 'groups.dart';
 import '../../core/app_sheet.dart';
 import '../search/search_page.dart' show matchesQuery;
+import '../../services/push.dart';
+import '../settings/plus_page.dart' show withinFreeLimit, FreeLimit;
 
 part 'group_feed.dart';
+part 'group_cards.dart';
 
 // ---------------------------------------------------------------------------
 // «مشاركة»: مجموعاتك (البيت، العائلة، الأصحاب…). كل مجموعة تختار أقسامها
@@ -282,38 +289,89 @@ class _GroupSetupPageState extends ConsumerState<GroupSetupPage> {
   }
 }
 
-Future<void> joinGroupFlow(BuildContext context, WidgetRef ref) async {
-  final res = await _askTexts(
-    context,
-    title: 'انضم بكود',
-    fields: [('الكود (6 أرقام)', '', true), ('اسمك فيها', _myName(ref), false)],
-    ok: 'انضم',
-  );
-  if (res == null) return;
-  await ref.read(appDataProvider.notifier).setMeta(groupNameKey, res[1]);
-  final id = await ref.read(groupsProvider.notifier).join(res[0], res[1]);
-  if (id != null && context.mounted) {
-    toast(context, 'دخلت المجموعة. حيّاك!');
-    pushPage(context, GroupPage(groupId: id));
+Future<void> joinGroupFlow(
+  BuildContext context,
+  WidgetRef ref, {
+  String? code,
+}) async {
+  var name = _myName(ref);
+  var c = code;
+  // من الرابط ونعرف اسمك: ندخلك على طول.
+  if (c == null || name.isEmpty) {
+    final res = await _askTexts(
+      context,
+      title: 'انضم لمجموعة',
+      fields: [
+        if (c == null) ('الكود أو الرابط', '', false),
+        ('اسمك فيها', name, false),
+      ],
+      ok: 'انضم',
+    );
+    if (res == null) return;
+    c ??= inviteCodeOf(res[0]) ?? res[0].trim();
+    name = res.last.trim();
   }
+  if (name.isNotEmpty) {
+    await ref.read(appDataProvider.notifier).setMeta(groupNameKey, name);
+  }
+  await ref.read(appDataProvider.notifier).deleteMeta(pendingInviteKey);
+  final r = await ref.read(groupsProvider.notifier).openInvite(c, name);
+  if (r != null && context.mounted) {
+    final (gid, item) = r;
+    toast(context, 'حيّاك في المجموعة!');
+    await openSharedItem(context, ref, gid, item);
+  }
+}
+
+/// رابط دعوة وصل قبل ما يكون عندك حساب: نكمله بعد الدخول.
+const pendingInviteKey = 'grp.pending';
+
+/// رابط الدعوة (من واتساب): يفتح «مشاركة» وينضم ويفتح البطاقة.
+Future<void> handleInviteLink(
+  BuildContext context,
+  WidgetRef ref,
+  String code,
+) async {
+  if (ref.read(groupsRemoteProvider) == null) {
+    await ref.read(appDataProvider.notifier).setMeta(pendingInviteKey, code);
+    if (context.mounted) pushPage(context, const SharingPage());
+    return;
+  }
+  await joinGroupFlow(context, ref, code: code);
 }
 
 /// الكود والمشاركة.
 Future<void> showInvite(
   BuildContext context,
   WidgetRef ref,
-  String groupId,
-) async {
-  final code = await ref.read(groupsProvider.notifier).invite(groupId);
-  if (code == null || !context.mounted) return;
-  final g = ref
-      .read(groupsProvider)
-      .snap
-      .groups
-      .where((g) => g.id == groupId)
-      .firstOrNull;
+  String groupId, {
+  String? itemId,
+}) async {
+  final snap = ref.read(groupsProvider).snap;
+  final g = snap.group(groupId);
+  final me = ref.read(groupsRemoteProvider)?.myId;
+  // الحد المجاني على حجم مجموعتك (المالك). الانضمام نفسه مجاني دايمًا.
+  if (g != null && g.ownerId == me) {
+    final ok = await withinFreeLimit(
+      context,
+      ref,
+      FreeLimit.groupSize,
+      g.members.length,
+    );
+    if (!ok || !context.mounted) return;
+  }
+  final ctrl = ref.read(groupsProvider.notifier);
+  final link = await ctrl.inviteLink(groupId, itemId);
+  if (link == null || !context.mounted) return;
+  final code = inviteCodeOf(link) ?? '';
+  final item = itemId == null
+      ? null
+      : snap.items.where((i) => i.id == itemId).firstOrNull;
+  final what = item == null
+      ? 'تعال معي في «${g?.name ?? 'مجموعتنا'}» على مُتَّسَع'
+      : 'تعال معنا: «${item.text.isEmpty ? (item.payload['q'] ?? '') : item.text}» في «${g?.name ?? 'مجموعتنا'}» على مُتَّسَع';
   final msg =
-      'تعال معي في «${g?.name ?? 'مجموعتنا'}» على تطبيق مُتَّسَع: من «يومي» اضغط أيقونة المشاركة › عندي كود، واكتب $code (يصلح يومين).';
+      '$what\n$link\nلو ما عندك التطبيق: حمّله، وارجع اضغط الرابط مرة ثانية. أو اكتب الكود $code (يصلح يومين).';
   await showAppSheet<void>(
     context: context,
     useRootNavigator: true,
@@ -321,30 +379,36 @@ Future<void> showInvite(
       final c = ctx.c;
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SheetHeader(
-                'ادعُ أحد',
-                subtitle: 'أرسل له الكود. يصلح 48 ساعة، وهو يقبل بنفسه.',
+              SheetHeader(
+                item == null ? 'ادعُ أحد' : 'ادعُ أحد لهالبطاقة',
+                subtitle: item == null
+                    ? 'أرسل الرابط بالواتساب. يقبل بنفسه، والرابط يصلح يومين.'
+                    : 'الرابط يفتح البطاقة نفسها بعد ما ينضم.',
               ),
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(
-                  '${code.substring(0, 3)} ${code.substring(3)}',
-                  textAlign: TextAlign.center,
-                  style: T.stat.copyWith(letterSpacing: 6, color: c.accent),
+              PillButton(
+                label: 'أرسل بالواتساب',
+                icon: Icons.chat_outlined,
+                expand: true,
+                onPressed: () => launchUrl(
+                  Uri.parse(
+                    'https://wa.me/?text=${Uri.encodeComponent(msg)}',
+                  ),
+                  mode: LaunchMode.externalApplication,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: PillButton(
                       label: 'شارك',
                       icon: Icons.ios_share,
+                      soft: true,
                       onPressed: () =>
                           SharePlus.instance.share(ShareParams(text: msg)),
                     ),
@@ -352,16 +416,49 @@ Future<void> showInvite(
                   const SizedBox(width: 10),
                   Expanded(
                     child: PillButton(
-                      label: 'نسخ',
+                      label: 'نسخ الرابط',
                       icon: Icons.copy,
                       soft: true,
                       onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: code));
+                        await Clipboard.setData(ClipboardData(text: link));
                         if (ctx.mounted) Navigator.pop(ctx);
                       },
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'أو الكود',
+                textAlign: TextAlign.center,
+                style: T.micro.copyWith(color: c.muted),
+              ),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  code.length == 6
+                      ? '${code.substring(0, 3)} ${code.substring(3)}'
+                      : code,
+                  textAlign: TextAlign.center,
+                  style: T.stat.copyWith(letterSpacing: 6, color: c.accent),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await ctrl.revokeInvites(groupId);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('انلغت كل روابط وأكواد المجموعة'),
+                      ),
+                    );
+                  }
+                },
+                child: Text(
+                  'ألغِ الروابط والأكواد',
+                  style: T.meta.copyWith(color: c.now),
+                ),
               ),
             ],
           ),
@@ -979,113 +1076,6 @@ class _ItemRow extends ConsumerWidget {
   }
 }
 
-class _EventCard extends ConsumerWidget {
-  const _EventCard({
-    required this.item,
-    required this.group,
-    required this.snap,
-    required this.me,
-  });
-  final SharedItem item;
-  final Group group;
-  final GroupsSnapshot snap;
-  final String? me;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final answers = snap.answers(item.id);
-    final mine = snap.answer(item.id, me)?.status;
-    final going = [
-      for (final a in answers)
-        if (a.status == 'going') group.nameOf(a.userId),
-    ];
-    final sorry = [
-      for (final a in answers)
-        if (a.status == 'sorry') group.nameOf(a.userId),
-    ];
-    final conflict = mine == 'sorry'
-        ? null
-        : conflictWith(ref, item.date!, item.start, item.duration, item.id);
-    final place = item.payload['place'] as String?;
-    return MCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              IconSquare(Icons.event_outlined, bg: c.accentSoft, fg: c.accent),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.text, style: T.cardTitle),
-                    Text(
-                      '${fmtDayLong(item.date!)} · ${fmtRange(item.start, (item.start + item.duration) % minutesPerDay)}${place == null || place.isEmpty ? '' : ' · $place'}',
-                      style: T.meta.copyWith(color: c.muted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            [
-              if (going.isNotEmpty) 'بيحضر: ${going.join('، ')}',
-              if (sorry.isNotEmpty) 'اعتذر: ${sorry.join('، ')}',
-              if (going.isEmpty && sorry.isEmpty)
-                'أضافها ${group.nameOf(item.by)} · ما أحد رد للحين',
-            ].join(' · '),
-            style: T.meta.copyWith(color: c.ink2),
-          ),
-          if (conflict != null) ...[
-            const SizedBox(height: 6),
-            NoteLine(
-              'عندك تعارض مع «$conflict». هذي تشوفها أنت بس.',
-              color: c.amber,
-              icon: Icons.warning_amber_rounded,
-            ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: SmallButton(
-                  label: 'بحضر',
-                  icon: Icons.check,
-                  selected: mine == 'going',
-                  primary: mine == null,
-                  onTap: () =>
-                      ref.read(groupsProvider.notifier).rsvp(item, true),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SmallButton(
-                  label: 'أعتذر',
-                  selected: mine == 'sorry',
-                  onTap: () =>
-                      ref.read(groupsProvider.notifier).rsvp(item, false),
-                ),
-              ),
-              if (item.by == me) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: 'احذف',
-                  onPressed: () =>
-                      ref.read(groupsProvider.notifier).delete(item),
-                  icon: Icon(Icons.delete_outline, color: c.muted),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// أول شي في يومك يتعارض مع الوقت (بدون النوم والتذكيرات الخفيفة).
 String? conflictWith(WidgetRef ref, Day d, int start, int dur, String itemId) {
   final link = ref.read(appDataProvider).meta[groupEventKey(itemId)];
@@ -1098,109 +1088,6 @@ String? conflictWith(WidgetRef ref, Day d, int start, int dur, String itemId) {
     if (i.start < end && i.end > start) return i.title;
   }
   return null;
-}
-
-class _EventForm extends ConsumerStatefulWidget {
-  const _EventForm({required this.group});
-  final Group group;
-  @override
-  ConsumerState<_EventForm> createState() => _EventFormState();
-}
-
-class _EventFormState extends ConsumerState<_EventForm> {
-  final _title = TextEditingController();
-  final _place = TextEditingController();
-  final _titleKey = GlobalKey();
-  final _focus = FocusNode();
-  Day? _date;
-  var _start = 20 * 60;
-  var _end = 22 * 60;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _place.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final today = ref.watch(todayProvider);
-    final date = _date ?? today;
-    final hasTitle = _title.text.trim().isNotEmpty;
-    return FormPage(
-      title: widget.group.kind == GroupKind.home
-          ? 'مناسبة للعائلة'
-          : 'طلعة أو مناسبة',
-      saveLabel: 'أرسلها للمجموعة',
-      needs: [if (!hasTitle) Need(_titleKey, 'العنوان', focus: _focus)],
-      onSave: !hasTitle
-          ? null
-          : () async {
-              final dur = ((_end - _start) % minutesPerDay).clamp(15, 14 * 60);
-              await ref
-                  .read(groupsProvider.notifier)
-                  .add(widget.group.id, SharedKind.event, {
-                    'text': _title.text.trim(),
-                    'date': date.key,
-                    'start': _start,
-                    'dur': dur,
-                    if (_place.text.trim().isNotEmpty)
-                      'place': _place.text.trim(),
-                  });
-              if (context.mounted) Navigator.pop(context);
-            },
-      children: [
-        FieldLabel('وش المناسبة؟', key: _titleKey),
-        TextField(
-          controller: _title,
-          focusNode: _focus,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
-            hintText: 'غدا عند الوالدة، طلعة بر، زواج…',
-          ),
-        ),
-        const FieldLabel('متى؟'),
-        SettingsGroup(
-          children: [
-            SettingsRow(
-              icon: Icons.calendar_today_outlined,
-              title: 'اليوم',
-              value: fmtDayLong(date),
-              onTap: () async {
-                final d = await pickDay(
-                  context,
-                  from: today,
-                  days: 180,
-                  initial: date,
-                );
-                if (d != null) setState(() => _date = d);
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        TimeRangeField(
-          start: _start,
-          end: _end,
-          onChanged: (s, e) => setState(() {
-            _start = s;
-            _end = e;
-          }),
-        ),
-        const FieldLabel('وين؟ (اختياري)'),
-        TextField(
-          controller: _place,
-          decoration: const InputDecoration(hintText: 'بيت الوالد، الاستراحة…'),
-        ),
-        const SizedBox(height: 14),
-        const NoteLine(
-          'كل واحد يرد «بحضر» أو «أعتذر». اللي يحضر تدخل يومه بنفس الوقت، ولو عنده تعارض يشوفه هو بس.',
-        ),
-      ],
-    );
-  }
 }
 
 /// التحديات المشتركة: «نتشجّع سوا» عدّ واحد للكل، أو «نتنافس» كل واحد بعدّه.

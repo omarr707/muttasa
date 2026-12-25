@@ -76,7 +76,16 @@ class _SharingPageState extends ConsumerState<SharingPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(groupsProvider.notifier).refresh());
+    Future.microtask(() async {
+      await ref.read(groupsProvider.notifier).refresh();
+      if (ref.read(groupsRemoteProvider) == null || !mounted) return;
+      unawaited(PushService.instance.register());
+      // رابط دعوة وصل قبل تسجيل الدخول.
+      final code = ref.read(appDataProvider).meta[pendingInviteKey];
+      if (code != null && mounted) {
+        await joinGroupFlow(context, ref, code: code);
+      }
+    });
   }
 
   @override
@@ -145,6 +154,10 @@ class _SharingPageState extends ConsumerState<SharingPage> {
                   ),
                 )
               else ...[
+                _PendingStrip(
+                  items: ref.read(groupsProvider.notifier).pending(),
+                  showGroup: true,
+                ),
                 if (groups.length >= 4)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -291,6 +304,15 @@ Future<void> showNewGroupSheet(BuildContext context, WidgetRef ref) async {
   );
   if (!context.mounted) return;
   if (pick is GroupTemplate) {
+    final me = ref.read(groupsRemoteProvider)?.myId;
+    final mine = ref
+        .read(groupsProvider)
+        .snap
+        .groups
+        .where((g) => g.ownerId == me)
+        .length;
+    if (!await withinFreeLimit(context, ref, FreeLimit.groups, mine)) return;
+    if (!context.mounted) return;
     pushPage(context, GroupSetupPage(template: pick));
   } else if (pick == 'join') {
     await joinGroupFlow(context, ref);
@@ -424,10 +446,12 @@ class _GroupPageState extends ConsumerState<GroupPage> {
             tooltip: 'خيارات',
             onSelected: (v) => switch (v) {
               'edit' => pushPage(context, GroupSetupPage(group: group)),
+              'notify' => showGroupNotifySheet(context, ref, group),
               'leave' => _leave(context, group),
               _ => null,
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'notify', child: Text('الإشعارات والحجب')),
               PopupMenuItem(value: 'edit', child: Text('وش تتشاركون؟')),
               PopupMenuItem(value: 'leave', child: Text('اطلع من المجموعة')),
             ],
@@ -442,6 +466,9 @@ class _GroupPageState extends ConsumerState<GroupPage> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: NoteLine(st.error!, color: c.amber),
             ),
+          _PendingStrip(
+            items: ref.read(groupsProvider.notifier).pending(group.id),
+          ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => ref.read(groupsProvider.notifier).refresh(),
@@ -480,7 +507,7 @@ class _GroupPageState extends ConsumerState<GroupPage> {
                               group: group,
                               mine: e.$2.by == me,
                               comments: _commentsOf(snap, e.$2),
-                              child: _cardFor(e.$2, group, snap, me),
+                              child: cardFor(e.$2, group, snap, me),
                             ),
                           ],
                         );
@@ -522,29 +549,13 @@ class _GroupPageState extends ConsumerState<GroupPage> {
       if (x.kind == SharedKind.comment && x.payload['on'] == i.id) x,
   ]..sort((a, b) => a.at.compareTo(b.at));
 
-  Widget _cardFor(SharedItem i, Group g, GroupsSnapshot snap, String? me) =>
-      switch (i.kind) {
-        SharedKind.event => _EventCard(item: i, group: g, snap: snap, me: me),
-        SharedKind.challenge => _SharedChallengeCard(
-          item: i,
-          group: g,
-          snap: snap,
-          me: me,
-        ),
-        SharedKind.shop => _ShopSummary(group: g, snap: snap),
-        SharedKind.poll => _PollCard(item: i, group: g, snap: snap, me: me),
-        SharedKind.rota => _RotaCard(item: i, group: g, me: me),
-        _ => MCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: _ItemRow(item: i, group: g),
-        ),
-      };
-
   Future<void> _leave(BuildContext context, Group group) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        content: Text('تطلع من «${group.name}»؟ تقدر ترجع بكود جديد.'),
+        content: Text(
+          'تطلع من «${group.name}»؟ تختفي من عندك، والباقين يشوفون إنك طلعت. ومواعيدها اللي في يومك تبقى. تقدر ترجع بدعوة جديدة.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -637,7 +648,15 @@ class _Bubble extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              child,
+              GestureDetector(
+                onLongPress: () => showCardMenu(context, ref, item, group),
+                child: child,
+              ),
+              _Reactions(
+                item: item,
+                snap: ref.watch(groupsProvider).snap,
+                me: ref.watch(groupsRemoteProvider)?.myId,
+              ),
               for (final cm in comments.take(3))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
@@ -665,17 +684,28 @@ class _Bubble extends ConsumerWidget {
                     style: T.micro.copyWith(color: c.muted),
                   ),
                 ),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: c.muted,
-                  textStyle: T.micro,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: const Size(0, 32),
-                ),
-                onPressed: () => _askComment(context, ref, item),
-                icon: const Icon(Icons.mode_comment_outlined, size: 14),
-                label: const Text('علّق'),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      foregroundColor: c.muted,
+                      textStyle: T.micro,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    onPressed: () => _askComment(context, ref, item),
+                    icon: const Icon(Icons.mode_comment_outlined, size: 14),
+                    label: const Text('علّق'),
+                  ),
+                  IconButton(
+                    tooltip: 'خيارات البطاقة',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => showCardMenu(context, ref, item, group),
+                    icon: Icon(Icons.more_horiz, size: 18, color: c.muted),
+                  ),
+                ],
               ),
             ],
           ),

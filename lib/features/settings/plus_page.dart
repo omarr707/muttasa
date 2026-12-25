@@ -60,7 +60,8 @@ const _features = [
 final _free =
     'الجدول والصلاة والدوام والنوم والماء والأدوية مع تذكيرها، '
     'و${FreeLimit.habits.max} عادات، وهدف واحد، وقائمة تسوّق وحدة، '
-    'و${FreeLimit.people.max} أشخاص، وإحصائيات الأسبوع، وسجلّات آخر $freeLogDays يوم.';
+    'و${FreeLimit.people.max} أشخاص، ومجموعة مشاركة وحدة لين ${FreeLimit.groupSize.max} أشخاص (والانضمام لمجموعات غيرك مجاني)، '
+    'وإحصائيات الأسبوع، وسجلّات آخر $freeLogDays يوم.';
 
 /// السجلّات المجانية: آخر 30 يوم.
 const freeLogDays = 30;
@@ -70,7 +71,10 @@ enum FreeLimit {
   habits(5, 'عادات', 'عادة'),
   goals(1, 'هدف واحد', 'هدف'),
   shopLists(1, 'قائمة تسوّق وحدة', 'قائمة'),
-  people(5, 'أشخاص', 'شخص');
+  people(5, 'أشخاص', 'شخص'),
+  // الانضمام بدعوة مجاني دايمًا؛ الحد على إنشاء المجموعات وحجمها (umar 2026-12-25).
+  groups(1, 'مجموعة وحدة تنشئها', 'مجموعة'),
+  groupSize(6, 'أشخاص في مجموعتك', 'شخص');
 
   const FreeLimit(this.max, this.label, this.one);
   final int max;
@@ -94,7 +98,10 @@ Future<bool> withinFreeLimit(
     useRootNavigator: true,
     builder: (ctx) {
       final c = ctx.c;
-      final n = l == FreeLimit.goals || l == FreeLimit.shopLists
+      final n =
+          l == FreeLimit.goals ||
+              l == FreeLimit.shopLists ||
+              l == FreeLimit.groups
           ? l.label
           : '${l.max} ${l.label}';
       return SafeArea(
