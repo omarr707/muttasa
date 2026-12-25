@@ -96,7 +96,10 @@ void main() {
       expect(plannedOf(const [ShopItem(id: 'x', title: 'y')]), isNull);
       expect(tripResult(amount: 45, planned: 52), contains('أقل من المتوقع'));
       expect(tripResult(amount: 60, planned: 52), contains('أكثر من المتوقع'));
-      expect(tripResult(amount: 60, budgetLeft: 100), contains('باقي من الميزانية'));
+      expect(
+        tripResult(amount: 60, budgetLeft: 100),
+        contains('باقي من الميزانية'),
+      );
       expect(tripResult(amount: 60), isNull);
       final spends = [
         for (var k = 0; k < 3; k++)

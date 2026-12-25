@@ -34,6 +34,10 @@ String amountText(num v, ChallengeUnit u) {
       ? (v * 10).round() / 10
       : v.round();
   final t = n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+  final few = u.few;
+  if (few != null && n == n.roundToDouble()) {
+    return nums(countOf(n.toInt(), u.short, few));
+  }
   return nums('$t ${u.short}');
 }
 
@@ -207,8 +211,8 @@ class _Ideas extends ConsumerWidget {
                   label: Text(
                     nums(
                       n == null
-                          ? '${s.title} · $d يوم'
-                          : '${s.title} ${amountText(n, s.unit!)} · $d يوم',
+                          ? '${s.title} · ${daysCount(d)}'
+                          : '${s.title} ${amountText(n, s.unit!)} · ${daysCount(d)}',
                     ),
                   ),
                   onPressed: () async {
@@ -367,7 +371,7 @@ class _DoneCard extends ConsumerWidget {
                 Text(
                   nums(
                     won
-                        ? 'فزت · ${progress.met} من ${ch.days} يوم'
+                        ? 'فزت · ${progress.met} من ${daysCount(ch.days)}'
                         : '${progress.met} من ${ch.goal} · قرّبت، المرة الجاية',
                   ),
                   style: T.meta.copyWith(color: won ? c.good : c.muted),
@@ -530,7 +534,7 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
           children: [
             for (final d in const [7, 14, 21, 30])
               OptionTile(
-                label: nums('$d يوم'),
+                label: nums(daysCount(d)),
                 selected: d == _days,
                 onTap: () => setState(() => _days = d),
               ),
@@ -588,8 +592,10 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
     final per = _amount && _target != null && s.unit != null
         ? '${amountText(_target!, s.unit!)} ${s.title} في اليوم'
         : '${s.title} كل يوم';
-    final g = _off == 0 ? 'كل الأيام' : '${_days - _off} من $_days يوم';
-    return nums('$per، لمدة $_days يوم. تفوز لو كمّلت $g.');
+    final g = _off == 0
+        ? 'كل الأيام'
+        : '${_days - _off} من ${daysCount(_days)}';
+    return nums('$per، لمدة ${daysCount(_days)}. تفوز لو كمّلت $g.');
   }
 }
 
@@ -646,7 +652,9 @@ class ChallengeDetailPage extends ConsumerWidget {
                         Text(
                           over
                               ? (p.won
-                                    ? nums('فزت! ${p.met} يوم من ${ch.days}')
+                                    ? nums(
+                                        'فزت! ${p.met} من ${daysCount(ch.days)}',
+                                      )
                                     : nums(
                                         'خلص بـ${p.met} من ${ch.goal}. ما عليه، نعيده.',
                                       ))

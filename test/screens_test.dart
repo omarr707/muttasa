@@ -2311,8 +2311,10 @@ void main() {
     expect(ev.single.date, today.add(1));
     expect(ev.single.start, 13 * 60);
     // الطلب: «تمّ».
+    // الطلبات المفتوحة مثبتة فوق المحادثة.
+    expect(find.textContaining('الطلبات المفتوحة'), findsOneWidget);
     await tester.dragUntilVisible(
-      find.text('جيب الحليب'),
+      find.text('جيب الحليب').last,
       find.byType(Scrollable).last,
       const Offset(0, 200),
     );
@@ -2345,23 +2347,25 @@ void main() {
     expect(fake.added.last.$2['text'], 'تمام');
     // المقاضي: بطاقة وحدة تفتح القائمة، وإضافة سريعة.
     await tester.dragUntilVisible(
-      find.text('المقاضي'),
+      find.textContaining('المقاضي ·'),
       find.byType(Scrollable).last,
       const Offset(0, -200),
     );
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -150));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('المقاضي'));
+    await tester.tap(find.textContaining('المقاضي ·'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('+ أضف أغراض'));
     await tester.pumpAndSettle();
+    // لمسة وحدة تضيف على طول (بدون «أرسل»).
     await tester.tap(find.text('حليب'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'رز بسمتي');
-    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
+    expect(find.textContaining('في القائمة الحين'), findsOneWidget);
     await shot(tester, 'share_quick_add');
-    await tester.tap(find.textContaining('أرسل'));
+    await tester.tap(find.textContaining('تم ·'));
     await tester.pumpAndSettle();
     expect(
       [
@@ -2825,20 +2829,30 @@ void main() {
       ),
     );
     await toTop(tester);
-    await tester.tap(find.byTooltip('مواعيدي'));
+    // «الشهر» داخل يومي.
+    await tester.tap(find.text('الشهر'));
     await tester.pumpAndSettle();
-    expect(find.text('زواج سعد'), findsOneWidget);
-    expect(find.text('موعد الأسنان'), findsOneWidget);
+    expect(find.text('زواج سعد'), findsWidgets);
+    expect(find.text('موعد الأسنان'), findsWidgets);
     expect(find.textContaining('(دورك)'), findsNothing);
     await shot(tester, 'calendar');
     // يوم بكرة: موعدين.
     await tester.tap(find.text('27'));
     await tester.pumpAndSettle();
-    expect(find.text('طلعة سينما'), findsOneWidget);
+    expect(find.text('طلعة سينما'), findsWidgets);
     await shot(tester, 'calendar_day');
-    // لمسة على موعد ترجعك ليومه في «يومي».
-    await tester.tap(find.text('موعد الأسنان').first);
+    // «+» في الشهر: «صار شي» و«أضف لهاليوم».
+    await tester.tap(find.byTooltip('إضافة'));
     await tester.pumpAndSettle();
+    expect(find.text('أضف لهاليوم'), findsOneWidget);
+    await shot(tester, 'calendar_add');
+    await closeSheet(tester);
+    // لمسة على موعد ترجعك ليومه في «يومي» على مكانه.
+    await tester.ensureVisible(find.text('موعد الأسنان').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('موعد الأسنان').last);
+    await tester.pumpAndSettle();
+    expect(find.text('الجاي'), findsNothing);
     final ctx = tester.element(find.byType(MaterialApp).first);
     expect(ProviderScope.containerOf(ctx).read(selectedDayProvider), d.add(1));
   });

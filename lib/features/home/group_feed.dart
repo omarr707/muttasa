@@ -216,12 +216,7 @@ class _GroupRow extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
-            IconSquare(
-              groupIcon(group),
-              bg: c.accentSoft,
-              fg: c.accent,
-              size: 48,
-            ),
+            GroupAvatar(group: group, size: 50),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -411,30 +406,28 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Row(
-          children: [
-            IconSquare(
-              groupIcon(group),
-              bg: c.accentSoft,
-              fg: c.accent,
-              size: 36,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(group.name, style: T.cardTitle),
-                  Text(
-                    names,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: T.micro.copyWith(color: c.muted),
-                  ),
-                ],
+        title: InkWell(
+          onTap: () => pushPage(context, GroupInfoPage(groupId: group.id)),
+          child: Row(
+            children: [
+              GroupAvatar(group: group, size: 38),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(group.name, style: T.cardTitle),
+                    Text(
+                      names,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.micro.copyWith(color: c.muted),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           IconButton(
@@ -446,11 +439,13 @@ class _GroupPageState extends ConsumerState<GroupPage> {
             tooltip: 'خيارات',
             onSelected: (v) => switch (v) {
               'edit' => pushPage(context, GroupSetupPage(group: group)),
+              'info' => pushPage(context, GroupInfoPage(groupId: group.id)),
               'notify' => showGroupNotifySheet(context, ref, group),
               'leave' => _leave(context, group),
               _ => null,
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'info', child: Text('معلومات المجموعة')),
               PopupMenuItem(value: 'notify', child: Text('الإشعارات والحجب')),
               PopupMenuItem(value: 'edit', child: Text('وش تتشاركون؟')),
               PopupMenuItem(value: 'leave', child: Text('اطلع من المجموعة')),
@@ -469,6 +464,7 @@ class _GroupPageState extends ConsumerState<GroupPage> {
           _PendingStrip(
             items: ref.read(groupsProvider.notifier).pending(group.id),
           ),
+          _OpenRequests(group: group, snap: snap, me: me),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => ref.read(groupsProvider.notifier).refresh(),
@@ -544,10 +540,20 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     return out;
   }
 
-  List<SharedItem> _commentsOf(GroupsSnapshot snap, SharedItem i) => [
-    for (final x in snap.items)
-      if (x.kind == SharedKind.comment && x.payload['on'] == i.id) x,
-  ]..sort((a, b) => a.at.compareTo(b.at));
+  /// تعليقات البطاقة. المقاضي بطاقة وحدة لكل الأغراض، فتعليقاتها على أي
+  /// غرض منها تبقى معها (قبل كانت تختفي أول ما ينضاف غرض جديد).
+  List<SharedItem> _commentsOf(GroupsSnapshot snap, SharedItem i) {
+    final on = i.kind == SharedKind.shop
+        ? {
+            for (final x in snap.items)
+              if (x.groupId == i.groupId && x.kind == SharedKind.shop) x.id,
+          }
+        : {i.id};
+    return [
+      for (final x in snap.items)
+        if (x.kind == SharedKind.comment && on.contains(x.payload['on'])) x,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+  }
 
   Future<void> _leave(BuildContext context, Group group) async {
     final ok = await showDialog<bool>(
@@ -626,7 +632,7 @@ class _Bubble extends ConsumerWidget {
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
       child: FractionallySizedBox(
-        widthFactor: 0.9,
+        widthFactor: 0.97,
         alignment: mine
             ? AlignmentDirectional.centerEnd
             : AlignmentDirectional.centerStart,
@@ -657,7 +663,10 @@ class _Bubble extends ConsumerWidget {
                 snap: ref.watch(groupsProvider).snap,
                 me: ref.watch(groupsRemoteProvider)?.myId,
               ),
-              for (final cm in comments.take(3))
+              // آخر 3 تعليقات (الجديد يبان على طول)، والباقي بلمسة.
+              for (final cm in comments.skip(
+                comments.length > 3 ? comments.length - 3 : 0,
+              ))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
                   child: Text.rich(
@@ -677,12 +686,15 @@ class _Bubble extends ConsumerWidget {
                   ),
                 ),
               if (comments.length > 3)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 0),
-                  child: Text(
-                    nums('و${comments.length - 3} تعليقات ثانية'),
-                    style: T.micro.copyWith(color: c.muted),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: c.accent,
+                    textStyle: T.micro,
+                    minimumSize: const Size(0, 28),
                   ),
+                  onPressed: () => _allComments(context, group, comments),
+                  child: Text(nums('كل التعليقات (${comments.length})')),
                 ),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -728,8 +740,52 @@ Future<void> _askComment(
   );
   final t = res?.first.trim() ?? '';
   if (t.isEmpty) return;
-  await ref.read(groupsProvider.notifier).comment(on, t);
+  final id = await ref.read(groupsProvider.notifier).comment(on, t);
+  if (context.mounted) {
+    toast(
+      context,
+      id == null ? 'ما وصل تعليقك. جرّب مرة ثانية.' : 'وصل تعليقك',
+    );
+  }
 }
+
+Future<void> _allComments(
+  BuildContext context,
+  Group group,
+  List<SharedItem> comments,
+) => showAppSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (ctx) {
+    final c = ctx.c;
+    final today = Day.fromDateTime(DateTime.now());
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+      children: [
+        const Text('التعليقات', style: T.cardTitle),
+        const SizedBox(height: 8),
+        for (final cm in comments)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${group.nameOf(cm.by)} · ${agoLabel(cm.at, today)}',
+                  style: T.micro.copyWith(
+                    color: c.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(cm.text, style: T.body),
+              ],
+            ),
+          ),
+      ],
+    );
+  },
+);
 
 /// «+» تحت: كل اللي تقدر تشاركه في هالمجموعة.
 class _Composer extends ConsumerWidget {
@@ -863,49 +919,111 @@ class _ShopSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final left = snap
-        .of(group.id, SharedKind.shop)
-        .where((i) => !i.done)
-        .toList();
+    final all = snap.of(group.id, SharedKind.shop);
+    final left = all.where((i) => !i.done).toList();
+    final bought = all.length - left.length;
     return MCard(
       onTap: () => pushPage(
         context,
         SharedListPage(groupId: group.id, feature: GroupFeature.shop),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IconSquare(
-            Icons.shopping_cart_outlined,
-            bg: c.accentSoft,
-            fg: c.accent,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('المقاضي', style: T.cardTitle),
-                Text(
+          Row(
+            children: [
+              Icon(Icons.shopping_cart_outlined, color: c.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
                   left.isEmpty
-                      ? 'كله انشرى ✓'
+                      ? 'المقاضي · كله انشرى ✓'
                       : nums(
-                          '${left.length} باقي: ${left.take(4).map((i) => i.text).join('، ')}',
+                          'المقاضي · ${countOf(left.length, 'غرض', 'أغراض', two: 'غرضين')}',
                         ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: T.meta.copyWith(color: c.muted),
+                  style: T.cardTitle,
                 ),
-              ],
-            ),
+              ),
+              const EnterChevron(),
+            ],
           ),
-          const EnterChevron(),
+          if (left.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            // صفوف بلاطات متساوية (بدون GridView عشان ما يصير تمرير داخل
+            // تمرير المحادثة).
+            for (var r = 0; r < (left.length.clamp(0, 8) + 3) ~/ 4; r++)
+              Padding(
+                padding: EdgeInsets.only(top: r == 0 ? 0 : 6),
+                child: Row(
+                  children: [
+                    for (var k = 0; k < 4; k++) ...[
+                      if (k > 0) const SizedBox(width: 6),
+                      Expanded(
+                        child: r * 4 + k < left.length.clamp(0, 8)
+                            ? _ShopTile(text: left[r * 4 + k].text)
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+          if (left.length > 8 || bought > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                nums(
+                  [
+                    if (left.length > 8) '+ ${left.length - 8} ثانية',
+                    if (bought > 0) 'انشرى $bought',
+                  ].join(' · '),
+                ),
+                style: T.micro.copyWith(color: c.muted),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// التصويت: لمسة على خيار تصوّت (ولمسة ثانية تشيل صوتك).
+/// بلاطة غرض ملوّنة بلون قسمه.
+class _ShopTile extends StatelessWidget {
+  const _ShopTile({required this.text});
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final (ic, col) = shopLook(text, c);
+    return Container(
+      height: 62,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: col,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(ic, size: 20, color: Colors.white),
+          const SizedBox(height: 2),
+          Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: T.micro.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// التصويت مثل واتساب: أشرطة ونسب، صور اللي صوّتوا، و«عرض الأصوات».
+/// لما يقفل: الفايز فوق.
 class _PollCard extends ConsumerWidget {
   const _PollCard({
     required this.item,
@@ -921,27 +1039,20 @@ class _PollCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final opts = [
-      for (final x in (item.payload['o'] as List?) ?? const []) '$x',
-    ];
-    final until = DateTime.tryParse('${item.payload['until'] ?? ''}');
-    final closed = until != null && DateTime.now().isAfter(until);
-    final votes = [
-      for (final r in snap.answers(item.id))
-        if (r.status == 'vote') r,
-    ];
-    final counts = List<int>.filled(opts.length, 0);
-    final voters = List.generate(opts.length, (_) => <String>[]);
-    for (final v in votes) {
-      final o = (v.value?['o'] as num?)?.toInt();
-      if (o == null || o < 0 || o >= opts.length) continue;
-      counts[o]++;
-      voters[o].add(v.userId == me ? 'أنت' : group.nameOf(v.userId));
-    }
-    final mine = votes.where((v) => v.userId == me).firstOrNull;
-    final myOpt = (mine?.value?['o'] as num?)?.toInt();
-    final top = counts.isEmpty ? 0 : counts.reduce((a, b) => a > b ? a : b);
+    final p = PollResult.of(item, snap, group, me);
     final today = ref.watch(todayProvider);
+    final until = p.until;
+    final head = p.closed
+        ? 'تصويت · قفل'
+        : until == null
+        ? 'تصويت'
+        : 'تصويت · يقفل ${_untilLabel(until, today)}';
+    final winner = p.closed && p.top > 0
+        ? [
+            for (var k = 0; k < p.opts.length; k++)
+              if (p.counts[k] == p.top) p.opts[k],
+          ].join(' و')
+        : null;
     return MCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -952,86 +1063,312 @@ class _PollCard extends ConsumerWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  closed
-                      ? 'تصويت · قفل'
-                      : until == null
-                      ? nums('تصويت · ${votes.length} صوّتوا')
-                      : nums(
-                          'تصويت · يقفل ${agoLabel(until, today) == fmtTime(until.toLocal().hour * 60 + until.toLocal().minute) ? 'الساعة ${agoLabel(until, today)}' : agoLabel(until, today)}',
-                        ),
+                  nums(head),
                   style: T.micro.copyWith(color: c.muted),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text('${item.payload['q'] ?? ''}', style: T.cardTitle),
-          for (var k = 0; k < opts.length; k++) ...[
-            const SizedBox(height: 8),
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: closed
-                  ? null
-                  : () => ref.read(groupsProvider.notifier).vote(item, k),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          myOpt == k
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          size: 18,
-                          color: myOpt == k ? c.accent : c.muted,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            opts[k],
-                            style: T.body.copyWith(
-                              fontWeight: closed && counts[k] == top && top > 0
-                                  ? FontWeight.w700
-                                  : null,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          nums('${counts[k]}'),
-                          style: T.meta.copyWith(color: c.ink2),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: votes.isEmpty ? 0 : counts[k] / votes.length,
-                        minHeight: 6,
-                        backgroundColor: c.sunk,
-                        color: c.accent,
-                      ),
-                    ),
-                    if (voters[k].isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          voters[k].join('، '),
-                          style: T.micro.copyWith(color: c.muted),
-                        ),
-                      ),
-                  ],
-                ),
+          Text(
+            '${item.payload['q'] ?? ''}',
+            style: T.cardTitle.copyWith(fontSize: 17),
+          ),
+          Text(
+            p.multi ? 'اختر واحد أو أكثر' : 'اختر واحد',
+            style: T.micro.copyWith(color: c.muted),
+          ),
+          if (winner != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: NoteLine(
+                'الفايز: $winner',
+                color: c.good,
+                icon: Icons.emoji_events_outlined,
               ),
             ),
-          ],
+          for (var k = 0; k < p.opts.length; k++)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _PollOption(
+                label: p.opts[k],
+                count: p.counts[k],
+                share: p.voters == 0 ? 0 : p.counts[k] / p.voters,
+                mine: p.mine.contains(k),
+                multi: p.multi,
+                lead: p.top > 0 && p.counts[k] == p.top,
+                names: p.names[k],
+                onTap: p.closed
+                    ? null
+                    : () => ref.read(groupsProvider.notifier).vote(item, k),
+              ),
+            ),
+          const SizedBox(height: 6),
+          Center(
+            child: TextButton(
+              onPressed: () => _showVotes(context, item, group, snap, me),
+              child: Text(
+                nums('عرض الأصوات · ${p.voters} من ${group.members.length}'),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 }
+
+String _untilLabel(DateTime until, Day today) {
+  final l = until.toLocal();
+  final d = Day.fromDateTime(l);
+  final t = fmtTime(l.hour * 60 + l.minute);
+  if (d == today) return 'الساعة $t';
+  if (d == today.add(1)) return 'بكرة $t';
+  return '${arabicWeekdays[d.weekday]} $t';
+}
+
+/// حساب نتائج التصويت.
+class PollResult {
+  PollResult._({
+    required this.opts,
+    required this.counts,
+    required this.names,
+    required this.byOpt,
+    required this.mine,
+    required this.voters,
+    required this.multi,
+    required this.until,
+  });
+
+  factory PollResult.of(
+    SharedItem item,
+    GroupsSnapshot snap,
+    Group group,
+    String? me,
+  ) {
+    final opts = [
+      for (final x in (item.payload['o'] as List?) ?? const []) '$x',
+    ];
+    final counts = List<int>.filled(opts.length, 0);
+    final names = List.generate(opts.length, (_) => <String>[]);
+    final byOpt = List.generate(opts.length, (_) => <SharedResponse>[]);
+    var mine = <int>{};
+    var voters = 0;
+    for (final r in snap.answers(item.id)) {
+      if (r.status != 'vote') continue;
+      final ch = pollChoices(r.value);
+      if (ch.isEmpty) continue;
+      voters++;
+      if (r.userId == me) mine = ch;
+      for (final o in ch) {
+        if (o < 0 || o >= opts.length) continue;
+        counts[o]++;
+        names[o].add(r.userId == me ? 'أنت' : group.nameOf(r.userId));
+        byOpt[o].add(r);
+      }
+    }
+    return PollResult._(
+      opts: opts,
+      counts: counts,
+      names: names,
+      byOpt: byOpt,
+      mine: mine,
+      voters: voters,
+      multi: item.payload['multi'] == true,
+      until: DateTime.tryParse('${item.payload['until'] ?? ''}'),
+    );
+  }
+
+  final List<String> opts;
+  final List<int> counts;
+  final List<List<String>> names;
+  final List<List<SharedResponse>> byOpt;
+  final Set<int> mine;
+  final int voters;
+  final bool multi;
+  final DateTime? until;
+
+  bool get closed => until != null && DateTime.now().isAfter(until!);
+  int get top => counts.isEmpty ? 0 : counts.reduce((a, b) => a > b ? a : b);
+}
+
+/// خيار في التصويت: الشريط يمتلي بالنسبة تحت النص، وحروف أول اللي صوّتوا.
+class _PollOption extends StatelessWidget {
+  const _PollOption({
+    required this.label,
+    required this.count,
+    required this.share,
+    required this.mine,
+    required this.multi,
+    required this.lead,
+    required this.names,
+    required this.onTap,
+  });
+  final String label;
+  final int count;
+  final double share;
+  final bool mine;
+  final bool multi;
+  final bool lead;
+  final List<String> names;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Material(
+      color: c.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: mine ? c.accent : c.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: FractionallySizedBox(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: share.clamp(0, 1).toDouble(),
+                child: ColoredBox(
+                  color: c.accentSoft.withValues(alpha: lead ? 1 : .6),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    mine
+                        ? (multi ? Icons.check_box : Icons.check_circle)
+                        : (multi
+                              ? Icons.check_box_outline_blank
+                              : Icons.radio_button_unchecked),
+                    size: 20,
+                    color: mine ? c.accent : c.muted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: T.body.copyWith(
+                        fontWeight: lead && count > 0 ? FontWeight.w600 : null,
+                      ),
+                    ),
+                  ),
+                  for (final n in names.take(3))
+                    Container(
+                      width: 20,
+                      height: 20,
+                      margin: const EdgeInsetsDirectional.only(end: 2),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.card, width: 1.5),
+                      ),
+                      child: Text(
+                        n.characters.first,
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: c.onAccent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 6),
+                  Text(nums('$count'), style: T.label.copyWith(color: c.ink2)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// «عرض الأصوات»: كل خيار ومين اختاره ومتى، ومين ما صوّت.
+Future<void> _showVotes(
+  BuildContext context,
+  SharedItem item,
+  Group group,
+  GroupsSnapshot snap,
+  String? me,
+) => showAppSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (ctx) {
+    final c = ctx.c;
+    final p = PollResult.of(item, snap, group, me);
+    final today = Day.fromDateTime(DateTime.now());
+    final voted = {
+      for (final l in p.byOpt)
+        for (final r in l) r.userId,
+    };
+    final none = [
+      for (final m in group.members)
+        if (!voted.contains(m.userId)) m,
+    ];
+    String who(String id) => id == me ? 'أنت' : group.nameOf(id);
+    Widget person(String name, [String? at]) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 15,
+            backgroundColor: c.accentSoft,
+            child: Text(
+              name.characters.first,
+              style: T.micro.copyWith(color: c.accent),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(name, style: T.body)),
+          if (at != null) Text(at, style: T.micro.copyWith(color: c.muted)),
+        ],
+      ),
+    );
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Text('${item.payload['q'] ?? ''}', style: T.cardTitle),
+          Text(
+            nums('${p.voters} من ${group.members.length} صوّتوا'),
+            style: T.meta.copyWith(color: c.muted),
+          ),
+          for (var k = 0; k < p.opts.length; k++) ...[
+            const SizedBox(height: 10),
+            Text(
+              nums(
+                '${p.opts[k]} · ${p.counts[k]}'
+                '${p.voters == 0 ? '' : ' (${(p.counts[k] * 100 / p.voters).round()}٪)'}'
+                '${p.top > 0 && p.counts[k] == p.top ? ' 🏆' : ''}',
+              ),
+              style: T.label.copyWith(color: c.accent),
+            ),
+            for (final r in p.byOpt[k])
+              person(
+                who(r.userId),
+                r.at == null ? null : agoLabel(r.at!, today),
+              ),
+            if (p.byOpt[k].isEmpty)
+              Text('ما أحد', style: T.micro.copyWith(color: c.muted)),
+          ],
+          if (none.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text('ما صوّت', style: T.label.copyWith(color: c.muted)),
+            for (final m in none) person(who(m.userId)),
+          ],
+        ],
+      ),
+    );
+  },
+);
 
 /// جدول الأدوار: الأدوار الجاية، ودورك مميّز (ويدخل يومك).
 class _RotaCard extends ConsumerWidget {
@@ -1050,7 +1387,8 @@ class _RotaCard extends ConsumerWidget {
     ]..sort((a, b) => ((a + 1) % 7).compareTo((b + 1) % 7));
     final start = (item.payload['start'] as num?)?.toInt() ?? 7 * 60;
     final next = <(Day, String)>[];
-    for (var k = 0; k < 21 && next.length < 4; k++) {
+    // أسبوع كامل من أيامه (كان يوقف عند 4، فيطلع الخميس فوق وما له صف).
+    for (var k = 0; k < 14 && next.length < days.length; k++) {
       final d = today.add(k);
       final who = rotaTurn(item, d);
       if (who != null) next.add((d, who));
@@ -1124,8 +1462,15 @@ class _PollFormState extends ConsumerState<_PollForm> {
   final _optKey = GlobalKey();
   final _opts = [TextEditingController(), TextEditingController()];
 
-  /// null = بدون، وإلا بعد كم ساعة يقفل (0 = الليلة 11 م).
+  /// null = بدون، وإلا بعد كم ساعة يقفل (0 = الليلة 11 م، -1 = مخصص).
   int? _closeIn;
+
+  /// «مخصص»: بعد كم ساعة ودقيقة (مثل ساعتين ونص).
+  var _h = 2;
+  var _m = 30;
+
+  /// «أكثر من إجابة» مثل واتساب.
+  var _multi = false;
 
   @override
   void dispose() {
@@ -1190,13 +1535,14 @@ class _PollFormState extends ConsumerState<_PollForm> {
           ),
         const FieldLabel('يقفل؟'),
         OptionGrid(
-          columns: 2,
+          columns: 3,
           children: [
             for (final (v, l) in const [
               (null, 'بدون'),
               (1, 'بعد ساعة'),
               (0, 'الليلة 11 م'),
               (24, 'بعد يوم'),
+              (-1, 'مخصص'),
             ])
               OptionTile(
                 label: nums(l),
@@ -1204,6 +1550,42 @@ class _PollFormState extends ConsumerState<_PollForm> {
                 onTap: () => setState(() => _closeIn = v),
               ),
           ],
+        ),
+        if (_closeIn == -1) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _Stepper(
+                  label: nums(countOf(_h, 'ساعة', 'ساعات', two: 'ساعتين')),
+                  onMinus: _h > 0 ? () => setState(() => _h--) : null,
+                  onPlus: _h < 72 ? () => setState(() => _h++) : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _Stepper(
+                  label: nums('$_m دقيقة'),
+                  onMinus: _m > 0 ? () => setState(() => _m -= 15) : null,
+                  onPlus: _m < 45 ? () => setState(() => _m += 15) : null,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            nums('يقفل ${_untilLabel(_customUntil, ref.read(todayProvider))}'),
+            textAlign: TextAlign.center,
+            style: T.meta.copyWith(color: c.muted),
+          ),
+        ],
+        const SizedBox(height: 10),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('أكثر من إجابة'),
+          subtitle: const Text('كل واحد يقدر يختار كذا خيار'),
+          value: _multi,
+          onChanged: (v) => setState(() => _multi = v),
         ),
         const SizedBox(height: 10),
         NoteLine(
@@ -1214,11 +1596,15 @@ class _PollFormState extends ConsumerState<_PollForm> {
     );
   }
 
+  DateTime get _customUntil =>
+      DateTime.now().add(Duration(hours: _h, minutes: _m));
+
   Future<void> _save() async {
     final now = DateTime.now();
     final until = switch (_closeIn) {
       null => null,
       0 => DateTime(now.year, now.month, now.day, 23),
+      -1 => _customUntil,
       final h => now.add(Duration(hours: h)),
     };
     await ref
@@ -1226,6 +1612,7 @@ class _PollFormState extends ConsumerState<_PollForm> {
         .add(widget.group.id, SharedKind.poll, {
           'q': _q.text.trim(),
           'o': _filled,
+          if (_multi) 'multi': true,
           if (until != null) 'until': until.toUtc().toIso8601String(),
         });
     if (mounted) Navigator.pop(context);
@@ -1360,5 +1747,399 @@ class _RotaFormState extends ConsumerState<_RotaForm> {
           'from': ref.read(todayProvider).key,
         });
     if (mounted) Navigator.pop(context);
+  }
+}
+
+/// صورة المجموعة بدائرة (مثل واتساب)، أو أيقونة قالبها.
+class GroupAvatar extends ConsumerWidget {
+  const GroupAvatar({super.key, required this.group, this.size = 40});
+  final Group group;
+  final double size;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final p = group.photo;
+    final bytes = p == null
+        ? null
+        : ref.watch(groupMediaProvider(p)).asData?.value;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: bytes == null
+            ? LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: [c.accentSoft, c.nowSoft],
+              )
+            : null,
+      ),
+      child: bytes != null
+          ? Image.memory(bytes, fit: BoxFit.cover)
+          : Icon(groupIcon(group), size: size * .5, color: c.accent),
+    );
+  }
+}
+
+/// الطلبات المفتوحة مثبتة فوق المحادثة: تبان على طول، وتنطوي لو تبي.
+class _OpenRequests extends ConsumerStatefulWidget {
+  const _OpenRequests({
+    required this.group,
+    required this.snap,
+    required this.me,
+  });
+  final Group group;
+  final GroupsSnapshot snap;
+  final String? me;
+  @override
+  ConsumerState<_OpenRequests> createState() => _OpenRequestsState();
+}
+
+class _OpenRequestsState extends ConsumerState<_OpenRequests> {
+  var _folded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final ctrl = ref.read(groupsProvider.notifier);
+    final open = widget.snap
+        .of(widget.group.id, SharedKind.request)
+        .where((i) => !i.done)
+        .toList();
+    if (open.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 6),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(R.md),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.checklist_rounded, size: 18, color: c.accent),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  nums('الطلبات المفتوحة (${open.length})'),
+                  style: T.label,
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: c.muted,
+                  textStyle: T.micro,
+                ),
+                onPressed: () => setState(() => _folded = !_folded),
+                child: Text(_folded ? 'اعرضها' : 'إخفاء'),
+              ),
+            ],
+          ),
+          if (!_folded)
+            for (final i in open.take(6))
+              InkWell(
+                onTap: () => openSharedItem(context, ref, i.groupId, i.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Checkbox(
+                        value: false,
+                        visualDensity: VisualDensity.compact,
+                        onChanged: (_) => ctrl.setDone(i, true),
+                      ),
+                      Expanded(
+                        child: Text(
+                          i.text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: T.body,
+                        ),
+                      ),
+                      _whoPill(c, i),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+              ),
+          if (!_folded && open.length > 6)
+            Padding(
+              padding: const EdgeInsets.only(right: 12, bottom: 2),
+              child: Text(
+                nums('و${open.length - 6} ثانية تحت'),
+                style: T.micro.copyWith(color: c.muted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _whoPill(MColors c, SharedItem i) {
+    final ctrl = ref.read(groupsProvider.notifier);
+    final who = ctrl.claimerOf(i, widget.snap) ?? i.to;
+    final (label, fg, bg) = who == null
+        ? ('بانتظار أحد', c.accent, c.accentSoft)
+        : who == widget.me
+        ? ('عليك', c.amber, c.amberSoft)
+        : (widget.group.nameOf(who), c.water, c.waterSoft);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        label,
+        style: T.micro.copyWith(color: fg, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+/// معلومات المجموعة (مثل واتساب): الصورة، الاسم، الأقسام، والأعضاء بأسمائهم.
+class GroupInfoPage extends ConsumerStatefulWidget {
+  const GroupInfoPage({super.key, required this.groupId});
+  final String groupId;
+  @override
+  ConsumerState<GroupInfoPage> createState() => _GroupInfoPageState();
+}
+
+class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
+  var _busy = false;
+
+  Future<void> _photo(Group g) async {
+    final pick = await showAppSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('اختر صورة'),
+              onTap: () => Navigator.pop(ctx, 'pick'),
+            ),
+            if (g.photo != null)
+              ListTile(
+                leading: const Icon(Icons.hide_image_outlined),
+                title: const Text('شيل الصورة'),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    List<int>? bytes;
+    if (pick == 'pick') {
+      try {
+        final x = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 600,
+          imageQuality: 80,
+        );
+        if (x == null) return;
+        bytes = await x.readAsBytes();
+      } catch (_) {
+        return;
+      }
+    }
+    setState(() => _busy = true);
+    final ok = await ref.read(groupsProvider.notifier).setPhoto(g.id, bytes);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) toast(context, 'ما قدرنا نحفظ الصورة. جرّب مرة ثانية.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final st = ref.watch(groupsProvider);
+    final g = st.snap.group(widget.groupId);
+    final me = ref.watch(groupsRemoteProvider)?.myId;
+    if (g == null) return Scaffold(appBar: AppBar());
+    final members = [...g.members]
+      ..sort((a, b) {
+        if (a.userId == me) return -1;
+        if (b.userId == me) return 1;
+        return a.name.compareTo(b.name);
+      });
+    final secs = [
+      for (final f in GroupFeature.values)
+        if (g.has(f)) f.label,
+    ];
+    Widget action(IconData ic, String l, VoidCallback onTap) => Expanded(
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(R.md),
+          ),
+        ),
+        onPressed: onTap,
+        child: Column(
+          children: [
+            Icon(ic, size: 20),
+            const SizedBox(height: 2),
+            Text(l, style: T.micro),
+          ],
+        ),
+      ),
+    );
+    return Scaffold(
+      appBar: AppBar(title: const Text('معلومات المجموعة')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+        children: [
+          Center(
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _busy ? null : () => _photo(g),
+              child: Stack(
+                children: [
+                  SendingRing(
+                    active: _busy,
+                    radius: 60,
+                    child: GroupAvatar(group: g, size: 104),
+                  ),
+                  PositionedDirectional(
+                    bottom: 0,
+                    end: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.bg, width: 2),
+                      ),
+                      child: Icon(
+                        Icons.photo_camera_outlined,
+                        size: 16,
+                        color: c.onAccent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(g.name, textAlign: TextAlign.center, style: T.brand),
+          Text(
+            nums(
+              'مجموعة · ${countOf(g.members.length, 'شخص', 'أشخاص', two: 'شخصين')}',
+            ),
+            textAlign: TextAlign.center,
+            style: T.meta.copyWith(color: c.muted),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              action(
+                Icons.person_add_alt,
+                'ادعُ',
+                () => showInvite(context, ref, g.id),
+              ),
+              const SizedBox(width: 8),
+              action(
+                Icons.notifications_none,
+                'الإشعارات',
+                () => showGroupNotifySheet(context, ref, g),
+              ),
+              const SizedBox(width: 8),
+              action(
+                Icons.tune,
+                'الأقسام',
+                () => pushPage(context, GroupSetupPage(group: g)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const SectionTitle('وش تتشاركون؟'),
+          MCard(child: Text(secs.join(' · '), style: T.body)),
+          SectionTitle(
+            nums(countOf(members.length, 'شخص', 'أشخاص', two: 'شخصين')),
+          ),
+          MCard(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              children: [
+                for (final m in members)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: c.accentSoft,
+                          child: Text(
+                            m.name.isEmpty ? '؟' : m.name.characters.first,
+                            style: T.label.copyWith(color: c.accent),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            m.userId == me ? 'أنت' : m.name,
+                            style: T.body,
+                          ),
+                        ),
+                        if (m.owner)
+                          Text(
+                            'منشئ المجموعة',
+                            style: T.micro.copyWith(color: c.accent),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// زر − وزر + حول قيمة (الساعات والدقايق في «مخصص»).
+class _Stepper extends StatelessWidget {
+  const _Stepper({required this.label, this.onMinus, this.onPlus});
+  final String label;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(R.md),
+        border: Border.all(color: c.line),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'أقل',
+            onPressed: onMinus,
+            icon: const Icon(Icons.remove),
+          ),
+          Expanded(
+            child: Text(label, textAlign: TextAlign.center, style: T.label),
+          ),
+          IconButton(
+            tooltip: 'أكثر',
+            onPressed: onPlus,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+    );
   }
 }

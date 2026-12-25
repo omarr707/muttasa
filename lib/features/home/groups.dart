@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
@@ -115,9 +116,13 @@ class Group {
     this.members = const [],
     this.features,
     this.template,
+    this.photo,
   });
   final String id;
   final GroupKind kind;
+
+  /// صورة المجموعة (مسارها في مخزن المجموعة)، أو null = أيقونة القالب.
+  final String? photo;
   final String name;
   final List<Member> members;
 
@@ -257,9 +262,13 @@ class SharedResponse {
     required this.userId,
     required this.status,
     this.value,
+    this.at,
   });
   final String itemId;
   final String userId;
+
+  /// آخر مرة ردّ (للتصويت: متى صوّت).
+  final DateTime? at;
 
   /// going · sorry · joined · left
   final String status;
@@ -267,6 +276,7 @@ class SharedResponse {
 
   static SharedResponse fromRow(Map<String, dynamic> r) => SharedResponse(
     itemId: r['item_id'] as String,
+    at: DateTime.tryParse('${r['updated_at'] ?? ''}'),
     userId: r['user_id'] as String,
     status: r['status'] as String,
     value: (r['value'] as Map?)?.cast<String, Object?>(),
@@ -320,6 +330,9 @@ abstract class GroupsRemote {
   Future<String> join(String code, String me);
   Future<void> leave(String groupId);
   Future<void> rename(String groupId, String name);
+
+  /// صورة المجموعة (مسار في المخزن، أو null تشيلها).
+  Future<void> setPhoto(String groupId, String? path) async {}
   Future<void> setFeatures(
     String groupId,
     Set<GroupFeature> f,
@@ -332,6 +345,13 @@ abstract class GroupsRemote {
     SharedKind kind,
     Map<String, Object?> p,
   );
+
+  /// كذا عنصر في طلب واحد (المقاضي): أسرع بكثير من واحد واحد.
+  Future<List<String>> addItems(
+    String groupId,
+    SharedKind kind,
+    List<Map<String, Object?>> ps,
+  ) async => [for (final p in ps) ?await addItem(groupId, kind, p)];
   Future<void> setDone(String itemId, bool done);
   Future<void> deleteItem(String itemId);
   Future<void> respond(
@@ -434,6 +454,7 @@ class SupabaseGroups extends GroupsRemote {
                   }
                 : null,
             template: GroupTemplate.byName(g['icon'] as String?),
+            photo: g['photo'] as String?,
             members: [
               for (final m in members.cast<Map<String, dynamic>>())
                 if (m['group_id'] == g['id'])
@@ -496,6 +517,10 @@ class SupabaseGroups extends GroupsRemote {
       _c.from('groups').update({'name': name}).eq('id', groupId);
 
   @override
+  Future<void> setPhoto(String groupId, String? path) =>
+      _c.from('groups').update({'photo': path}).eq('id', groupId);
+
+  @override
   Future<void> setFeatures(
     String groupId,
     Set<GroupFeature> f,
@@ -525,6 +550,28 @@ class SupabaseGroups extends GroupsRemote {
         .select('id')
         .single();
     return r['id'] as String?;
+  }
+
+  @override
+  Future<List<String>> addItems(
+    String groupId,
+    SharedKind kind,
+    List<Map<String, Object?>> ps,
+  ) async {
+    if (ps.isEmpty) return const [];
+    final rows = await _c
+        .from('shared_items')
+        .insert([
+          for (final p in ps)
+            {
+              'group_id': groupId,
+              'kind': kind.name,
+              'payload': p,
+              'created_by': myId,
+            },
+        ])
+        .select('id');
+    return [for (final r in rows) r['id'] as String];
   }
 
   @override
@@ -730,6 +777,14 @@ String? rotaTurn(SharedItem i, Day d) {
   return who[n % who.length];
 }
 
+/// اختيارات صوت واحد: {os: [..]} للمتعدد، أو {o: رقم}.
+Set<int> pollChoices(Map<String, Object?>? v) {
+  final os = v?['os'];
+  if (os is List) return {for (final x in os) (x as num).toInt()};
+  final o = (v?['o'] as num?)?.toInt();
+  return o == null ? <int>{} : {o};
+}
+
 final groupsProvider = NotifierProvider<GroupsController, GroupsState>(
   GroupsController.new,
 );
@@ -777,18 +832,56 @@ class GroupsController extends Notifier<GroupsState> {
               blocked: raw.blocked,
             );
       state = GroupsState(snap: snap, loaded: true);
-      await ref
-          .read(appDataProvider.notifier)
-          .setMeta('grp.has', snap.groups.isEmpty ? '0' : '1');
-      await _pushChallenges(snap);
-      await _syncRota(snap);
-      await _syncEvents(snap);
+      // المزامنة مع يومك بعد ما تطلع البطاقات، بدون ما ننتظرها: الإضافة
+      // كانت تعلّق ثواني لين يخلص كل هذا.
+      unawaited(_afterFetch(snap));
     } catch (e) {
       state = GroupsState(
         snap: state.snap,
         loaded: state.loaded,
         error: 'ما قدرنا نوصل. تأكد من النت وجرّب مرة ثانية.',
       );
+    }
+  }
+
+  Future<void>? _syncing;
+  GroupsSnapshot? _syncNext;
+
+  /// وحدة ورا الثانية: لو جا تحديث وهي شغالة، تعيد مرة وحدة بآخر نسخة.
+  Future<void> _afterFetch(GroupsSnapshot snap) async {
+    if (_syncing != null) {
+      _syncNext = snap;
+      return;
+    }
+    final done = Completer<void>();
+    _syncing = done.future;
+    var cur = snap;
+    try {
+      while (true) {
+        try {
+          await ref
+              .read(appDataProvider.notifier)
+              .setMeta('grp.has', cur.groups.isEmpty ? '0' : '1');
+          await _pushChallenges(cur);
+          await _syncRota(cur);
+          await _syncEvents(cur);
+        } catch (_) {}
+        final n = _syncNext;
+        if (n == null) break;
+        _syncNext = null;
+        cur = n;
+      }
+    } finally {
+      _syncing = null;
+      done.complete();
+    }
+  }
+
+  /// للاختبارات: ينتظر المزامنة لين تخلص.
+  @visibleForTesting
+  Future<void> settled() async {
+    while (_syncing != null) {
+      await _syncing;
     }
   }
 
@@ -848,9 +941,17 @@ class GroupsController extends Notifier<GroupsState> {
     List<String> texts, {
     String? to,
   }) async {
-    for (final t in texts) {
-      await add(groupId, k, {'text': t, 'to': ?to});
-    }
+    final p = <String, Object?>{'to': ?to};
+    await _run((r) async {
+      final ids = await r.addItems(groupId, k, [
+        for (final t in texts) {'text': t, ...p},
+      ]);
+      if (_notifyOnAdd(k, p)) {
+        for (final id in ids) {
+          unawaited(r.notify(id, 'new'));
+        }
+      }
+    });
   }
 
   /// الأقسام: لو السيرفر ما فيه العمود للحين، نكمل بالافتراضي بدون خطأ.
@@ -869,6 +970,17 @@ class GroupsController extends Notifier<GroupsState> {
 
   Future<void> rename(String groupId, String name) =>
       _run((r) => r.rename(groupId, name));
+
+  /// صورة جديدة للمجموعة: ترفعها ثم تحطها.
+  Future<bool> setPhoto(String groupId, List<int>? bytes) async {
+    final ok = await _run<bool>((r) async {
+      final path = bytes == null ? null : await r.uploadMedia(groupId, bytes);
+      if (bytes != null && path == null) return false;
+      await r.setPhoto(groupId, path);
+      return true;
+    });
+    return ok ?? false;
+  }
 
   /// تحدي سوا: ينرسل للمجموعة، واللي أنشأه ينضم على طول.
   Future<void> startChallenge(String groupId, Challenge c) async {
@@ -1142,14 +1254,22 @@ class GroupsController extends Notifier<GroupsState> {
       _run<String?>((r) => r.uploadMedia(groupId, bytes));
 
   /// صوتك في التصويت (لمسة ثانية على نفس الخيار تشيله).
+  /// لو التصويت «أكثر من إجابة»: اللمسة تضيف الخيار أو تشيله من اختياراتك.
   Future<void> vote(SharedItem i, int option) {
     final mine = state.snap.answer(i.id, _r?.myId);
+    if (i.payload['multi'] == true) {
+      final cur = mine?.status == 'vote' ? pollChoices(mine!.value) : <int>{};
+      cur.contains(option) ? cur.remove(option) : cur.add(option);
+      if (cur.isEmpty) return respond(i, 'left');
+      final l = cur.toList()..sort();
+      return respond(i, 'vote', {'o': l.first, 'os': l});
+    }
     final same = mine?.status == 'vote' && mine?.value?['o'] == option;
     return respond(i, same ? 'left' : 'vote', same ? null : {'o': option});
   }
 
   /// تعليق قصير على بطاقة.
-  Future<void> comment(SharedItem on, String text) =>
+  Future<String?> comment(SharedItem on, String text) =>
       add(on.groupId, SharedKind.comment, {'on': on.id, 'text': text});
 
   /// جدول الأدوار: دورك خلال الأسبوع الجاي يدخل يومك حدث، واللي مو دورك ينشال.

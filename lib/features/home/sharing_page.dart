@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
@@ -32,8 +33,8 @@ part 'group_cards.dart';
 // كل واحد يقبل بنفسه، والتعارض يشوفه صاحبه بس.
 // ---------------------------------------------------------------------------
 
-void openSharing(BuildContext context) =>
-    pushPage(context, const SharingPage());
+/// «مشاركة» صار تبويب تحت.
+void openSharing(BuildContext context) => GoRouter.of(context).go('/share');
 
 IconData groupIcon(Group g) => templateIcon(
   g.template ??
@@ -856,7 +857,9 @@ Future<void> showQuickAdd(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
-  builder: (_) => _QuickAdd(group: g, feature: f),
+  builder: (_) => f == GroupFeature.shop
+      ? _ShopAdd(group: g)
+      : _QuickAdd(group: g, feature: f),
 );
 
 class _QuickAdd extends ConsumerStatefulWidget {
@@ -1083,13 +1086,21 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                PrimaryButton(
-                  label: _picked.isEmpty
-                      ? 'أرسل'
-                      : nums('أرسل (${_picked.length})'),
-                  onPressed: _busy || _picked.isEmpty && _text.text.isEmpty
-                      ? null
-                      : _send,
+                SendingRing(
+                  active: _busy,
+                  radius: R.md,
+                  child: PrimaryButton(
+                    label: _busy
+                        ? 'يرسل…'
+                        : _picked.isEmpty
+                        ? 'أرسل'
+                        : nums('أرسل (${_picked.length})'),
+                    onPressed: _picked.isEmpty && _text.text.isEmpty
+                        ? null
+                        : _busy
+                        ? () {}
+                        : _send,
+                  ),
                 ),
               ],
             ),
@@ -1210,6 +1221,25 @@ class _StartChallenge extends ConsumerStatefulWidget {
 class _StartChallengeState extends ConsumerState<_StartChallenge> {
   var _compete = false;
 
+  /// التحدي اللي ينرسل الحين: حلقة تلف حوله، وباقي اللمسات تنتظر.
+  String? _sending;
+
+  /// بعد ما يبدأ: نرجعك لصفحة المجموعة تشوف بطاقته.
+  Future<void> _start(String id, Challenge ch, {bool back = true}) async {
+    if (_sending != null) return;
+    setState(() => _sending = id);
+    try {
+      await ref
+          .read(groupsProvider.notifier)
+          .startChallenge(widget.group.id, ch);
+    } finally {
+      if (mounted) setState(() => _sending = null);
+    }
+    if (!mounted) return;
+    toast(context, 'بدأ تحدي ${ch.title} للمجموعة 💪');
+    if (back && Navigator.of(context).canPop()) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -1248,53 +1278,63 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
             height: 58,
             children: [
               for (final s in srcs)
-                PickTile(
-                  icon: challengeIcon(s.icon),
-                  label: s.title,
-                  sub: _ideaSub(s),
-                  wide: true,
-                  onTap: () async {
-                    final n = s.unit == null
-                        ? null
-                        : s.targets[s.targets.length ~/ 2];
-                    final d = _daysFor(s);
-                    await noteUse(ref, 'challenge', s.id);
-                    await ctrl.startChallenge(
-                      widget.group.id,
-                      Challenge(
-                        id: 'c${DateTime.now().millisecondsSinceEpoch}',
-                        src: s.id,
-                        title: s.title,
-                        icon: s.icon,
-                        metric: n == null
-                            ? ChallengeMetric.days
-                            : ChallengeMetric.amount,
-                        target: n,
-                        unit: n == null ? null : s.unit,
-                        days: d,
-                        goal: d,
-                        start: today,
-                        mode: _compete && !s.coopOnly
-                            ? ChallengeMode.compete
-                            : ChallengeMode.coop,
-                      ),
-                    );
-                    if (context.mounted) {
-                      toast(context, 'بدأ تحدي ${s.title} للمجموعة 💪');
-                    }
-                  },
+                SendingRing(
+                  active: _sending == s.id,
+                  radius: R.md,
+                  child: PickTile(
+                    icon: challengeIcon(s.icon),
+                    label: s.title,
+                    sub: _sending == s.id ? 'يرسل للمجموعة…' : _ideaSub(s),
+                    wide: true,
+                    onTap: () async {
+                      if (_sending != null) return;
+                      final n = s.unit == null
+                          ? null
+                          : s.targets[s.targets.length ~/ 2];
+                      final d = _daysFor(s);
+                      await noteUse(ref, 'challenge', s.id);
+                      await _start(
+                        s.id,
+                        Challenge(
+                          id: 'c${DateTime.now().millisecondsSinceEpoch}',
+                          src: s.id,
+                          title: s.title,
+                          icon: s.icon,
+                          metric: n == null
+                              ? ChallengeMetric.days
+                              : ChallengeMetric.amount,
+                          target: n,
+                          unit: n == null ? null : s.unit,
+                          days: d,
+                          goal: d,
+                          start: today,
+                          mode: _compete && !s.coopOnly
+                              ? ChallengeMode.compete
+                              : ChallengeMode.coop,
+                        ),
+                      );
+                    },
+                  ),
                 ),
               PickTile(
                 icon: Icons.tune,
                 label: 'على كيفك',
                 sub: 'تختار المدة والهدف',
                 wide: true,
-                onTap: () => pushPage(
-                  context,
-                  NewChallengePage(
-                    onShare: (ch) => ctrl.startChallenge(widget.group.id, ch),
-                  ),
-                ),
+                onTap: () async {
+                  var started = false;
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => NewChallengePage(
+                        onShare: (ch) async {
+                          await ctrl.startChallenge(widget.group.id, ch);
+                          started = true;
+                        },
+                      ),
+                    ),
+                  );
+                  if (started && context.mounted) Navigator.of(context).pop();
+                },
               ),
             ],
           ),
@@ -1309,7 +1349,9 @@ class _StartChallengeState extends ConsumerState<_StartChallenge> {
   String _ideaSub(ChallengeSource s) {
     final d = _daysFor(s);
     final n = s.unit == null ? null : s.targets[s.targets.length ~/ 2];
-    return nums(n == null ? '$d يوم' : '${amountText(n, s.unit!)} · $d يوم');
+    return nums(
+      n == null ? daysCount(d) : '${amountText(n, s.unit!)} · ${daysCount(d)}',
+    );
   }
 }
 
@@ -1418,7 +1460,7 @@ class _SharedChallengeCard extends ConsumerWidget {
                   children: [
                     Text(nums('$total'), style: T.stat.copyWith(fontSize: 26)),
                     Text(
-                      nums('من $need يوم'),
+                      nums('من ${daysCount(need)}'),
                       style: T.micro.copyWith(color: c.muted),
                     ),
                   ],
@@ -1431,7 +1473,7 @@ class _SharedChallengeCard extends ConsumerWidget {
                   ? 'وصلتوا الهدف سوا 🎉'
                   : over
                   ? nums('وصلتوا $total من $need. المرة الجاية أقرب!')
-                  : nums('باقي ${need - total} يوم للهدف سوا'),
+                  : nums('باقي ${daysCount(need - total)} للهدف سوا'),
               textAlign: TextAlign.center,
               style: T.meta.copyWith(color: c.ink2),
             ),
@@ -1542,4 +1584,224 @@ class _SharedChallengeCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// إضافة المقاضي (فكرة Bring!): لمسة على البلاطة تضيفها للكل على طول وتصير
+/// ملوّنة فوق في «في القائمة الحين»، ولمسة عليها هناك تشيلها. بدون «أرسل».
+class _ShopAdd extends ConsumerStatefulWidget {
+  const _ShopAdd({required this.group});
+  final Group group;
+  @override
+  ConsumerState<_ShopAdd> createState() => _ShopAddState();
+}
+
+class _ShopAddState extends ConsumerState<_ShopAdd> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  /// ينرسل الحين (حلقة تلف حوله).
+  final _sending = <String>{};
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add(String t) async {
+    t = t.trim();
+    if (t.isEmpty || _sending.contains(t)) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _sending.add(t));
+    await ref.read(groupsProvider.notifier).addTexts(
+      widget.group.id,
+      SharedKind.shop,
+      [t],
+    );
+    if (mounted) setState(() => _sending.remove(t));
+  }
+
+  Future<void> _remove(SharedItem i) async {
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _sending.add(i.text));
+    await ref.read(groupsProvider.notifier).delete(i);
+    if (mounted) setState(() => _sending.remove(i.text));
+  }
+
+  void _typed() {
+    final t = _text.text;
+    _text.clear();
+    _focus.requestFocus();
+    unawaited(_add(t));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final items = ref
+        .watch(groupsProvider)
+        .snap
+        .of(widget.group.id, SharedKind.shop);
+    final open = [
+      for (final i in items)
+        if (!i.done) i,
+    ];
+    final openNames = {for (final i in open) i.text};
+    final palette = [c.now, c.good, c.amber, c.water, c.accent];
+    final iconOf = <String, IconData>{};
+    final colorOf = <String, Color>{};
+    for (final (k, (_, list)) in _shopIdeas.indexed) {
+      for (final (t, ic) in list) {
+        iconOf[t] = ic;
+        colorOf[t] = palette[k % palette.length];
+      }
+    }
+    final counts = <String, int>{};
+    for (final i in items) {
+      if (i.done) counts[i.text] = (counts[i.text] ?? 0) + 1;
+    }
+    final usual =
+        (counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!)))
+            .where((t) => !openNames.contains(t))
+            .take(8)
+            .toList();
+    Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      child: Text(t, style: T.label.copyWith(color: c.muted)),
+    );
+    Widget tile(String t, {SharedItem? item}) {
+      final on = item != null;
+      final col = colorOf[t] ?? c.accent;
+      return SendingRing(
+        active: _sending.contains(t),
+        radius: R.md,
+        child: Material(
+          color: on ? col : c.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(R.md),
+            side: BorderSide(color: on ? col : c.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => on ? _remove(item) : _add(t),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    iconOf[t] ?? Icons.shopping_basket_outlined,
+                    size: 24,
+                    color: on ? Colors.white : col,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    t,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.micro.copyWith(
+                      color: on ? Colors.white : c.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .88,
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetHeader(
+                  'المقاضي',
+                  subtitle: 'لمسة تضيف للكل على طول، ولمسة ثانية تشيل',
+                ),
+                TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _typed(),
+                  decoration: InputDecoration(
+                    hintText: 'اكتب غرض…',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'زِد',
+                      onPressed: _typed,
+                      icon: Icon(Icons.add_circle, color: c.accent),
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (open.isNotEmpty) ...[
+                          label(nums('في القائمة الحين (${open.length})')),
+                          PickGrid(
+                            children: [
+                              for (final i in open) tile(i.text, item: i),
+                            ],
+                          ),
+                        ],
+                        if (usual.isNotEmpty) ...[
+                          label('تشترونه دايمًا'),
+                          PickGrid(children: [for (final t in usual) tile(t)]),
+                        ],
+                        for (final (name, list) in _shopIdeas)
+                          if (list.any((x) => !openNames.contains(x.$1))) ...[
+                            label(name),
+                            PickGrid(
+                              children: [
+                                for (final (t, _) in list)
+                                  if (!openNames.contains(t)) tile(t),
+                              ],
+                            ),
+                          ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                PrimaryButton(
+                  label: open.isEmpty
+                      ? 'تم'
+                      : nums(
+                          'تم · ${countOf(open.length, 'غرض', 'أغراض', two: 'غرضين')} في القائمة',
+                        ),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شكل غرض المقاضي: أيقونته ولون قسمه (نفس الشي في الإضافة والبطاقة).
+(IconData, Color) shopLook(String t, MColors c) {
+  final palette = [c.now, c.good, c.amber, c.water, c.accent];
+  for (final (k, (_, list)) in _shopIdeas.indexed) {
+    for (final (x, ic) in list) {
+      if (x == t) return (ic, palette[k % palette.length]);
+    }
+  }
+  return (Icons.shopping_basket_outlined, c.accent);
 }
