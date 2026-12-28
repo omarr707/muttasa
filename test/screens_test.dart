@@ -750,9 +750,27 @@ void main() {
     expect(find.text('أحسنت'), findsOneWidget);
   });
 
+  testWidgets('«+»: الأكثر استخدامًا، و«المزيد» يكشف الباقي', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    expect(find.text('مناسبة'), findsOneWidget);
+    expect(find.text('هواية'), findsNothing);
+    await tester.tap(find.text('المزيد'));
+    await tester.pumpAndSettle();
+    expect(find.text('هواية'), findsOneWidget);
+    expect(find.text('المزيد'), findsNothing);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/v8_add_all.png'),
+    );
+  });
+
   testWidgets('إضافة تواصل لشخص', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('المزيد'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تواصل'));
     await tester.pumpAndSettle();
@@ -1051,6 +1069,63 @@ void main() {
     await shot(tester, 'commitment_editor');
   });
 
+  testWidgets('خطة شخص: صفوف، والعدد والتوزيع والزيارة في أوراق', (
+    tester,
+  ) async {
+    await pumpApp(tester, brightness: Brightness.dark, textScale: 1.3);
+    await tester.tap(find.text('روتيني').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('التواصل مع الناس'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التواصل مع الناس'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('يشمل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('يشمل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أفكار الهدايا حسب الميزانية'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v8_covers');
+    await tester.tap(find.text('تمّ').last);
+    await tester.pumpAndSettle();
+    expect(find.text('الاتصال، الرسائل، المناسبات'), findsOneWidget);
+    await tester.ensureVisible(find.text('الأشخاص'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الأشخاص'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أمي'));
+    await tester.pumpAndSettle();
+    Future<void> open(String t) async {
+      await tester.scrollUntilVisible(
+        find.text(t),
+        120,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(t));
+      await tester.pumpAndSettle();
+    }
+
+    await open('كم مرة تتواصل؟');
+    await tester.tap(find.byIcon(Icons.add).last);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v8_person_times');
+    await tester.tap(find.text('تمّ').last);
+    await tester.pumpAndSettle();
+    await open('التوزيع');
+    await tester.tap(find.text('بنفسي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v8_person_split');
+    await tester.tap(find.text('تمّ').last);
+    await tester.pumpAndSettle();
+    expect(find.text('بنفسك'), findsOneWidget);
+    await shot(tester, 'v8_person');
+  });
+
   testWidgets('الأهداف والتقرير والادخار', (tester) async {
     await pumpApp(tester);
     await openGoals(tester);
@@ -1060,6 +1135,8 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, 'goals_targets');
     await tester.tap(find.text('+ هدف جديد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أفكار جاهزة'));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('أدّخر'));
     await tester.pumpAndSettle();
@@ -1585,6 +1662,8 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/r19_add.png'),
     );
+    await tester.tap(find.text('المزيد'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('فترة'),
       200,
@@ -2662,10 +2741,19 @@ void main() {
     await tester.enterText(find.byType(TextField).at(2), 'لا');
     await tester.pumpAndSettle();
     await shot(tester, 'share_poll_form');
+    await tester.tap(find.text('متى يقفل؟'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مخصص'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تمّ').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('شارك التصويت'));
     await tester.pumpAndSettle();
     expect(fake.added.last.$1, SharedKind.poll);
     expect(fake.added.last.$2['o'], ['إي', 'لا']);
+    // مخصص: بعد ساعتين ونص.
+    final until = DateTime.parse(fake.added.last.$2['until'] as String);
+    expect(until.difference(DateTime.now().toUtc()).inMinutes, closeTo(150, 1));
     // وجدول أدوار.
     await tester.tap(find.text('أضف للمجموعة').last);
     await tester.pumpAndSettle();

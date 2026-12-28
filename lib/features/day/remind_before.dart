@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../../core/app_sheet.dart';
@@ -34,9 +35,9 @@ String beforeLabel(int days) => switch (days) {
 
 const beforeOptions = [0, 1, 2, 7];
 
-/// صف الاختيار في شاشات الإضافة والتعديل.
-class RemindBeforeField extends StatelessWidget {
-  const RemindBeforeField({
+/// صف «ذكّرني قبلها» في نماذج الإضافة والتعديل.
+class RemindBeforeRow extends StatelessWidget {
+  const RemindBeforeRow({
     super.key,
     required this.value,
     required this.onChanged,
@@ -45,27 +46,19 @@ class RemindBeforeField extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const FieldLabel('ذكّرني قبلها'),
-      OptionGrid(
-        columns: 4,
-        children: [
-          for (final d in beforeOptions)
-            OptionTile(
-              label: switch (d) {
-                0 => 'لا',
-                1 => 'بيوم',
-                2 => 'بيومين',
-                _ => 'بأسبوع',
-              },
-              selected: value == d,
-              onTap: () => onChanged(d),
-            ),
-        ],
-      ),
-    ],
+  Widget build(BuildContext context) => SettingRow(
+    label: 'ذكّرني قبلها',
+    value: beforeLabel(value),
+    onTap: () async {
+      final v = await pickOne<int>(
+        context,
+        title: 'ذكّرني قبلها',
+        values: beforeOptions,
+        label: beforeLabel,
+        selected: value,
+      );
+      if (v != null) onChanged(v);
+    },
   );
 }
 

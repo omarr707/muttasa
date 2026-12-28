@@ -440,11 +440,13 @@ class _NewGroupChallengePageState extends ConsumerState<NewGroupChallengePage> {
   final _srcKey = GlobalKey();
   var _compete = false;
   ChallengeSource? _src;
+  var _srcOpen = false;
   num? _target;
   var _days = 7;
 
   void _pick(ChallengeSource s) => setState(() {
     _src = s;
+    _srcOpen = false;
     _target = s.unit == null ? null : s.targets[s.targets.length ~/ 2];
   });
 
@@ -553,19 +555,29 @@ class _NewGroupChallengePageState extends ConsumerState<NewGroupChallengePage> {
               : 'هدف واحد للكل: كل يوم يكمّله واحد منكم ينحسب للمجموعة.',
           style: T.meta.copyWith(color: c.muted),
         ),
-        FieldLabel('وش التحدي؟', key: _srcKey),
-        grid(all.where((s) => !isOwnSource(s))),
-        if (own.isNotEmpty) ...[
-          const FieldLabel('من عاداتك الخاصة'),
-          Text(
-            'الاسم هنا مثل ما كتبته أنت في «روتيني»، وبيشوفه الكل.',
-            style: T.meta.copyWith(color: c.muted),
-          ),
-          const SizedBox(height: 8),
-          grid(own),
+        // بعد الاختيار تنطوي القائمة في صف، واللمسة ترجّعها.
+        if (_src == null || _srcOpen) ...[
+          FieldLabel('وش التحدي؟', key: _srcKey),
+          grid(all.where((s) => !isOwnSource(s))),
+          if (own.isNotEmpty) ...[
+            const FieldLabel('من عاداتك الخاصة'),
+            Text(
+              'الاسم هنا مثل ما كتبته أنت في «روتيني»، وبيشوفه الكل.',
+              style: T.meta.copyWith(color: c.muted),
+            ),
+            const SizedBox(height: 8),
+            grid(own),
+          ],
         ],
         SettingGroup(
           children: [
+            if (_src != null && !_srcOpen)
+              SettingRow(
+                icon: challengeIcon(_src!.icon),
+                label: 'التحدي',
+                value: _src!.title,
+                onTap: () => setState(() => _srcOpen = true),
+              ),
             if (_src?.unit != null)
               SettingRow(
                 label: 'هدف اليوم',

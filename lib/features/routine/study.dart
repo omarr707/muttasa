@@ -482,12 +482,66 @@ class _StudySetupPageState extends ConsumerState<StudySetupPage> {
     _plan.updateAll((_, v) => v > k ? v - 1 : v);
   });
 
+  /// كم يوم له مادة ثابتة (والباقي بالدور).
+  int get _pinned => _days.where((d) => (_plan[d] ?? -1) >= 0).length;
+
+  static String _reviewLabel(int n) => switch (n) {
+    2 => 'يومين',
+    7 => 'أسبوع',
+    _ => nums('$n أيام'),
+  };
+
+  /// «توزيع المواد»: لكل يوم مادة ثابتة، أو «بالدور» ونوزّعها.
+  Future<void> _pickPlan() async {
+    final v = await editInSheet<Map<int, int>>(
+      context,
+      title: 'توزيع المواد',
+      subtitle: 'اتركها «بالدور» ونوزّعها لك، أو ثبّت مادة ليوم.',
+      initial: {..._plan},
+      builder: (ctx, v, set) => Column(
+        children: [
+          for (final d in weekOrder.where(_days.contains))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 76,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(arabicWeekdays[d]!, style: T.label),
+                    ),
+                  ),
+                  Expanded(
+                    child: ChoiceChips<int>(
+                      values: [
+                        -1,
+                        for (var k = 0; k < _subjects.length; k++) k,
+                      ],
+                      label: (k) => k < 0 ? 'بالدور' : _subjects[k],
+                      selected: (k) => (v[d] ?? -1) == k,
+                      onSelected: (k) =>
+                          set(k < 0 ? ({...v}..remove(d)) : {...v, d: k}),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (v == null) return;
+    setState(
+      () => _plan
+        ..clear()
+        ..addAll(v),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final weekend =
-        ref.watch(appDataProvider.select((d) => d.profile?.weekend)) ??
-        const {5, 6};
     final title = widget.initial.title.trim().isEmpty
         ? 'المذاكرة'
         : widget.initial.title;
@@ -552,43 +606,50 @@ class _StudySetupPageState extends ConsumerState<StudySetupPage> {
             ),
           ],
         ),
-        const FieldLabel('أيام المذاكرة'),
-        WeekdayPicker(
-          selected: _days,
-          workdays: {
-            for (final d in weekOrder)
-              if (!weekend.contains(d)) d,
-          },
-          onChanged: (s) => setState(() => _days = s),
-        ),
-        const FieldLabel('متى؟'),
-        ChoiceChips<bool>(
-          values: const [true, false],
-          label: (v) => v ? 'وقت ثابت' : 'فترة من اليوم',
-          selected: (v) => v == _fixed,
-          onSelected: (v) => setState(() => _fixed = v),
-        ),
-        const SizedBox(height: 8),
-        if (_fixed)
-          TimeField(
-            label: 'تبدأ الساعة',
-            value: _time,
-            onChanged: (v) => setState(() => _time = v),
-          )
-        else
-          ChoiceChips<Window>(
-            values: const [
-              Window.afterFajr,
-              Window.morning,
-              Window.afternoon,
-              Window.night,
-            ],
-            label: (w) => w.label,
-            selected: (w) => w == _window,
-            onSelected: (w) => setState(() => _window = w),
-          ),
         SettingGroup(
           children: [
+            SettingRow(
+              label: 'أيام المذاكرة',
+              value: weekdaysLabel(_days),
+              onTap: () async {
+                final d = await pickWeekdays(
+                  context,
+                  initial: _days,
+                  title: 'أيام المذاكرة',
+                );
+                if (d != null) setState(() => _days = d);
+              },
+            ),
+            SettingRow(
+              label: 'الوقت',
+              value: _fixed ? fmtTime(_time) : _window.label,
+              hint: _fixed ? 'وقت محدد تختاره أنت' : 'فترة مفضلة',
+              onTap: () async {
+                final w = await pickWhen(
+                  context,
+                  initial: WhenChoice(
+                    window: _window,
+                    exact: _fixed ? _time : null,
+                  ),
+                  windows: const [
+                    Window.afterFajr,
+                    Window.morning,
+                    Window.afternoon,
+                    Window.night,
+                  ],
+                  exactDefault: _time,
+                );
+                if (w == null) return;
+                setState(() {
+                  _fixed = w.isExact;
+                  if (w.isExact) {
+                    _time = w.exact!;
+                  } else {
+                    _window = w.window;
+                  }
+                });
+              },
+            ),
             SettingRow(
               label: 'مدة الجلسة',
               value: fmtDuration(_duration),
@@ -602,6 +663,33 @@ class _StudySetupPageState extends ConsumerState<StudySetupPage> {
                 if (v != null) setState(() => _duration = v);
               },
             ),
+            if (_subjects.length > 1 && _days.isNotEmpty)
+              SettingRow(
+                label: 'توزيع المواد',
+                value: _pinned == 0
+                    ? 'بالدور'
+                    : countOf(
+                        _pinned,
+                        'يوم ثابت',
+                        'أيام ثابتة',
+                        two: 'يومين ثابتة',
+                      ),
+                onTap: _pickPlan,
+              ),
+            SettingRow(
+              label: 'المراجعة قبل الاختبار',
+              value: _reviewLabel(_review),
+              onTap: () async {
+                final n = await pickOne<int>(
+                  context,
+                  title: 'أبدأ المراجعة قبل الاختبار بـ',
+                  values: const [2, 3, 5, 7],
+                  label: _reviewLabel,
+                  selected: _review,
+                );
+                if (n != null) setState(() => _review = n);
+              },
+            ),
           ],
         ),
         SwitchListTile(
@@ -610,50 +698,6 @@ class _StudySetupPageState extends ConsumerState<StudySetupPage> {
           subtitle: const Text('تظهر الخطوات داخل البطاقة'),
           value: _pomodoro,
           onChanged: (v) => setState(() => _pomodoro = v),
-        ),
-        if (_subjects.length > 1 && _days.isNotEmpty) ...[
-          const FieldLabel('توزيع المواد (اختياري)'),
-          Text(
-            'اتركها «بالدور» ونوزّعها لك، أو ثبّت مادة ليوم.',
-            style: T.meta.copyWith(color: c.muted),
-          ),
-          const SizedBox(height: 6),
-          for (final d in weekOrder.where(_days.contains))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 76,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(arabicWeekdays[d]!, style: T.label),
-                    ),
-                  ),
-                  Expanded(
-                    child: ChoiceChips<int>(
-                      values: [
-                        -1,
-                        for (var k = 0; k < _subjects.length; k++) k,
-                      ],
-                      label: (k) => k < 0 ? 'بالدور' : _subjects[k],
-                      selected: (k) => (_plan[d] ?? -1) == k,
-                      onSelected: (k) => setState(
-                        () => k < 0 ? _plan.remove(d) : _plan[d] = k,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-        const FieldLabel('قبل الاختبار، أبدأ المراجعة قبل'),
-        ChoiceChips<int>(
-          values: const [2, 3, 5, 7],
-          label: (n) => n == 7 ? 'أسبوع' : nums('$n أيام'),
-          selected: (n) => n == _review,
-          onSelected: (n) => setState(() => _review = n),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -859,19 +903,35 @@ Future<void> showExamSheet(
         children: [
           FieldLabel('المادة', key: key),
           _subjectPicker(subjects, subject, set),
-          const FieldLabel('متى؟'),
-          dayButton(
-            ctx,
-            'يوم الاختبار',
-            date,
-            today,
-            (d) => set(() => date = d),
-          ),
-          const SizedBox(height: 8),
-          TimeField(
-            label: 'الساعة',
-            value: time,
-            onChanged: (v) => set(() => time = v),
+          SettingGroup(
+            children: [
+              SettingRow(
+                label: 'يوم الاختبار',
+                value: fmtDayLong(date),
+                onTap: () async {
+                  final d = await pickDay(
+                    ctx,
+                    from: today,
+                    days: 365,
+                    initial: date,
+                    title: 'يوم الاختبار',
+                  );
+                  if (d != null) set(() => date = d);
+                },
+              ),
+              SettingRow(
+                label: 'الساعة',
+                value: fmtTime(time),
+                onTap: () async {
+                  final t = await pickTime(ctx, initial: time, title: 'الساعة');
+                  if (t != null) set(() => time = t);
+                },
+              ),
+              RemindBeforeRow(
+                value: before,
+                onChanged: (v) => set(() => before = v),
+              ),
+            ],
           ),
           const FieldLabel('الدروس المطلوبة (اختياري)'),
           TextField(
@@ -880,11 +940,6 @@ Future<void> showExamSheet(
               hintText: 'مثل: الفصل 2 و3',
               isDense: true,
             ),
-          ),
-          const SizedBox(height: 4),
-          RemindBeforeField(
-            value: before,
-            onChanged: (v) => set(() => before = v),
           ),
         ],
       ),

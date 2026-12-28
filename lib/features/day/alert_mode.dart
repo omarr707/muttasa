@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
@@ -134,38 +135,31 @@ Future<void> pickAlertMode(
   }
 }
 
-/// «كيف أذكّرك؟» داخل صفحات الإدخال: إشعار أو منبّه.
-class AlertModeChips extends ConsumerWidget {
-  const AlertModeChips({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
+/// «كيف أذكّرك؟» في نماذج الإعداد: صف بالقيمة الحالية، إشعار أو منبّه.
+class AlertModeRow extends ConsumerWidget {
+  const AlertModeRow({super.key, required this.value, required this.onChanged});
   final AlertMode value;
   final ValueChanged<AlertMode> onChanged;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plus = ref.watch(plusUnlockedProvider);
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final m in [AlertMode.notify, AlertMode.alarm])
-          ChoiceChip(
-            avatar: Icon(
-              m == AlertMode.alarm && !plus ? Icons.lock_outline : m.icon,
-              size: 18,
-            ),
-            label: Text(m.label),
-            selected: value == m,
-            showCheckmark: false,
-            onSelected: (_) {
-              // المنبّه من بلس.
-              if (m == AlertMode.alarm && !requirePlus(context, ref)) return;
-              onChanged(m);
-            },
-          ),
-      ],
+    return SettingRow(
+      label: 'كيف أذكّرك؟',
+      value: value.label,
+      onTap: () async {
+        final m = await pickOne<AlertMode>(
+          context,
+          title: 'كيف أذكّرك في وقته؟',
+          values: const [AlertMode.notify, AlertMode.alarm],
+          label: (m) =>
+              m == AlertMode.alarm && !plus ? '${m.label} (بلس)' : m.label,
+          selected: value,
+        );
+        if (m == null || !context.mounted) return;
+        // المنبّه من بلس.
+        if (m == AlertMode.alarm && !requirePlus(context, ref)) return;
+        onChanged(m);
+      },
     );
   }
 }

@@ -264,7 +264,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('التواصل مع الناس'));
     await tester.pumpAndSettle();
-    expect(find.text('أقصى عدد اقتراحات في اليوم'), findsOneWidget);
+    expect(find.text('أقصى عدد في اليوم'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('سجّل الصلوات'), findsOneWidget);

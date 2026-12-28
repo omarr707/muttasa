@@ -9,6 +9,7 @@ import '../../services/badge.dart' show badgeKey, badgeOn;
 import '../../services/backend.dart' show telemetryOffKey;
 import 'feedback_sheet.dart';
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/defaults.dart';
@@ -797,27 +798,81 @@ class AppearancePage extends ConsumerWidget {
     final c = context.c;
     final s = ref.watch(appDataProvider.select((d) => d.settings));
     final ctrl = ref.read(appDataProvider.notifier);
-    Widget label(String t) => Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(4, 20, 4, 8),
-      child: Text(t, style: T.label.copyWith(color: c.muted)),
-    );
     final scale = s.fontSize.factor;
     return SettingsPage(
       title: 'المظهر',
       children: [
-        label('الثيم'),
-        Segmented<ThemePref>(
-          values: ThemePref.values,
-          labels: [for (final t in ThemePref.values) t.label],
-          selected: s.theme,
-          onChanged: (v) => ctrl.updateSettings(s.copyWith(theme: v)),
-        ),
-        label('حجم الخط'),
-        Segmented<FontSize>(
-          values: FontSize.values,
-          labels: [for (final f in FontSize.values) f.label],
-          selected: s.fontSize,
-          onChanged: (v) => ctrl.updateSettings(s.copyWith(fontSize: v)),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              icon: Icons.palette_outlined,
+              title: 'الثيم',
+              value: s.theme.label,
+              onTap: () async {
+                final v = await pickOne<ThemePref>(
+                  context,
+                  title: 'الثيم',
+                  values: ThemePref.values,
+                  label: (v) => v.label,
+                  selected: s.theme,
+                );
+                if (v != null) {
+                  await ctrl.updateSettings(s.copyWith(theme: v));
+                }
+              },
+            ),
+            SettingsRow(
+              icon: Icons.format_size,
+              title: 'حجم الخط',
+              value: s.fontSize.label,
+              onTap: () async {
+                final v = await pickOne<FontSize>(
+                  context,
+                  title: 'حجم الخط',
+                  values: FontSize.values,
+                  label: (v) => v.label,
+                  selected: s.fontSize,
+                );
+                if (v != null) {
+                  await ctrl.updateSettings(s.copyWith(fontSize: v));
+                }
+              },
+            ),
+            SettingsRow(
+              icon: Icons.pin_outlined,
+              title: 'الأرقام',
+              value: s.arabicDigits ? '١٢٣' : '123',
+              onTap: () async {
+                final v = await pickOne<bool>(
+                  context,
+                  title: 'الأرقام',
+                  values: const [false, true],
+                  label: (v) => v ? '١٢٣' : '123',
+                  selected: s.arabicDigits,
+                );
+                if (v != null) {
+                  await ctrl.updateSettings(s.copyWith(arabicDigits: v));
+                }
+              },
+            ),
+            SettingsRow(
+              icon: Icons.today_outlined,
+              title: 'التاريخ في الرأس',
+              value: s.headerDate.label,
+              onTap: () async {
+                final v = await pickOne<HeaderDate>(
+                  context,
+                  title: 'التاريخ في الرأس',
+                  values: HeaderDate.values,
+                  label: (v) => v.label,
+                  selected: s.headerDate,
+                );
+                if (v != null) {
+                  await ctrl.updateSettings(s.copyWith(headerDate: v));
+                }
+              },
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         // معاينة حيّة لبطاقة بنفس الحجم المختار.
@@ -861,20 +916,6 @@ class AppearancePage extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-        label('الأرقام'),
-        Segmented<bool>(
-          values: const [false, true],
-          labels: const ['123', '١٢٣'],
-          selected: s.arabicDigits,
-          onChanged: (v) => ctrl.updateSettings(s.copyWith(arabicDigits: v)),
-        ),
-        label('التاريخ في الرأس'),
-        Segmented<HeaderDate>(
-          values: HeaderDate.values,
-          labels: [for (final h in HeaderDate.values) h.label],
-          selected: s.headerDate,
-          onChanged: (v) => ctrl.updateSettings(s.copyWith(headerDate: v)),
         ),
         SettingsGroup(
           title: 'الجدول',

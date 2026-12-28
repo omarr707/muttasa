@@ -28,9 +28,9 @@ void main() {
     expect(r.labelFor(thu), 'كل خميس وجمعة');
     expect(r.firstOn(const Day(2026, 1, 4)), const Day(2026, 1, 8));
     expect(
-      const RepeatChoice(Repeat.weekly, {DateTime.thursday})
-          .movedTo(const Day(2026, 1, 2))
-          .labelFor(const Day(2026, 1, 2)),
+      const RepeatChoice(Repeat.weekly, {
+        DateTime.thursday,
+      }).movedTo(const Day(2026, 1, 2)).labelFor(const Day(2026, 1, 2)),
       'كل جمعة',
     );
     expect(RepeatChoice.once.labelFor(thu), 'مرة وحدة');

@@ -1944,52 +1944,19 @@ class _PollFormState extends ConsumerState<_PollForm> {
               label: const Text('خيار ثاني'),
             ),
           ),
-        const FieldLabel('يقفل؟'),
-        OptionGrid(
-          columns: 3,
+        SettingGroup(
           children: [
-            for (final (v, l) in const [
-              (null, 'بدون'),
-              (1, 'بعد ساعة'),
-              (0, 'الليلة 11 م'),
-              (24, 'بعد يوم'),
-              (-1, 'مخصص'),
-            ])
-              OptionTile(
-                label: nums(l),
-                selected: _closeIn == v,
-                onTap: () => setState(() => _closeIn = v),
-              ),
+            SettingRow(
+              label: 'متى يقفل؟',
+              value: switch (_closeIn) {
+                null => 'بدون وقت',
+                -1 => _untilLabel(_customUntil, ref.read(todayProvider)),
+                final v => _closeOptions.firstWhere((o) => o.$1 == v).$2,
+              },
+              onTap: _pickClose,
+            ),
           ],
         ),
-        if (_closeIn == -1) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _Stepper(
-                  label: nums(countOf(_h, 'ساعة', 'ساعات', two: 'ساعتين')),
-                  onMinus: _h > 0 ? () => setState(() => _h--) : null,
-                  onPlus: _h < 72 ? () => setState(() => _h++) : null,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Stepper(
-                  label: nums('$_m دقيقة'),
-                  onMinus: _m > 0 ? () => setState(() => _m -= 15) : null,
-                  onPlus: _m < 45 ? () => setState(() => _m += 15) : null,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            nums('يقفل ${_untilLabel(_customUntil, ref.read(todayProvider))}'),
-            textAlign: TextAlign.center,
-            style: T.meta.copyWith(color: c.muted),
-          ),
-        ],
         const SizedBox(height: 10),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -2005,6 +1972,84 @@ class _PollFormState extends ConsumerState<_PollForm> {
         ),
       ],
     );
+  }
+
+  static const _closeOptions = <(int?, String)>[
+    (null, 'بدون'),
+    (1, 'بعد ساعة'),
+    (0, 'الليلة 11 م'),
+    (24, 'بعد يوم'),
+    (-1, 'مخصص'),
+  ];
+
+  /// ورقة «متى يقفل؟»: الاختصارات، و«مخصص» يكشف الساعات والدقايق.
+  Future<void> _pickClose() async {
+    final v = await editInSheet<({int? inH, int h, int m})>(
+      context,
+      title: 'متى يقفل؟',
+      initial: (inH: _closeIn, h: _h, m: _m),
+      canSave: (v) => v.inH != -1 || v.h > 0 || v.m > 0,
+      builder: (ctx, v, set) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OptionGrid(
+            columns: 3,
+            children: [
+              for (final (o, l) in _closeOptions)
+                OptionTile(
+                  label: nums(l),
+                  selected: v.inH == o,
+                  onTap: () => set((inH: o, h: v.h, m: v.m)),
+                ),
+            ],
+          ),
+          if (v.inH == -1) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _Stepper(
+                    label: nums(countOf(v.h, 'ساعة', 'ساعات', two: 'ساعتين')),
+                    onMinus: v.h > 0
+                        ? () => set((inH: -1, h: v.h - 1, m: v.m))
+                        : null,
+                    onPlus: v.h < 72
+                        ? () => set((inH: -1, h: v.h + 1, m: v.m))
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _Stepper(
+                    label: nums('${v.m} دقيقة'),
+                    onMinus: v.m > 0
+                        ? () => set((inH: -1, h: v.h, m: v.m - 15))
+                        : null,
+                    onPlus: v.m < 45
+                        ? () => set((inH: -1, h: v.h, m: v.m + 15))
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              nums(
+                'يقفل ${_untilLabel(DateTime.now().add(Duration(hours: v.h, minutes: v.m)), ref.read(todayProvider))}',
+              ),
+              textAlign: TextAlign.center,
+              style: T.meta.copyWith(color: ctx.c.muted),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    setState(() {
+      _closeIn = v.inH;
+      _h = v.h;
+      _m = v.m;
+    });
   }
 
   DateTime get _customUntil =>

@@ -7,6 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/pickers.dart';
 import '../../core/line_art.dart';
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -23,7 +24,6 @@ class ContactsSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
     final data = ref.watch(appDataProvider);
     final cfg = data.contacts;
     final ctrl = ref.read(appDataProvider.notifier);
@@ -48,28 +48,6 @@ class ContactsSettingsPage extends ConsumerWidget {
           ],
         ),
         if (cfg.enabled) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 20, 4, 8),
-            child: Text(
-              'أقصى عدد اقتراحات في اليوم',
-              style: T.label.copyWith(color: c.muted),
-            ),
-          ),
-          Segmented<int>(
-            values: const [1, 2, 3, 5],
-            labels: [
-              for (final n in const [1, 2, 3, 5]) nums(n),
-            ],
-            selected: cfg.maxPerDay,
-            onChanged: (v) => set(cfg.copyWith(maxPerDay: v)),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 6, 4, 0),
-            child: Text(
-              'كل شخص له تكراره من صفحته. اللي تكراره يومي ما يدخل في هذا الحد.',
-              style: T.meta.copyWith(color: c.muted),
-            ),
-          ),
           const SizedBox(height: 12),
           SettingsGroup(
             children: [
@@ -94,31 +72,64 @@ class ContactsSettingsPage extends ConsumerWidget {
             ],
           ),
           SettingsGroup(
-            title: 'يشمل',
+            title: 'الاقتراحات',
             children: [
               SettingsRow(
-                icon: Icons.call_outlined,
-                title: 'تذكير بالاتصال',
-                toggle: cfg.calls,
-                onToggle: (v) => set(cfg.copyWith(calls: v)),
+                icon: Icons.speed_outlined,
+                title: 'أقصى عدد في اليوم',
+                subtitle: 'اللي تكراره يومي ما يدخل في هذا الحد',
+                value: nums(cfg.maxPerDay),
+                onTap: () async {
+                  final v = await pickOne<int>(
+                    context,
+                    title: 'أقصى عدد اقتراحات في اليوم',
+                    values: const [1, 2, 3, 5],
+                    label: (n) => nums(n),
+                    selected: cfg.maxPerDay,
+                  );
+                  if (v != null) set(cfg.copyWith(maxPerDay: v));
+                },
               ),
               SettingsRow(
-                icon: Icons.chat_outlined,
-                title: 'تذكير بالرسائل ومسوداتها',
-                toggle: cfg.messages,
-                onToggle: (v) => set(cfg.copyWith(messages: v)),
-              ),
-              SettingsRow(
-                icon: Icons.celebration_outlined,
-                title: 'المناسبات والتهاني',
-                toggle: cfg.occasions,
-                onToggle: (v) => set(cfg.copyWith(occasions: v)),
-              ),
-              SettingsRow(
-                icon: Icons.redeem_outlined,
-                title: 'أفكار الهدايا حسب الميزانية',
-                toggle: cfg.gifts,
-                onToggle: (v) => set(cfg.copyWith(gifts: v)),
+                icon: Icons.checklist,
+                title: 'يشمل',
+                value: _coversLabel(cfg),
+                onTap: () async {
+                  final v = await editInSheet<ContactsConfig>(
+                    context,
+                    title: 'وش تشمل الاقتراحات؟',
+                    initial: cfg,
+                    builder: (ctx, v, change) => SettingsGroup(
+                      children: [
+                        SettingsRow(
+                          icon: Icons.call_outlined,
+                          title: 'تذكير بالاتصال',
+                          toggle: v.calls,
+                          onToggle: (x) => change(v.copyWith(calls: x)),
+                        ),
+                        SettingsRow(
+                          icon: Icons.chat_outlined,
+                          title: 'تذكير بالرسائل ومسوداتها',
+                          toggle: v.messages,
+                          onToggle: (x) => change(v.copyWith(messages: x)),
+                        ),
+                        SettingsRow(
+                          icon: Icons.celebration_outlined,
+                          title: 'المناسبات والتهاني',
+                          toggle: v.occasions,
+                          onToggle: (x) => change(v.copyWith(occasions: x)),
+                        ),
+                        SettingsRow(
+                          icon: Icons.redeem_outlined,
+                          title: 'أفكار الهدايا حسب الميزانية',
+                          toggle: v.gifts,
+                          onToggle: (x) => change(v.copyWith(gifts: x)),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (v != null) set(v);
+                },
               ),
             ],
           ),
@@ -127,6 +138,21 @@ class ContactsSettingsPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// «الاتصال، الرسائل، المناسبات»: المشمول في الاقتراحات.
+String _coversLabel(ContactsConfig c) {
+  final on = [
+    if (c.calls) 'الاتصال',
+    if (c.messages) 'الرسائل',
+    if (c.occasions) 'المناسبات',
+    if (c.gifts) 'الهدايا',
+  ];
+  return on.length == 4
+      ? 'الكل'
+      : on.isEmpty
+      ? 'ولا شي'
+      : on.join('، ');
 }
 
 class _SchedulingGroup extends ConsumerWidget {
@@ -169,23 +195,24 @@ class _SchedulingGroup extends ConsumerWidget {
           toggle: cfg.messagesAtWork,
           onToggle: (v) => ctrl.updateContacts(cfg.copyWith(messagesAtWork: v)),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'أيام بدون اقتراحات',
-                style: T.body.copyWith(fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 8),
-              WeekdayPicker(
-                selected: cfg.excludedDays,
-                onChanged: (v) =>
-                    ctrl.updateContacts(cfg.copyWith(excludedDays: v)),
-              ),
-            ],
-          ),
+        SettingsRow(
+          icon: Icons.event_busy_outlined,
+          title: 'أيام بدون اقتراحات',
+          value: cfg.excludedDays.isEmpty
+              ? 'ولا يوم'
+              : weekdaysLabel(cfg.excludedDays),
+          onTap: () async {
+            final v = await editInSheet<Set<int>>(
+              context,
+              title: 'أيام بدون اقتراحات',
+              initial: {...cfg.excludedDays},
+              builder: (ctx, v, set) =>
+                  WeekdayPicker(selected: v, onChanged: set),
+            );
+            if (v != null) {
+              await ctrl.updateContacts(cfg.copyWith(excludedDays: v));
+            }
+          },
         ),
         if (withVisits)
           SettingsRow(

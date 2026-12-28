@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -118,16 +119,25 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
       onSave: canSave ? () => _save(today) : null,
       children: [
         if (!editing) ...[
-          const FieldLabel('أفكار جاهزة'),
-          OptionGrid(
-            columns: 2,
+          SettingGroup(
             children: [
-              for (var i = 0; i < goalTemplates.length; i++)
-                OptionTile(
-                  label: nums(goalTemplates[i].title),
-                  selected: _template == i,
-                  onTap: () => _applyTemplate(i, today),
-                ),
+              SettingRow(
+                icon: Icons.lightbulb_outline,
+                label: 'أفكار جاهزة',
+                value: _template == null
+                    ? 'اختر'
+                    : goalTemplates[_template!].title,
+                onTap: () async {
+                  final i = await pickOne<int>(
+                    context,
+                    title: 'أفكار جاهزة',
+                    values: [for (var i = 0; i < goalTemplates.length; i++) i],
+                    label: (i) => nums(goalTemplates[i].title),
+                    selected: _template,
+                  );
+                  if (i != null) _applyTemplate(i, today);
+                },
+              ),
             ],
           ),
         ],
@@ -140,19 +150,6 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
             hintText: 'مثلًا: أقرأ 12 كتاب هالسنة',
           ),
           onChanged: (_) => setState(() {}),
-        ),
-        const FieldLabel('نقيسه بـ'),
-        ChoiceChips<GoalMetric>(
-          values: GoalMetric.pickable,
-          label: (m) => m.label,
-          selected: (m) => m == _metric,
-          onSelected: (m) => setState(() {
-            _metric = m;
-            if (!m.linkable) _link = null;
-            if (m.linkable && m != GoalMetric.books && _link == null) {
-              _link = habits.isEmpty ? null : habits.first.key;
-            }
-          }),
         ),
         const FieldLabel('الرقم المطلوب'),
         TextField(
@@ -176,65 +173,74 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
             onChanged: (_) => setState(() {}),
           ),
         ],
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('له موعد'),
-          subtitle: Text(
-            _due == null
-                ? 'بدون موعد نعرض كم باقي فقط'
-                : '${fmtDue(_due!, today)} · نقارن وين وصلت بوين المفروض تكون',
-          ),
-          value: _due != null,
-          onChanged: (v) => setState(() => _due = v ? today.add(90) : null),
-        ),
-        if (_due != null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SmallButton(
-              icon: Icons.event_outlined,
-              label: fmtDayLong(_due!),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'نقيسه بـ',
+              value: _metric.label,
               onTap: () async {
-                final d = await pickDay(
+                final m = await pickOne<GoalMetric>(
                   context,
-                  from: today,
-                  last: today.add(365 * 5),
-                  initial: _due,
-                  title: 'موعد الهدف',
+                  title: 'نقيسه بـ',
+                  values: GoalMetric.pickable,
+                  label: (m) => m.label,
+                  selected: _metric,
                 );
-                if (d != null) setState(() => _due = d);
+                if (m == null) return;
+                setState(() {
+                  _metric = m;
+                  if (!m.linkable) _link = null;
+                  if (m.linkable && m != GoalMetric.books && _link == null) {
+                    _link = habits.isEmpty ? null : habits.first.key;
+                  }
+                });
               },
             ),
-          ),
-        if (_metric.linkable) ...[
-          const FieldLabel('العادة اللي تغذيه'),
-          if (habits.isEmpty)
-            Text(
-              _metric == GoalMetric.pages
-                  ? 'أضف عادة فيها متابعة صفحات من «روتيني» ← المكتبة.'
-                  : 'أضف عادة من «روتيني» ← المكتبة أولًا.',
-              style: TextStyle(color: c.warn),
-            )
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (_metric == GoalMetric.books)
-                  ChoiceChip(
-                    label: const Text('بدون'),
-                    selected: _link == null,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _link = null),
-                  ),
-                for (final r in habits)
-                  ChoiceChip(
-                    label: Text((r.config as FlexConfig).title),
-                    selected: _link == r.key,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _link = r.key),
-                  ),
-              ],
+            SettingRow(
+              label: 'موعده',
+              value: _due == null ? 'بدون موعد' : fmtDue(_due!, today),
+              hint: _due == null
+                  ? 'نعرض كم باقي فقط'
+                  : 'نقارن وين وصلت بوين المفروض تكون',
+              onTap: () => _pickDue(today),
             ),
+            if (_metric.linkable && habits.isNotEmpty)
+              SettingRow(
+                label: 'العادة اللي تغذيه',
+                value:
+                    habits
+                        .where((r) => r.key == _link)
+                        .map((r) => (r.config as FlexConfig).title)
+                        .firstOrNull ??
+                    'بدون',
+                onTap: () async {
+                  final k = await pickOne<String>(
+                    context,
+                    title: 'العادة اللي تغذيه',
+                    values: [
+                      if (_metric == GoalMetric.books) '',
+                      for (final r in habits) r.key,
+                    ],
+                    label: (k) => k.isEmpty
+                        ? 'بدون'
+                        : (habits.firstWhere((r) => r.key == k).config
+                                  as FlexConfig)
+                              .title,
+                    selected: _link ?? '',
+                  );
+                  if (k != null) setState(() => _link = k.isEmpty ? null : k);
+                },
+              ),
+          ],
+        ),
+        if (_metric.linkable && habits.isEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            _metric == GoalMetric.pages
+                ? 'أضف عادة فيها متابعة صفحات من «روتيني» ← المكتبة.'
+                : 'أضف عادة من «روتيني» ← المكتبة أولًا.',
+            style: TextStyle(color: c.warn),
+          ),
         ],
         const SizedBox(height: 12),
         Text(switch (_metric) {
@@ -261,6 +267,40 @@ class _GoalEditorState extends ConsumerState<GoalEditor> {
         ],
       ],
     );
+  }
+
+  /// موعد الهدف: بدون، اختصارات، أو تاريخ من التقويم.
+  Future<void> _pickDue(Day today) async {
+    final cur = _due?.difference(today);
+    final v = await pickOne<int>(
+      context,
+      title: 'موعد الهدف',
+      values: const [0, 30, 90, 180, 365, -1],
+      label: (n) => switch (n) {
+        0 => 'بدون موعد',
+        30 => 'بعد شهر',
+        90 => nums('بعد 3 أشهر'),
+        180 => nums('بعد 6 أشهر'),
+        365 => 'بعد سنة',
+        _ => 'تاريخ ثاني',
+      },
+      selected: _due == null
+          ? 0
+          : (const [30, 90, 180, 365].contains(cur) ? cur : -1),
+    );
+    if (v == null || !mounted) return;
+    if (v >= 0) {
+      setState(() => _due = v == 0 ? null : today.add(v));
+      return;
+    }
+    final d = await pickDay(
+      context,
+      from: today,
+      last: today.add(365 * 5),
+      initial: _due ?? today.add(90),
+      title: 'موعد الهدف',
+    );
+    if (d != null) setState(() => _due = d);
   }
 
   Future<void> _save(Day today) async {

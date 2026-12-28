@@ -312,6 +312,7 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
   late Set<String> _prep = {...?widget.edit?.prep};
   late bool _msg = widget.edit == null || widget.edit!.msgId != null;
   bool _toShop = true;
+  late bool _typesOpen = _type == null;
   late RepeatChoice _repeat = widget.edit == null
       ? RepeatChoice.once
       : (seriesOf(ref.read(appDataProvider).meta, widget.edit!.o.id)?.repeat ??
@@ -328,6 +329,7 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
   void _pickType(OccType t) => setState(() {
     final first = _type == null;
     _type = t;
+    _typesOpen = false;
     if (widget.edit == null && first) {
       _time = t.time;
       _dur = t.duration;
@@ -367,41 +369,65 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
           ),
       ],
       children: [
-        FieldLabel('وش المناسبة؟', key: _typeKey),
-        OptionGrid(
-          columns: 4,
-          children: [
-            for (final x in byUsage(
-              ref.watch(appDataProvider).meta,
-              'occ',
-              occTypes,
-              (o) => o.key,
-            ))
-              _TypeTile(type: x, selected: t == x, onTap: () => _pickType(x)),
-          ],
-        ),
+        // بعد الاختيار تنطوي الأنواع في صف، واللمسة ترجّعها.
+        if (t != null && !_typesOpen)
+          SettingGroup(
+            children: [
+              SettingRow(
+                icon: t.icon,
+                label: 'النوع',
+                value: t.label,
+                onTap: () => setState(() => _typesOpen = true),
+              ),
+            ],
+          )
+        else ...[
+          FieldLabel('وش المناسبة؟', key: _typeKey),
+          OptionGrid(
+            columns: 4,
+            children: [
+              for (final x in byUsage(
+                ref.watch(appDataProvider).meta,
+                'occ',
+                occTypes,
+                (o) => o.key,
+              ))
+                _TypeTile(type: x, selected: t == x, onTap: () => _pickType(x)),
+            ],
+          ),
+        ],
         FieldLabel(
           t?.key == 'condolence' ? 'عزاء مين؟' : 'مناسبة مين؟ (اختياري)',
         ),
-        if (people.isNotEmpty) ...[
-          ChoiceChips<Person>(
-            values: people.take(10).toList(),
-            label: (p) => p.name,
-            selected: (p) => p.id == _personId,
-            onSelected: (p) => setState(() {
-              final on = _personId == p.id;
-              _personId = on ? null : p.id;
-              _who.text = on ? '' : p.name;
-            }),
-          ),
-          const SizedBox(height: 8),
-        ],
         TextField(
           controller: _who,
           onChanged: (_) => setState(() => _personId = null),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'مثل: محمد، بيت خالي',
             isDense: true,
+            // من أشخاصك: ورقة بدل صف أزرار لكل واحد.
+            suffixIcon: people.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'اختر من أشخاصك',
+                    icon: const Icon(Icons.person_search_outlined),
+                    onPressed: () async {
+                      final p = await pickOne<Person>(
+                        context,
+                        title: 'مناسبة مين؟',
+                        values: people,
+                        label: (p) => p.name,
+                        selected: people
+                            .where((p) => p.id == _personId)
+                            .firstOrNull,
+                      );
+                      if (p == null) return;
+                      setState(() {
+                        _personId = p.id;
+                        _who.text = p.name;
+                      });
+                    },
+                  ),
           ),
         ),
         const FieldLabel('متى؟'),
@@ -442,14 +468,6 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
             isDense: true,
           ),
         ),
-        const SizedBox(height: 4),
-        if (!_date.isAfter(today) && widget.edit == null)
-          const SizedBox.shrink()
-        else
-          RemindBeforeField(
-            value: _before,
-            onChanged: (v) => setState(() => _before = v),
-          ),
         // صفوف تعرض القيمة الحالية، واللمسة تفتح الاختيار (umar 2026-12-28).
         SettingGroup(
           children: [
@@ -469,6 +487,15 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
                   _date = r.firstOn(_date);
                 });
               },
+            ),
+            if (_date.isAfter(today) || widget.edit != null)
+              RemindBeforeRow(
+                value: _before,
+                onChanged: (v) => setState(() => _before = v),
+              ),
+            AlertModeRow(
+              value: _alert,
+              onChanged: (m) => setState(() => _alert = m),
             ),
             SettingRow(
               label: 'وقت التجهّز',
@@ -520,13 +547,6 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
                 },
               ),
           ],
-        ),
-        const SizedBox(height: 12),
-        Text('كيف أذكّرك؟', style: T.label.copyWith(color: c.ink2)),
-        const SizedBox(height: 6),
-        AlertModeChips(
-          value: _alert,
-          onChanged: (m) => setState(() => _alert = m),
         ),
         if (t != null && t.prep.isNotEmpty) ...[
           if (buyable.isNotEmpty && widget.edit == null)

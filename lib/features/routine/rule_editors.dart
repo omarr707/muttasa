@@ -2119,18 +2119,40 @@ class _HealthCheckSheetState extends State<_HealthCheckSheet> {
         ),
       ),
       children: [
-        ChoiceChips<HealthCheckKind>(
-          values: HealthCheckKind.values,
-          label: (k) => k.label,
-          selected: (k) => k == _kind,
-          onSelected: (k) => setState(() {
-            if (HealthCheckKind.values.any(
-              (x) => x.label == _title.text.trim(),
-            )) {
-              _title.text = k.label;
-            }
-            _kind = k;
-          }),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'وش تتابع؟',
+              value: _kind.label,
+              onTap: () async {
+                final k = await pickOne<HealthCheckKind>(
+                  context,
+                  title: 'وش تتابع؟',
+                  values: HealthCheckKind.values,
+                  label: (k) => k.label,
+                  selected: _kind,
+                );
+                if (k == null) return;
+                setState(() {
+                  if (HealthCheckKind.values.any(
+                    (x) => x.label == _title.text.trim(),
+                  )) {
+                    _title.text = k.label;
+                  }
+                  _kind = k;
+                });
+              },
+            ),
+            SettingRow(
+              key: _daysKey,
+              label: 'الأيام',
+              value: weekdaysLabel(_days),
+              onTap: () async {
+                final d = await pickWeekdays(context, initial: _days);
+                if (d != null) setState(() => _days = d);
+              },
+            ),
+          ],
         ),
         const FieldLabel('الاسم'),
         TextField(
@@ -2172,12 +2194,6 @@ class _HealthCheckSheetState extends State<_HealthCheckSheet> {
               label: const Text('وقت ثاني'),
             ),
           ),
-        const FieldLabel('الأيام'),
-        WeekdayPicker(
-          key: _daysKey,
-          selected: _days,
-          onChanged: (d) => setState(() => _days = d),
-        ),
       ],
     );
   }

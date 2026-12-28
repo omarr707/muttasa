@@ -12,6 +12,7 @@ import '../../core/pickers.dart';
 import '../routine/sport_log.dart' show loggableExercises, showSportLogSheet;
 import '../routine/sport_plan.dart' show sportDayFor;
 import '../routine/study.dart' show isStudyItem, showStudyDetails;
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/fx.dart';
@@ -23,7 +24,7 @@ import 'breathe_sheet.dart' show showBreatheDialog;
 import 'day_screen.dart' show waterLabel;
 import 'move_sheet.dart' show showMoveDialog;
 import 'meals.dart' show showSnackSheet;
-import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
+import 'alert_mode.dart' show AlertMode, AlertModeRow, setAlertMode;
 import 'health_sheet.dart' show healthKindOf, logReading;
 import 'item_card.dart' show logSavingFromCard;
 import '../goals/quit_screens.dart' show urgeFor;
@@ -542,12 +543,13 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
             ],
           ),
           if (_next != null || _nextAt != null) ...[
-            const SizedBox(height: 12),
-            Text('كيف أذكّرك؟', style: T.label.copyWith(color: c.ink2)),
-            const SizedBox(height: 6),
-            AlertModeChips(
-              value: _alert,
-              onChanged: (m) => setState(() => _alert = m),
+            SettingGroup(
+              children: [
+                AlertModeRow(
+                  value: _alert,
+                  onChanged: (m) => setState(() => _alert = m),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 8),

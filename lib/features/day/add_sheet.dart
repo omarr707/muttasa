@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'alert_mode.dart' show AlertMode, AlertModeChips, setAlertMode;
+import 'alert_mode.dart' show AlertMode, AlertModeRow, setAlertMode;
 import '../../core/usage.dart';
 import '../../core/reveal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -74,26 +74,76 @@ const _big = [
   _Tile('عادة', Icons.auto_stories_outlined, 'تتكرر', extra: _Extra.habit),
 ];
 
-/// الباقي صفوف بوصف قصير. «+» للي جاي بس؛ اللي صار الحين (غفوة، مفاجئ)
-/// بابه «صار شي» (المنهجية: المداخل).
-/// «أضف لروتينك»: إعداد الأشياء المتكررة (التسجيل نفسه في «صار شي»).
-const _setup = [
+/// الباقي خانات: الأكثر استخدامًا أول، والباقي تحت «المزيد» (umar 2026-12-28).
+/// «+» للي جاي بس؛ اللي صار الحين (غفوة، مفاجئ) بابه «صار شي».
+const _more = [
+  _Tile(
+    'مناسبة',
+    Icons.celebration_outlined,
+    'زواج، عزاء…',
+    extra: _Extra.occasion,
+  ),
+  // نفس نموذج «مشاركة»؛ يطلع لو عندك مجموعة فيها طلبات.
+  _Tile(
+    'طلب من مجموعتك',
+    Icons.checklist_rtl,
+    'جيب، ودّ، مرّ…',
+    extra: _Extra.request,
+  ),
+  _Tile('قائمة مهام', Icons.checklist, 'لدوامك أو ليوم', extra: _Extra.list),
   _Tile('رياضة', Icons.fitness_center, 'خطة وتمارين', extra: _Extra.sport),
+  _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
+  _Tile(
+    'تذكير قصير',
+    Icons.notifications_none,
+    'تنبيه بس',
+    kind: OneOffKind.reminder,
+  ),
   _Tile('مذاكرة', Icons.school_outlined, 'مواد واختبارات', extra: _Extra.study),
-  _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
-  _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
+  _Tile(
+    'تواصل',
+    Icons.call_outlined,
+    'اتصال أو رسالة',
+    kind: OneOffKind.contact,
+  ),
+  _Tile(
+    'طلعة أو نشاط',
+    Icons.local_mall_outlined,
+    'عائلة أو ربع',
+    extra: _Extra.outings,
+  ),
+  _Tile(
+    'ترفيه',
+    Icons.sports_esports_outlined,
+    'لعبة، فيلم',
+    extra: _Extra.fun,
+  ),
+  _Tile('فترة', Icons.timelapse, 'وقت تحجزه', kind: OneOffKind.period),
   _Tile(
     'تحدي',
     Icons.emoji_events_outlined,
-    'أسبوع أو شهر على عادة',
+    'أسبوع أو شهر',
     extra: _Extra.challenge,
   ),
-  _Tile('دواء', Icons.medication_outlined, 'بجدول وصوت', extra: _Extra.med),
+  _Tile('عناية', Icons.spa_outlined, 'حلاقة، بشرة…', extra: _Extra.care),
+  _Tile('هواية', Icons.palette_outlined, 'جلسات ومشروع', extra: _Extra.hobby),
   _Tile(
     'خطة البيت',
     Icons.home_work_outlined,
     'أعمال البيت',
     extra: _Extra.home,
+  ),
+  _Tile(
+    'جلسة لعادة',
+    Icons.menu_book_outlined,
+    'لعادة عندك',
+    kind: OneOffKind.habitSession,
+  ),
+  _Tile(
+    'صيام أو استماع',
+    Icons.hourglass_bottom,
+    'متقطع، بودكاست',
+    extra: _Extra.fasting,
   ),
   _Tile(
     'غسيل السيارة',
@@ -103,64 +153,8 @@ const _setup = [
   ),
 ];
 
-const _rows = [
-  _Tile(
-    'مناسبة',
-    Icons.celebration_outlined,
-    'زواج، تخرّج، مولود، زيارة، عزاء…',
-    extra: _Extra.occasion,
-  ),
-  // نفس نموذج «مشاركة»؛ يطلع لو عندك مجموعة فيها طلبات.
-  _Tile(
-    'طلب من مجموعتك',
-    Icons.checklist_rtl,
-    'جيب، ودّ، مرّ… لشخص أو لأي أحد',
-    extra: _Extra.request,
-  ),
-  _Tile(
-    'قائمة مهام',
-    Icons.checklist,
-    'مجموعة مهام لدوامك أو ليوم معيّن',
-    extra: _Extra.list,
-  ),
-  _Tile(
-    'تذكير قصير',
-    Icons.notifications_none,
-    'تنبيه بس، بدون وقت محجوز',
-    kind: OneOffKind.reminder,
-  ),
-  _Tile('فترة', Icons.timelapse, 'وقت تحجزه لشي طويل', kind: OneOffKind.period),
-  _Tile(
-    'تواصل',
-    Icons.call_outlined,
-    'اتصال أو رسالة لشخص',
-    kind: OneOffKind.contact,
-  ),
-  _Tile(
-    'جلسة لعادة',
-    Icons.menu_book_outlined,
-    'جلسة وحدة اليوم لعادة عندك',
-    kind: OneOffKind.habitSession,
-  ),
-  _Tile(
-    'ترفيه',
-    Icons.sports_esports_outlined,
-    'لعبة، فيلم، وقت لك',
-    extra: _Extra.fun,
-  ),
-  _Tile(
-    'طلعة أو نشاط',
-    Icons.local_mall_outlined,
-    'طلعة عائلية أو مع الربع',
-    extra: _Extra.outings,
-  ),
-  _Tile(
-    'صيام أو استماع',
-    Icons.hourglass_bottom,
-    'صيام متقطع، أو بودكاست مع نشاط',
-    extra: _Extra.fasting,
-  ),
-];
+/// كم خانة تطلع قبل «المزيد».
+const _moreShown = 6;
 
 /// «+ إضافة»: ثلاثة كبار، والباقي صفوف بوصف.
 /// «+»: وش تبغى تضيف. [start]/[end]: من لمسة على فراغ في يومي
@@ -180,16 +174,18 @@ Future<void> showAddSheet(
       final c = ctx.c;
       final meta = ref.read(appDataProvider).meta;
       final hasCar = carOf(meta) != null;
-      final setup = byUsage(meta, 'add', _setup, (t) => t.title);
       final canAsk = ref
           .read(groupsProvider)
           .snap
           .groups
           .any((g) => g.has(GroupFeature.request));
-      final rows = byUsage(meta, 'add', [
-        for (final t in _rows)
-          if (t.extra != _Extra.request || canAsk) t,
+      final more = byUsage(meta, 'add', [
+        for (final t in _more)
+          if ((t.extra != _Extra.request || canAsk) &&
+              (t.extra != _Extra.carwash || hasCar))
+            t,
       ], (t) => t.title);
+      var all = false;
       Widget big(_Tile t) => Expanded(
         child: Material(
           color: c.card,
@@ -220,21 +216,35 @@ Future<void> showAddSheet(
           ),
         ),
       );
-      Widget row(_Tile t) => InkWell(
-        onTap: () => Navigator.pop(ctx, t),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-          child: Row(
-            children: [
-              Icon(t.icon, size: 21, color: c.ink2),
-              const SizedBox(width: 12),
-              Expanded(
+      Widget tile(String title, String desc, IconData icon, VoidCallback tap) =>
+          Material(
+            color: c.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: c.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: tap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 4,
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(t.title, style: T.body.copyWith(color: c.ink)),
+                    Icon(icon, size: 22, color: c.ink2),
+                    const SizedBox(height: 4),
                     Text(
-                      t.desc,
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.label.copyWith(color: c.ink),
+                    ),
+                    Text(
+                      desc,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: T.micro.copyWith(
                         color: c.muted,
                         fontWeight: FontWeight.w400,
@@ -243,11 +253,8 @@ Future<void> showAddSheet(
                   ],
                 ),
               ),
-              EnterChevron(size: 20, color: c.muted),
-            ],
-          ),
-        ),
-      );
+            ),
+          );
       return SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -280,59 +287,34 @@ Future<void> showAddSheet(
                 ],
               ),
               const SizedBox(height: 14),
-              Text('أضف لروتينك', style: T.label.copyWith(color: c.muted)),
-              const SizedBox(height: 6),
-              OptionGrid(
-                columns: 3,
-                children: [
-                  for (final t in setup)
-                    if (t.extra != _Extra.carwash || hasCar)
-                      Material(
-                        color: c.card,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(color: c.line),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => Navigator.pop(ctx, t),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 10,
-                              horizontal: 4,
-                            ),
-                            child: Column(
-                              children: [
-                                Icon(t.icon, size: 22, color: c.ink2),
-                                const SizedBox(height: 4),
-                                Text(
-                                  t.title,
-                                  maxLines: 1,
-                                  style: T.label.copyWith(color: c.ink),
-                                ),
-                                Text(
-                                  t.desc,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: T.micro.copyWith(
-                                    color: c.muted,
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                              ],
-                            ),
+              StatefulBuilder(
+                builder: (ctx, set) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OptionGrid(
+                      columns: 3,
+                      children: [
+                        for (final t in all ? more : more.take(_moreShown))
+                          tile(
+                            t.title,
+                            t.desc,
+                            t.icon,
+                            () => Navigator.pop(ctx, t),
                           ),
+                      ],
+                    ),
+                    if (!all && more.length > _moreShown)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: TextButton.icon(
+                          onPressed: () => set(() => all = true),
+                          icon: const Icon(Icons.expand_more, size: 20),
+                          label: const Text('المزيد'),
                         ),
                       ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 14),
-              Text('لمرة وحدة', style: T.label.copyWith(color: c.muted)),
-              const SizedBox(height: 4),
-              for (final (k, t) in rows.indexed) ...[
-                if (k > 0) Divider(height: 1, color: c.line),
-                row(t),
-              ],
             ],
           ),
         ),
@@ -804,19 +786,14 @@ class _AddFormState extends ConsumerState<_AddForm> {
             if (widget.kind != OneOffKind.reminder &&
                 widget.kind != OneOffKind.contact &&
                 _date.isAfter(ref.read(todayProvider)))
-              SettingRow(
-                label: 'ذكّرني قبلها',
-                value: beforeLabel(_before),
-                onTap: () async {
-                  final v = await pickOne<int>(
-                    context,
-                    title: 'ذكّرني قبلها',
-                    values: beforeOptions,
-                    label: beforeLabel,
-                    selected: _before,
-                  );
-                  if (v != null) setState(() => _before = v);
-                },
+              RemindBeforeRow(
+                value: _before,
+                onChanged: (v) => setState(() => _before = v),
+              ),
+            if (widget.kind != OneOffKind.contact)
+              AlertModeRow(
+                value: _alert,
+                onChanged: (m) => setState(() => _alert = m),
               ),
           ],
         ),
@@ -876,13 +853,6 @@ class _AddFormState extends ConsumerState<_AddForm> {
               ],
             ],
           ),
-        if (widget.kind != OneOffKind.contact) ...[
-          const FieldLabel('كيف أذكّرك في وقته؟'),
-          AlertModeChips(
-            value: _alert,
-            onChanged: (m) => setState(() => _alert = m),
-          ),
-        ],
       ],
     );
   }

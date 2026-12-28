@@ -413,6 +413,7 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
   var _off = 0;
   var _tomorrow = false;
   var _compete = false;
+  var _srcOpen = false;
   final _srcKey = GlobalKey();
 
   @override
@@ -432,6 +433,7 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
 
   void _pick(ChallengeSource s) => setState(() {
     _src = s.id;
+    _srcOpen = false;
     _amount = s.amountOnly || (s.unit != null && _amount);
     _target = s.unit == null ? null : s.targets[s.targets.length ~/ 2];
   });
@@ -486,22 +488,32 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
               );
             },
       children: [
-        FieldLabel('وش تتحدى فيه؟', key: _srcKey),
-        OptionGrid(
-          columns: 2,
-          children: [
-            for (final s in srcs)
-              OptionTile(
-                label: s.title,
-                icon: challengeIcon(s.icon),
-                selected: s.id == _src,
-                onTap: () => _pick(s),
-              ),
-          ],
-        ),
+        // بعد الاختيار تنطوي القائمة في صف، واللمسة ترجّعها.
+        if (src == null || _srcOpen) ...[
+          FieldLabel('وش تتحدى فيه؟', key: _srcKey),
+          OptionGrid(
+            columns: 2,
+            children: [
+              for (final s in srcs)
+                OptionTile(
+                  label: s.title,
+                  icon: challengeIcon(s.icon),
+                  selected: s.id == _src,
+                  onTap: () => _pick(s),
+                ),
+            ],
+          ),
+        ],
         // الباقي صفوف بقيمتها الحالية، واللمسة تفتح الاختيار.
         SettingGroup(
           children: [
+            if (src != null && !_srcOpen)
+              SettingRow(
+                icon: challengeIcon(src.icon),
+                label: 'التحدي',
+                value: src.title,
+                onTap: () => setState(() => _srcOpen = true),
+              ),
             if (src?.unit != null)
               SettingRow(
                 label: 'هدف اليوم',
