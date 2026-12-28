@@ -1283,13 +1283,25 @@ class _PollCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(
-            '${item.payload['q'] ?? ''}',
-            style: T.cardTitle.copyWith(fontSize: 17),
-          ),
-          Text(
-            p.multi ? 'اختر واحد أو أكثر' : 'اختر واحد',
-            style: T.micro.copyWith(color: c.muted),
+          // لمسة على السؤال تفتح النتائج بدون ما تغيّر صوتك. الصوت من
+          // الخيارات بس، وما فيه صوت تلقائي للي نشر.
+          InkWell(
+            onTap: () => _showVotes(context, item, group, snap, me),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${item.payload['q'] ?? ''}',
+                  style: T.cardTitle.copyWith(fontSize: 17),
+                ),
+                Text(
+                  p.multi
+                      ? 'أكثر من إجابة · اختر واحد أو أكثر'
+                      : 'إجابة وحدة · اختر واحد',
+                  style: T.micro.copyWith(color: c.muted),
+                ),
+              ],
+            ),
           ),
           if (winner != null)
             Padding(
@@ -1321,7 +1333,7 @@ class _PollCard extends ConsumerWidget {
             child: TextButton(
               onPressed: () => _showVotes(context, item, group, snap, me),
               child: Text(
-                nums('عرض الأصوات · ${p.voters} من ${group.members.length}'),
+                nums('عرض النتائج · ${p.voters} من ${group.members.length}'),
               ),
             ),
           ),

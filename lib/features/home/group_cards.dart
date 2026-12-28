@@ -33,9 +33,8 @@ String _optLabel(EventOpt o, Day today) {
 
 /// صورة الغلاف (أو لون هادي بالعنوان لو ما فيه صورة أو ما وصلت).
 class _Cover extends ConsumerWidget {
-  const _Cover({required this.path, required this.title, this.height = 120});
+  const _Cover({required this.path, this.height = 120});
   final String? path;
-  final String title;
   final double height;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,26 +62,6 @@ class _Cover extends ConsumerWidget {
                   ),
                 ),
               ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0x99000000)],
-                ),
-              ),
-            ),
-            PositionedDirectional(
-              start: 12,
-              end: 12,
-              bottom: 10,
-              child: Text(
-                title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: T.cardTitle.copyWith(color: Colors.white),
-              ),
-            ),
           ],
         ),
       ),
@@ -216,10 +195,6 @@ class _EventCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (hasCover) ...[
-            _Cover(path: item.cover, title: item.text, height: 110),
-            const SizedBox(height: 10),
-          ],
           Wrap(
             spacing: 6,
             runSpacing: 4,
@@ -244,7 +219,9 @@ class _EventCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 6),
-          if (!hasCover) Text(item.text, style: T.cardTitle),
+          // العنوان نص واضح دايمًا (كان فوق الصورة فيضيع)، والصورة تحت
+          // الوقت بحجم صغير عشان الحالة والأزرار تبان.
+          Text(item.text, style: T.cardTitle),
           Text(
             nums(
               [
@@ -255,6 +232,10 @@ class _EventCard extends ConsumerWidget {
             ),
             style: T.meta.copyWith(color: c.muted),
           ),
+          if (hasCover) ...[
+            const SizedBox(height: 8),
+            _Cover(path: item.cover, height: 96),
+          ],
           if (item.trailer != null) ...[
             const SizedBox(height: 8),
             _Trailer(item.trailer!),
@@ -1288,6 +1269,21 @@ class _PendingStrip extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+/// «بانتظار ردّك» للمواعيد بس (في «مواعيدي»): دعوات وطلعات ما رديت
+/// عليها، ومواعيد تغيّرت.
+class PendingInvites extends ConsumerWidget {
+  const PendingInvites({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(groupsProvider);
+    final items = [
+      for (final i in ref.read(groupsProvider.notifier).pending())
+        if (i.kind == SharedKind.event) i,
+    ];
+    return _PendingStrip(items: items, showGroup: true);
   }
 }
 

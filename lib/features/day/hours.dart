@@ -31,6 +31,7 @@ List<Widget> gapRows({
   required bool open,
   required VoidCallback onOpen,
   void Function(int from, int to)? onSuggest,
+  void Function(int from, int to)? onAdd,
 }) {
   if (to - from < 30) return const [];
   final hours = <int>[for (var m = ((from ~/ 60) + 1) * 60; m < to; m += 60) m];
@@ -42,20 +43,46 @@ List<Widget> gapRows({
         to: to,
         onTap: onOpen,
         onSuggest: onSuggest == null ? null : () => onSuggest(from, to),
+        onAdd: onAdd == null ? null : () => onAdd(from, to),
       ),
     ];
   }
-  return [for (final m in hours) HourTick(minute: m)];
+  // لمسة على ساعة فاضية: «أضف في هذا الوقت» بالساعة نفسها.
+  return [
+    for (final m in hours)
+      HourTick(
+        minute: m,
+        onTap: onAdd == null ? null : () => onAdd(m, m + 60 < to ? m + 60 : to),
+      ),
+  ];
 }
 
 /// ساعة فاضية: الوقت وخط رفيع (أو شريط مظلل وقت النوم).
 class HourTick extends StatelessWidget {
-  const HourTick({super.key, required this.minute, this.asleep = false});
+  const HourTick({
+    super.key,
+    required this.minute,
+    this.asleep = false,
+    this.onTap,
+  });
   final int minute;
   final bool asleep;
 
+  /// الفراغ الحقيقي يتلمس (النوم لا).
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
+    final row = _row(context);
+    if (onTap == null || asleep) return row;
+    return Semantics(
+      button: true,
+      label: 'أضف في ${fmtTime(minute)}',
+      child: InkWell(onTap: onTap, child: row),
+    );
+  }
+
+  Widget _row(BuildContext context) {
     final c = context.c;
     return SizedBox(
       height: 28,
@@ -115,10 +142,14 @@ class FoldGap extends StatelessWidget {
     required this.to,
     required this.onTap,
     this.onSuggest,
+    this.onAdd,
   });
   final int from;
   final int to;
   final VoidCallback onTap;
+
+  /// «أضف»: يفتح «أضف في هذا الوقت» بهالفراغ.
+  final VoidCallback? onAdd;
 
   /// «اقترح»: يفتح «وقت متاح» لهالفراغ.
   final VoidCallback? onSuggest;
@@ -160,6 +191,26 @@ class FoldGap extends StatelessWidget {
                       ),
                       child: Text(
                         'اقترح',
+                        style: T.micro.copyWith(
+                          color: c.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (onAdd != null) ...[
+                  InkWell(
+                    onTap: onAdd,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        '+ أضف',
                         style: T.micro.copyWith(
                           color: c.accent,
                           fontWeight: FontWeight.w700,
@@ -389,10 +440,18 @@ class NightSection extends ConsumerWidget {
         now,
         KeyedSubtree(
           key: hereKey,
-          child: HereLine(
-            now: now,
-            free: nextStart == null ? null : nextStart - now,
-          ),
+          // داخل النوم المخطط ما هو «فاضي»: النوم مو فراغ للاقتراحات.
+          child: spans.any((sp) => now >= sp.start && now < sp.end)
+              ? HereLine(
+                  now: now,
+                  note: nums(
+                    'وقت نومك · تصحى ${fmtTime(wake % minutesPerDay)}',
+                  ),
+                )
+              : HereLine(
+                  now: now,
+                  free: nextStart == null ? null : nextStart - now,
+                ),
         ),
       ));
     }
