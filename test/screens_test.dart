@@ -1936,6 +1936,54 @@ void main() {
     await shot(tester, 'study_exam');
   });
 
+  testWidgets('«+ حدث»: كل خميس وجمعة، والبداية تنتقل لأقرب خميس', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('إضافة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v7_add_menu');
+    await tester.tap(find.text('حدث'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'عشا الأهل');
+    await tester.pumpAndSettle();
+    await shot(tester, 'v7_event_once');
+    expect(find.text('مرة وحدة'), findsOneWidget);
+    await tester.tap(find.text('يتكرر؟'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كل أسبوع'));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(WeekdayPicker));
+    final container = ProviderScope.containerOf(ctx);
+    final today = container.read(todayProvider);
+    tester.widget<WeekdayPicker>(find.byType(WeekdayPicker)).onChanged({
+      DateTime.thursday,
+      DateTime.friday,
+    });
+    await tester.pumpAndSettle();
+    await shot(tester, 'v7_event_repeat');
+    await tester.tap(find.text('تمّ · كل خميس وجمعة'));
+    await tester.pumpAndSettle();
+    expect(find.text('كل خميس وجمعة'), findsOneWidget);
+    await shot(tester, 'v7_event_weekly');
+    await tester.tap(find.text('أضف').last);
+    await tester.pumpAndSettle();
+    if (find.text('عشا الأهل').evaluate().isEmpty) {
+      await shot(tester, 'v7_event_after');
+    }
+    final dates = [
+      for (final o in container.read(appDataProvider).oneOffs)
+        if (o.title == 'عشا الأهل') o.date,
+    ];
+    expect(dates.length, greaterThan(8));
+    expect(dates.toSet().length, dates.length);
+    expect(dates.map((d) => d.weekday).toSet(), {
+      DateTime.thursday,
+      DateTime.friday,
+    });
+    expect(dates.every((d) => !d.isBefore(today)), isTrue);
+  });
+
   testWidgets('مناسبة: النوع والتجهيز والتنبيه وصار شي', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byTooltip('إضافة'));
@@ -1959,7 +2007,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('كل أسبوع').last);
     await tester.pumpAndSettle();
-    expect(find.text('كل أسبوع'), findsOneWidget);
+    await tester.tap(find.textContaining('تمّ · كل '));
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, 900));
     await tester.pumpAndSettle();
     // الزواج لين 12: بعد موعد النوم، فنقول إن النوم يتأخّر.
@@ -1983,7 +2032,7 @@ void main() {
     // تتكرر كل أسبوع: مرات جاية مربوطة بسلسلتها.
     final events = occ.where((o) => o.kind == OneOffKind.event).toList();
     expect(events.length, greaterThan(3));
-    expect(seriesOf(data.meta, events.first.id)?.repeat, Repeat.weekly);
+    expect(seriesOf(data.meta, events.first.id)?.repeat.repeat, Repeat.weekly);
     expect(
       shopListsOf(data.meta).expand((l) => l.items).map((i) => i.title),
       contains('هدية أو نقوط (زواج)'),

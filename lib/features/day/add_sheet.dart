@@ -70,7 +70,7 @@ class _Tile {
 /// الثلاثة الكبار فوق.
 const _big = [
   _Tile('مهمة', Icons.task_alt, 'شي تخلّصه', kind: OneOffKind.task),
-  _Tile('حدث', Icons.event_outlined, 'بوقت محدد', kind: OneOffKind.event),
+  _Tile('حدث', Icons.event_outlined, 'موعد أو متكرر', kind: OneOffKind.event),
   _Tile('عادة', Icons.auto_stories_outlined, 'تتكرر', extra: _Extra.habit),
 ];
 
@@ -450,13 +450,27 @@ Future<void> showAddSheet(
   );
 }
 
+/// موعد بيوم ووقت (مرة وحدة، أو يتكرر) من أي صفحة إعدادها متكرر بس.
+Future<void> showAppointmentForm(
+  BuildContext context,
+  Day date, {
+  String? title,
+}) => showAppSheet<void>(
+  useRootNavigator: true,
+  context: context,
+  isScrollControlled: true,
+  builder: (ctx) => _AddForm(kind: OneOffKind.event, date: date, title: title),
+);
+
 class _AddForm extends ConsumerStatefulWidget {
   const _AddForm({
     required this.kind,
     required this.date,
     this.start,
     this.end,
+    this.title,
   });
+  final String? title;
   final OneOffKind kind;
   final Day date;
 
@@ -468,7 +482,7 @@ class _AddForm extends ConsumerStatefulWidget {
 }
 
 class _AddFormState extends ConsumerState<_AddForm> {
-  final _title = TextEditingController();
+  late final _title = TextEditingController(text: widget.title);
   final _titleFocus = FocusNode();
   final _whatKey = GlobalKey();
   late Day _date = widget.date;
@@ -500,7 +514,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
   AlertMode _alert = AlertMode.notify;
 
   /// مرة وحدة أو تتكرر.
-  Repeat _repeat = Repeat.once;
+  RepeatChoice _repeat = RepeatChoice.once;
 
   static const _methods = ['call', 'message', 'visit'];
   static const _methodLabels = {
@@ -689,7 +703,10 @@ class _AddFormState extends ConsumerState<_AddForm> {
         DayChooser(
           value: _date,
           today: today,
-          onChanged: (d) => setState(() => _date = d),
+          onChanged: (d) => setState(() {
+            _date = d;
+            _repeat = _repeat.movedTo(d);
+          }),
         ),
         const SizedBox(height: 12),
         if (flexible) ...[
@@ -730,6 +747,24 @@ class _AddFormState extends ConsumerState<_AddForm> {
         // صفوف تعرض القيمة، واللمسة تفتح الاختيار (umar 2026-12-28).
         SettingGroup(
           children: [
+            if (!isHabit && !isContact && _parent == null)
+              SettingRow(
+                label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+                value: _repeat.labelFor(_date),
+                onTap: () async {
+                  final r = await pickRepeat(
+                    context,
+                    title: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+                    initial: _repeat,
+                    date: _date,
+                  );
+                  if (r == null) return;
+                  setState(() {
+                    _repeat = r;
+                    _date = r.firstOn(_date);
+                  });
+                },
+              ),
             if (!isReminder && !_timed) ...[
               SettingRow(
                 label: 'الوقت',
@@ -766,21 +801,6 @@ class _AddFormState extends ConsumerState<_AddForm> {
                 },
               ),
             ],
-            if (!isHabit && !isContact && _parent == null)
-              SettingRow(
-                label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
-                value: _repeat.label,
-                onTap: () async {
-                  final r = await pickOne<Repeat>(
-                    context,
-                    title: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
-                    values: Repeat.values,
-                    label: (r) => r.label,
-                    selected: _repeat,
-                  );
-                  if (r != null) setState(() => _repeat = r);
-                },
-              ),
             if (widget.kind != OneOffKind.reminder &&
                 widget.kind != OneOffKind.contact &&
                 _date.isAfter(ref.read(todayProvider)))
@@ -948,7 +968,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
       await setBeforeDays(ref, beforeKeyForOneOff(o.id), _before);
     }
     String? sid;
-    if (_repeat != Repeat.once && _parent == null) {
+    if (!_repeat.isOnce && _parent == null) {
       sid = await startSeries(
         ref,
         kind: 'oneoff',
@@ -1006,7 +1026,7 @@ class _AddFormState extends ConsumerState<_AddForm> {
       ref.read(revealProvider.notifier).show(o.itemKey);
     }
     Navigator.pop(context);
-    final rep = sid == null ? '' : '، وتتكرر ${_repeat.label}';
+    final rep = sid == null ? '' : '، وتتكرر ${_repeat.labelFor(_date)}';
     if (widget.kind == OneOffKind.reminder) {
       toast(context, 'انضاف التذكير ${fmtTime(_start)}$rep');
     } else if (placed != null) {

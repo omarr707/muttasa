@@ -15,6 +15,7 @@ import '../meds/meds.dart';
 import 'labels.dart';
 import 'home_plan.dart';
 import 'routine_cost.dart';
+import '../day/add_sheet.dart' show showAppointmentForm;
 import '../day/remind_before.dart' show setBeforeDays, beforeKeyForRule;
 import 'preview.dart';
 import 'rule_editors.dart';
@@ -203,6 +204,12 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                   }),
                   onTap: () => Navigator.pop(ctx, 'class:${t.name}'),
                 ),
+              ListTile(
+                leading: const Icon(Icons.event_outlined),
+                title: const Text('موعد مرة وحدة'),
+                subtitle: const Text('يوم واحد بس، ما يدخل روتينك'),
+                onTap: () => Navigator.pop(ctx, 'once'),
+              ),
               const SizedBox(height: 8),
             ],
           ),
@@ -210,6 +217,9 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
       ),
     );
     if (choice == null || !context.mounted) return;
+    if (choice == 'once') {
+      return showAppointmentForm(context, ref.read(todayProvider));
+    }
     final RuleConfig initial = switch (choice) {
       'work' => WorkConfig(
         days: {

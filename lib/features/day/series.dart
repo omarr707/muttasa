@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
-import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import 'alert_mode.dart';
@@ -40,13 +41,105 @@ extension RepeatLabel on Repeat {
   };
 }
 
+/// التكرار ومعه أيامه: «كل خميس»، «كل خميس وجمعة»، «كل شهر، يوم 2».
+class RepeatChoice {
+  const RepeatChoice(this.repeat, [this.days = const {}]);
+  static const once = RepeatChoice(Repeat.once);
+  final Repeat repeat;
+
+  /// أيام الأسبوع لـ«كل أسبوع». فاضية = نفس يوم البداية.
+  final Set<int> days;
+
+  bool get isOnce => repeat == Repeat.once;
+
+  /// الاسم باليوم نفسه، على حسب يوم البداية [from].
+  String labelFor(Day from) => switch (repeat) {
+    Repeat.once => repeat.label,
+    Repeat.weekly => _weekly(days.isEmpty ? {from.weekday} : days),
+    Repeat.biweekly => '${repeat.label}، ${arabicWeekdays[from.weekday]}',
+    Repeat.monthly => '${repeat.label}، يوم ${from.day}',
+    Repeat.yearly => '${repeat.label}، ${fmtDayShort(from)}',
+  };
+
+  static String _weekly(Set<int> days) {
+    if (days.length == 7) return 'كل يوم';
+    return 'كل ${[for (final d in weekOrder)
+      if (days.contains(d)) arabicWeekdays[d]!.replaceFirst(RegExp('^ال'), '')].join(' و')}';
+  }
+
+  /// أول يوم من [from] يطابق الأيام المختارة.
+  Day firstOn(Day from) {
+    if (repeat != Repeat.weekly || days.isEmpty) return from;
+    var d = from;
+    while (!days.contains(d.weekday)) {
+      d = d.next;
+    }
+    return d;
+  }
+
+  /// غيّرت يوم البداية ليوم برّا الأيام المختارة: التكرار يتبع اليوم الجديد.
+  RepeatChoice movedTo(Day d) =>
+      repeat != Repeat.weekly || days.isEmpty || days.contains(d.weekday)
+      ? this
+      : RepeatChoice(repeat, {d.weekday});
+}
+
+/// ورقة «يتكرر؟»: مرة وحدة، كل أسبوع (وتختار أيامه)، أسبوعين، شهر، سنة.
+Future<RepeatChoice?> pickRepeat(
+  BuildContext context, {
+  required RepeatChoice initial,
+  required Day date,
+  String title = 'يتكرر؟',
+}) => editInSheet<RepeatChoice>(
+  context,
+  title: title,
+  initial: initial.repeat == Repeat.weekly && initial.days.isEmpty
+      ? RepeatChoice(Repeat.weekly, {date.weekday})
+      : initial,
+  canSave: (v) => v.repeat != Repeat.weekly || v.days.isNotEmpty,
+  button: (v) => v.repeat == Repeat.weekly && v.days.isEmpty
+      ? 'اختر يوم'
+      : nums('تمّ · ${v.labelFor(date)}'),
+  builder: (ctx, v, set) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ChoiceChips<Repeat>(
+        values: Repeat.values,
+        label: (r) => r.label,
+        selected: (r) => r == v.repeat,
+        onSelected: (r) => set(
+          r == Repeat.weekly
+              ? RepeatChoice(r, v.days.isEmpty ? {date.weekday} : v.days)
+              : RepeatChoice(r),
+        ),
+      ),
+      if (v.repeat == Repeat.weekly) ...[
+        const FieldLabel('أي يوم؟'),
+        WeekdayPicker(
+          selected: v.days,
+          onChanged: (d) => set(RepeatChoice(Repeat.weekly, d)),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'تقدر تختار أكثر من يوم.',
+          style: T.micro.copyWith(
+            color: ctx.c.muted,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+      ],
+    ],
+  ),
+);
+
 /// المرة اللي بعد [d] (الشهري بنفس اليوم، ولو الشهر أقصر آخر يوم فيه).
-Day nextRepeat(Day d, Repeat r, Day anchor) {
+Day nextRepeat(Day d, Repeat r, Day anchor, [Set<int> days = const {}]) {
   switch (r) {
     case Repeat.once:
       return d;
     case Repeat.weekly:
-      return d.add(7);
+      if (days.isEmpty) return d.add(7);
+      return RepeatChoice(r, days).firstOn(d.next);
     case Repeat.biweekly:
       return d.add(14);
     case Repeat.monthly:
@@ -82,12 +175,13 @@ const _makers = <String, SeriesMaker>{
 Future<String> startSeries(
   WidgetRef ref, {
   required String kind,
-  required Repeat repeat,
+  required RepeatChoice repeat,
   required Day from,
   required Map<String, dynamic> payload,
   String? firstId,
 }) async {
   final sid = newId();
+  final start = firstId == null ? repeat.firstOn(from) : from;
   if (firstId != null) {
     await ref.read(appDataProvider.notifier).setMeta(seriesOfKey(firstId), sid);
   }
@@ -97,9 +191,10 @@ Future<String> startSeries(
         seriesKey(sid),
         jsonEncode({
           'k': kind,
-          'r': repeat.name,
-          'a': from.key,
-          'last': firstId == null ? null : from.key,
+          'r': repeat.repeat.name,
+          if (repeat.days.isNotEmpty) 'd': repeat.days.toList(),
+          'a': start.key,
+          'last': firstId == null ? null : start.key,
           'p': payload,
         }),
       );
@@ -145,18 +240,19 @@ Future<void> extendSeries(WidgetRef ref, {String? only}) async {
     final r = Repeat.values.asNameMap()[j['r']] ?? Repeat.once;
     final maker = _makers[j['k']];
     if (r == Repeat.once || maker == null) continue;
+    final days = _daysOf(j);
     final anchor = Day.parse(j['a'] as String);
     final lastKey = j['last'] as String?;
     var next = lastKey == null
         ? anchor
-        : nextRepeat(Day.parse(lastKey), r, anchor);
+        : nextRepeat(Day.parse(lastKey), r, anchor, days);
     // ما نولّد اللي فات (لو التطبيق انقفل فترة طويلة).
     while (next.isBefore(today)) {
-      next = nextRepeat(next, r, anchor);
+      next = nextRepeat(next, r, anchor, days);
     }
     var last = lastKey;
     var n = 0;
-    while (!next.isAfter(today.add(r.horizon)) && n < 30) {
+    while (!next.isAfter(today.add(r.horizon)) && n < 60) {
       final id = await maker(
         ref,
         (j['p'] as Map).cast<String, dynamic>(),
@@ -164,7 +260,7 @@ Future<void> extendSeries(WidgetRef ref, {String? only}) async {
       );
       await ctrl.setMeta(seriesOfKey(id), sid);
       last = next.key;
-      next = nextRepeat(next, r, anchor);
+      next = nextRepeat(next, r, anchor, days);
       n++;
     }
     if (last != lastKey) {
@@ -174,7 +270,7 @@ Future<void> extendSeries(WidgetRef ref, {String? only}) async {
 }
 
 /// السلسلة اللي تنتمي لها البطاقة (لو فيه).
-({String sid, Repeat repeat})? seriesOf(
+({String sid, RepeatChoice repeat})? seriesOf(
   Map<String, String> meta,
   String oneOffId,
 ) {
@@ -182,7 +278,13 @@ Future<void> extendSeries(WidgetRef ref, {String? only}) async {
   if (sid == null) return null;
   final j = _json(meta[seriesKey(sid)]);
   if (j == null) return null;
-  return (sid: sid, repeat: Repeat.values.asNameMap()[j['r']] ?? Repeat.once);
+  return (
+    sid: sid,
+    repeat: RepeatChoice(
+      Repeat.values.asNameMap()[j['r']] ?? Repeat.once,
+      _daysOf(j),
+    ),
+  );
 }
 
 /// يوقف السلسلة ويحذف مراتها من [from] وبعد. [remove] يحذف البطاقة ومتعلقاتها.
@@ -237,6 +339,10 @@ Future<void> removeOneOff(WidgetRef ref, String id) async {
   await ctrl.deleteMeta(beforeKeyForOneOff(id));
 }
 
+Set<int> _daysOf(Map<String, dynamic> j) => {
+  for (final d in (j['d'] as List?) ?? const []) (d as num).toInt(),
+};
+
 Map<String, dynamic>? _json(String? raw) {
   if (raw == null || raw.isEmpty) return null;
   try {
@@ -244,37 +350,6 @@ Map<String, dynamic>? _json(String? raw) {
   } catch (_) {
     return null;
   }
-}
-
-/// «يتكرر؟»: مرة وحدة أو كل أسبوع/أسبوعين/شهر/سنة.
-class RepeatField extends StatelessWidget {
-  const RepeatField({
-    super.key,
-    required this.value,
-    required this.onChanged,
-    this.label = 'يتكرر؟',
-  });
-  final Repeat value;
-  final ValueChanged<Repeat> onChanged;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      FieldLabel(label),
-      OptionGrid(
-        columns: 3,
-        children: [
-          for (final r in Repeat.values)
-            OptionTile(
-              label: r.label,
-              selected: value == r,
-              onTap: () => onChanged(r),
-            ),
-        ],
-      ),
-    ],
-  );
 }
 
 /// «هذي بس ولا كلها؟» عند حذف مرة من سلسلة. null = تراجع.

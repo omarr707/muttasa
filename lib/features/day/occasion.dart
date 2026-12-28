@@ -312,10 +312,10 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
   late Set<String> _prep = {...?widget.edit?.prep};
   late bool _msg = widget.edit == null || widget.edit!.msgId != null;
   bool _toShop = true;
-  late Repeat _repeat = widget.edit == null
-      ? Repeat.once
+  late RepeatChoice _repeat = widget.edit == null
+      ? RepeatChoice.once
       : (seriesOf(ref.read(appDataProvider).meta, widget.edit!.o.id)?.repeat ??
-            Repeat.once);
+            RepeatChoice.once);
   final _typeKey = GlobalKey();
 
   @override
@@ -406,7 +406,10 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
         ),
         const FieldLabel('متى؟'),
         dayButton(context, 'اليوم', _date, today, (d) {
-          setState(() => _date = d);
+          setState(() {
+            _date = d;
+            _repeat = _repeat.movedTo(d);
+          });
         }),
         const SizedBox(height: 8),
         // البداية والنهاية، والنهاية ممكن بعد نص الليل (سهرة).
@@ -452,16 +455,19 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
           children: [
             SettingRow(
               label: 'تتكرر؟',
-              value: _repeat.label,
+              value: _repeat.labelFor(_date),
               onTap: () async {
-                final r = await pickOne<Repeat>(
+                final r = await pickRepeat(
                   context,
                   title: 'تتكرر؟',
-                  values: Repeat.values,
-                  label: (r) => r.label,
-                  selected: _repeat,
+                  initial: _repeat,
+                  date: _date,
                 );
-                if (r != null) setState(() => _repeat = r);
+                if (r == null) return;
+                setState(() {
+                  _repeat = r;
+                  _date = r.firstOn(_date);
+                });
               },
             ),
             SettingRow(
@@ -605,14 +611,14 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
               .deleteMeta(seriesOfKey(edit.o.id));
           await deleteOccasion(ref, edit.o.id);
           // هذي بس: ما تبدأ سلسلة جديدة.
-          _repeat = Repeat.once;
+          _repeat = RepeatChoice.once;
         }
       } else {
         await deleteOccasion(ref, edit.o.id);
       }
     }
     String id;
-    if (_repeat == Repeat.once) {
+    if (_repeat.isOnce) {
       id = await makeOccasion(ref, payload, _date, done: keepDone);
     } else {
       final sid = await startSeries(
@@ -657,7 +663,7 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
       context,
       [
         edit == null ? 'انضافت «$title»' : 'تعدّلت «$title»',
-        if (_repeat != Repeat.once) 'تتكرر ${_repeat.label}',
+        if (!_repeat.isOnce) 'تتكرر ${_repeat.labelFor(o?.date ?? _date)}',
         if (_prepBefore > 0 && _time - _prepBefore >= 0)
           'نذكّرك تتجهّز ${fmtTime(_time - _prepBefore)}',
         if (list != null) 'والمشتريات في «$list»',
@@ -932,7 +938,7 @@ class OccasionDetails extends ConsumerWidget {
               ),
           if (seriesOf(data.meta, oneOffId) case final sr?)
             Text(
-              'تتكرر ${sr.repeat.label}',
+              'تتكرر ${sr.repeat.labelFor(p.o.date)}',
               style: T.meta.copyWith(color: c.ink2),
             ),
           if (p.prepBefore > 0 && p.o.start != null)

@@ -15,4 +15,24 @@ void main() {
     const dec = Day(2026, 12, 15);
     expect(nextRepeat(dec, Repeat.monthly, dec), const Day(2027, 1, 15));
   });
+
+  test('كل خميس وجمعة: الأيام المختارة، والاسم باليوم نفسه', () {
+    const thu = Day(2026, 1, 1);
+    const days = {DateTime.thursday, DateTime.friday};
+    const r = RepeatChoice(Repeat.weekly, days);
+    expect(nextRepeat(thu, Repeat.weekly, thu, days), const Day(2026, 1, 2));
+    expect(
+      nextRepeat(const Day(2026, 1, 2), Repeat.weekly, thu, days),
+      const Day(2026, 1, 8),
+    );
+    expect(r.labelFor(thu), 'كل خميس وجمعة');
+    expect(r.firstOn(const Day(2026, 1, 4)), const Day(2026, 1, 8));
+    expect(
+      const RepeatChoice(Repeat.weekly, {DateTime.thursday})
+          .movedTo(const Day(2026, 1, 2))
+          .labelFor(const Day(2026, 1, 2)),
+      'كل جمعة',
+    );
+    expect(RepeatChoice.once.labelFor(thu), 'مرة وحدة');
+  });
 }

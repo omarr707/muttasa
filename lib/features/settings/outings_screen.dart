@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../core/setting_row.dart';
 import '../../state/providers.dart';
+import '../day/add_sheet.dart' show showAppointmentForm;
 import 'settings_screen.dart' show SettingsPage;
 
 /// ملخص سطر الإعدادات: «الأصحاب كل أسبوعين · العائلة أسبوعيًا».
@@ -34,9 +35,9 @@ IconData outingIcon(OutingKind k) => switch (k) {
 };
 
 String _every(int w) => switch (w) {
-  1 => 'أسبوعيًا',
+  1 => 'كل أسبوع',
   2 => 'كل أسبوعين',
-  _ => 'شهريًا',
+  _ => 'كل شهر',
 };
 
 /// الطلعات: تبويبان، خرجة الأصحاب وطلعة العائلة. كل واحدة بأيامها وفترتها
@@ -101,6 +102,16 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
               subtitle: 'نحجز لها وقتًا في يومك حسب إعدادك',
               toggle: o.enabled,
               onToggle: (v) => set(o.copyWith(enabled: v)),
+            ),
+            SettingsRow(
+              icon: Icons.event_outlined,
+              title: 'مرة وحدة بس',
+              subtitle: 'تختار يومها ووقتها، وما تتكرر',
+              onTap: () => showAppointmentForm(
+                context,
+                ref.read(todayProvider),
+                title: _tab.label,
+              ),
             ),
           ],
         ),
