@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
-import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/setting_row.dart';
 import '../../state/providers.dart';
 import 'settings_screen.dart' show SettingsPage;
 
@@ -84,14 +84,18 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
           ],
         ),
         if (o.enabled) ...[
-          label('الأيام'),
-          WeekdayPicker(
-            selected: o.days,
-            onChanged: (v) => set(o.copyWith(days: v)),
-          ),
-          label('الفترة'),
+          label('الأيام والفترة'),
           SettingsGroup(
             children: [
+              SettingsRow(
+                icon: Icons.calendar_today_outlined,
+                title: 'الأيام',
+                value: weekdaysLabel(o.days),
+                onTap: () async {
+                  final v = await pickWeekdays(context, initial: o.days);
+                  if (v != null) set(o.copyWith(days: v));
+                },
+              ),
               SettingsRow(
                 icon: Icons.schedule,
                 title: 'من',
@@ -125,11 +129,23 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
               ),
             ],
           ),
-          label('المدة'),
-          DurationPicker(
-            value: o.duration,
-            options: const [60, 90, 120, 180, 240],
-            onChanged: (v) => set(o.copyWith(duration: v)),
+          const SizedBox(height: 8),
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                icon: Icons.timelapse,
+                title: 'المدة',
+                value: fmtDuration(o.duration),
+                onTap: () async {
+                  final v = await pickDurationRow(
+                    context,
+                    initial: o.duration,
+                    options: const [60, 90, 120, 180, 240],
+                  );
+                  if (v != null) set(o.copyWith(duration: v));
+                },
+              ),
+            ],
           ),
           label('كم مرة؟'),
           Segmented<int>(

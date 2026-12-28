@@ -9,6 +9,7 @@ import '../challenges/challenges_page.dart' show NewChallengePage;
 import '../../core/theme.dart';
 import '../../core/pickers.dart';
 import '../../core/widgets.dart';
+import '../../core/setting_row.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/outings_screen.dart' show OutingsPage;
@@ -726,36 +727,79 @@ class _AddFormState extends ConsumerState<_AddForm> {
               padding: const EdgeInsets.only(top: 8),
               child: NoteBox(n, icon: Icons.nights_stay_outlined),
             ),
-        if (isReminder || _timed)
-          const SizedBox.shrink()
-        else ...[
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final w in const [
-                Window.any,
-                Window.morning,
-                Window.afternoon,
-                Window.night,
-              ])
-                chip(w.label, w == _window, () => setState(() => _window = w)),
+        // صفوف تعرض القيمة، واللمسة تفتح الاختيار (umar 2026-12-28).
+        SettingGroup(
+          children: [
+            if (!isReminder && !_timed) ...[
+              SettingRow(
+                label: 'الوقت',
+                value: _window.label,
+                hint: 'التطبيق يختار وقت فاضي مناسب داخلها',
+                onTap: () async {
+                  final w = await pickOne<Window>(
+                    context,
+                    title: 'أي فترة؟',
+                    subtitle: 'التطبيق يختار وقت فاضي مناسب داخلها',
+                    values: const [
+                      Window.any,
+                      Window.morning,
+                      Window.afternoon,
+                      Window.night,
+                    ],
+                    label: (w) => w.label,
+                    selected: _window,
+                  );
+                  if (w != null) setState(() => _window = w);
+                },
+              ),
+              SettingRow(
+                label: 'المدة',
+                value: fmtDuration(_duration),
+                onTap: () async {
+                  final d = await pickDurationRow(
+                    context,
+                    initial: _duration,
+                    title: 'كم تاخذ؟',
+                    options: const [15, 30, 45, 60, 120],
+                  );
+                  if (d != null) setState(() => _duration = d);
+                },
+              ),
             ],
-          ),
-          const SizedBox(height: 12),
-          const FieldLabel('كم تاخذ؟'),
-          DurationPicker(
-            value: _duration,
-            options: const [15, 30, 45, 60, 120],
-            onChanged: (d) => setState(() => _duration = d),
-          ),
-        ],
-        if (!isHabit && !isContact && _parent == null)
-          RepeatField(
-            label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
-            value: _repeat,
-            onChanged: (r) => setState(() => _repeat = r),
-          ),
+            if (!isHabit && !isContact && _parent == null)
+              SettingRow(
+                label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+                value: _repeat.label,
+                onTap: () async {
+                  final r = await pickOne<Repeat>(
+                    context,
+                    title: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+                    values: Repeat.values,
+                    label: (r) => r.label,
+                    selected: _repeat,
+                  );
+                  if (r != null) setState(() => _repeat = r);
+                },
+              ),
+            if (widget.kind != OneOffKind.reminder &&
+                widget.kind != OneOffKind.contact &&
+                _date.isAfter(ref.read(todayProvider)))
+              SettingRow(
+                label: 'ذكّرني قبلها',
+                value: beforeLabel(_before),
+                onTap: () async {
+                  final v = await pickOne<int>(
+                    context,
+                    title: 'ذكّرني قبلها',
+                    values: beforeOptions,
+                    label: beforeLabel,
+                    selected: _before,
+                  );
+                  if (v != null) setState(() => _before = v);
+                },
+              ),
+          ],
+        ),
         if (parents.isNotEmpty || widget.kind == OneOffKind.event)
           MoreOptions(
             summary: widget.kind == OneOffKind.event
@@ -817,15 +861,6 @@ class _AddFormState extends ConsumerState<_AddForm> {
           AlertModeChips(
             value: _alert,
             onChanged: (m) => setState(() => _alert = m),
-          ),
-        ],
-        if (widget.kind != OneOffKind.reminder &&
-            widget.kind != OneOffKind.contact &&
-            _date.isAfter(ref.read(todayProvider))) ...[
-          const FieldLabel('ذكّرني قبلها'),
-          RemindBeforeField(
-            value: _before,
-            onChanged: (v) => setState(() => _before = v),
           ),
         ],
       ],

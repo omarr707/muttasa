@@ -2223,6 +2223,29 @@ void main() {
     expect(cfg.preferred, 17 * 60);
   });
 
+  testWidgets('إعداد الدوام: صفوف النوع والأيام والطريق', (tester) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final container = ProviderScope.containerOf(ctx);
+    final work = container
+        .read(appDataProvider)
+        .rules
+        .map((r) => r.config)
+        .whereType<WorkConfig>()
+        .first;
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(editRuleConfig(nav.context, work));
+    await tester.pumpAndSettle();
+    expect(find.text('نوع الدوام'), findsOneWidget);
+    expect(find.text('أيام الدوام'), findsOneWidget);
+    expect(find.byType(WeekdayPicker), findsNothing);
+    await shot(tester, 'work_rows');
+    await tester.tap(find.text('أيام الدوام'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WeekdayPicker), findsOneWidget);
+  });
+
   testWidgets('التحديات: المشي من سجلاتك، إنجازاتنا، وتحدي جديد', (
     tester,
   ) async {

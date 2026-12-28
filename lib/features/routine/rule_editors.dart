@@ -176,32 +176,78 @@ class _WorkEditorState extends State<_WorkEditor> {
         ),
       ),
       children: [
-        const FieldLabel('نوع الدوام'),
-        ChoiceChips<bool>(
-          values: const [false, true],
-          label: (v) => v ? 'مرن' : 'ثابت',
-          selected: (v) => v == _flexible,
-          onSelected: (v) => setState(() => _flexible = v),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'نوع الدوام',
+              value: _flexible ? 'مرن' : 'ثابت',
+              hint: _flexible ? 'توصل بين وقتين وتكمل ساعاتك' : null,
+              onTap: () async {
+                final v = await pickOne<bool>(
+                  context,
+                  title: 'نوع الدوام',
+                  subtitle: 'الثابت له وقت بداية ونهاية، والمرن توصل بين وقتين',
+                  values: const [false, true],
+                  label: (v) => v ? 'مرن' : 'ثابت',
+                  selected: _flexible,
+                );
+                if (v != null) setState(() => _flexible = v);
+              },
+            ),
+            if (!_flexible)
+              SettingRow(
+                label: 'النمط',
+                value: _pattern.label,
+                onTap: () async {
+                  final v = await pickOne<WorkPattern>(
+                    context,
+                    title: 'النمط',
+                    values: WorkPattern.values,
+                    label: (p) => p.label,
+                    selected: _pattern,
+                  );
+                  if (v != null) _applyPattern(v);
+                },
+              ),
+            SettingRow(
+              label: 'أيام الدوام',
+              value: weekdaysLabel(_days.keys.toSet()),
+              onTap: () async {
+                final v = await pickWeekdays(
+                  context,
+                  initial: _days.keys.toSet(),
+                  title: 'أيام الدوام',
+                );
+                if (v != null) {
+                  setState(
+                    () => _days = {for (final d in v) d: _days[d] ?? _base},
+                  );
+                }
+              },
+            ),
+            if (!_flexible)
+              SettingRow(
+                label: 'لو تأخرت',
+                value: _follow ? 'الخروج يتبع وصولك' : 'الخروج ثابت',
+                hint: _follow
+                    ? 'لو وصلت متأخر، تطلع متأخر بنفس الفرق'
+                    : 'تطلع على وقتك مهما وصلت',
+                onTap: () async {
+                  final v = await pickOne<bool>(
+                    context,
+                    title: 'لو تأخرت أو بكّرت',
+                    subtitle:
+                        'تكمل ساعاتك من وقت ما تضغط «داومت»، أو تطلع على وقتك',
+                    values: const [true, false],
+                    label: (v) => v ? 'الخروج يتبع وصولي' : 'الخروج ثابت',
+                    selected: _follow,
+                  );
+                  if (v != null) setState(() => _follow = v);
+                },
+              ),
+          ],
         ),
         if (_flexible) ..._flexFields(c) else ..._fixedFields(c),
-        if (!_flexible) ...[
-          const FieldLabel('لو تأخرت أو بكّرت'),
-          ChoiceChips<bool>(
-            values: const [true, false],
-            label: (v) => v ? 'الخروج يتبع وقت وصولك' : 'الخروج ثابت',
-            selected: (v) => v == _follow,
-            onSelected: (v) => setState(() => _follow = v),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              _follow
-                  ? 'تكمل ساعاتك من وقت ما تضغط «داومت». لو وصلت متأخر، تطلع متأخر بنفس الفرق.'
-                  : 'تطلع على وقتك مهما وصلت.',
-              style: TextStyle(color: c.muted, fontSize: 12),
-            ),
-          ),
-        ],
         ..._commuteFields(c),
       ],
     );
@@ -210,60 +256,112 @@ class _WorkEditorState extends State<_WorkEditor> {
   static const _commuteMinutes = [10, 15, 20, 30, 45, 60];
 
   List<Widget> _commuteFields(MColors c) => [
-    const FieldLabel('كيف تروح؟'),
-    ChoiceChips<CommuteMode>(
-      values: const [
-        CommuteMode.drive,
-        CommuteMode.ride,
-        CommuteMode.walk,
-        CommuteMode.none,
+    SettingGroup(
+      children: [
+        SettingRow(
+          label: 'كيف تروح؟',
+          value: _commute.label,
+          onTap: () async {
+            final m = await pickOne<CommuteMode>(
+              context,
+              title: 'كيف تروح؟',
+              values: const [
+                CommuteMode.drive,
+                CommuteMode.ride,
+                CommuteMode.walk,
+                CommuteMode.none,
+              ],
+              label: (m) => m.label,
+              selected: _commute,
+            );
+            if (m == null) return;
+            setState(() {
+              _commute = m;
+              if (m != CommuteMode.none) {
+                if (_commuteTo == 0) _commuteTo = 20;
+                if (_commuteBack == 0) _commuteBack = _commuteTo;
+              }
+            });
+          },
+        ),
+        if (_commute != CommuteMode.none) ...[
+          SettingRow(
+            label: 'الطريق للدوام',
+            value: fmtDuration(_commuteTo),
+            onTap: () async {
+              final m = await pickDurationRow(
+                context,
+                initial: _commuteTo,
+                title: 'كم ياخذ الطريق للدوام؟',
+                options: _commuteMinutes,
+              );
+              if (m == null) return;
+              setState(() {
+                if (_commuteBack == _commuteTo) _commuteBack = m;
+                _commuteTo = m;
+              });
+            },
+          ),
+          SettingRow(
+            label: 'والرجعة',
+            value: fmtDuration(_commuteBack),
+            onTap: () async {
+              final m = await pickDurationRow(
+                context,
+                initial: _commuteBack,
+                title: 'كم تاخذ الرجعة؟',
+                options: _commuteMinutes,
+              );
+              if (m != null) setState(() => _commuteBack = m);
+            },
+          ),
+        ],
       ],
-      label: (m) => m.label,
-      selected: (m) => m == _commute,
-      onSelected: (m) => setState(() {
-        _commute = m;
-        if (m != CommuteMode.none) {
-          if (_commuteTo == 0) _commuteTo = 20;
-          if (_commuteBack == 0) _commuteBack = _commuteTo;
-        }
-      }),
     ),
-    if (_commute != CommuteMode.none) ...[
-      const FieldLabel('كم ياخذ الطريق للدوام؟'),
-      DurationPicker(
-        value: _commuteTo,
-        options: _commuteMinutes,
-        maxMinutes: 4 * 60,
-        onChanged: (m) => setState(() {
-          if (_commuteBack == _commuteTo) _commuteBack = m;
-          _commuteTo = m;
-        }),
-      ),
-      const FieldLabel('والرجعة؟'),
-      DurationPicker(
-        value: _commuteBack,
-        options: _commuteMinutes,
-        maxMinutes: 4 * 60,
-        onChanged: (m) => setState(() => _commuteBack = m),
-      ),
+    if (_commute != CommuteMode.none)
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(
-          'نحجز الطريق قبل الدوام وبعده، وننبهك «اطلع الحين» على الوقت. '
-          'وعليه اقتراح واحد يناسب طريقتك.',
+          'نحجز الطريق قبل الدوام وبعده، وننبهك «اطلع الحين» على الوقت.',
           style: TextStyle(color: c.muted, fontSize: 12),
         ),
       ),
-    ],
   ];
 
   List<Widget> _flexFields(MColors c) => [
-    const FieldLabel('ساعات الدوام باليوم'),
-    ChoiceChips<int>(
-      values: const [360, 420, 480, 540, 600],
-      label: (m) => nums('${m ~/ 60}'),
-      selected: (m) => m == _flexMinutes,
-      onSelected: (m) => setState(() => _flexMinutes = m),
+    SettingGroup(
+      children: [
+        SettingRow(
+          label: 'ساعات الدوام',
+          value: nums('${_flexMinutes ~/ 60} ساعات باليوم'),
+          onTap: () async {
+            final m = await pickOne<int>(
+              context,
+              title: 'ساعات الدوام باليوم',
+              values: const [360, 420, 480, 540, 600],
+              label: (m) => nums('${m ~/ 60} ساعات'),
+              selected: _flexMinutes,
+            );
+            if (m != null) setState(() => _flexMinutes = m);
+          },
+        ),
+        SettingRow(
+          label: 'الاستراحة',
+          value: _flexBreak == 0 ? 'بدون' : fmtDuration(_flexBreak),
+          hint: 'ما تنحسب من الساعات',
+          onTap: () async {
+            final m = await pickOne<int>(
+              context,
+              title: 'الاستراحة',
+              subtitle: 'الاستراحة ما تنحسب من الساعات',
+              values: const [0, 15, 30, 60],
+              label: (m) => m == 0 ? 'بدون' : fmtDuration(m),
+              selected: _flexBreak,
+            );
+            if (m != null) setState(() => _flexBreak = m);
+          },
+        ),
+      ],
     ),
     const FieldLabel('توصل عادةً بين'),
     TimeRangeField(
@@ -274,26 +372,6 @@ class _WorkEditorState extends State<_WorkEditor> {
         _arriveFrom = s;
         _arriveTo = e;
       }),
-    ),
-    const FieldLabel('الاستراحة'),
-    ChoiceChips<int>(
-      values: const [0, 15, 30, 60],
-      label: (m) => m == 0 ? 'بدون' : fmtDuration(m),
-      selected: (m) => m == _flexBreak,
-      onSelected: (m) => setState(() => _flexBreak = m),
-    ),
-    Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Text(
-        'الاستراحة ما تنحسب من الساعات.',
-        style: TextStyle(color: c.muted, fontSize: 12),
-      ),
-    ),
-    const FieldLabel('أيام الدوام'),
-    WeekdayPicker(
-      selected: _days.keys.toSet(),
-      onChanged: (s) =>
-          setState(() => _days = {for (final d in s) d: _days[d] ?? _base}),
     ),
     Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -306,19 +384,6 @@ class _WorkEditorState extends State<_WorkEditor> {
   ];
 
   List<Widget> _fixedFields(MColors c) => [
-    const FieldLabel('النمط'),
-    ChoiceChips<WorkPattern>(
-      values: WorkPattern.values,
-      label: (p) => p.label,
-      selected: (p) => p == _pattern,
-      onSelected: _applyPattern,
-    ),
-    const FieldLabel('أيام الدوام'),
-    WeekdayPicker(
-      selected: _days.keys.toSet(),
-      onChanged: (s) =>
-          setState(() => _days = {for (final d in s) d: _days[d] ?? _base}),
-    ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('نفس الوقت لكل الأيام'),
@@ -330,9 +395,9 @@ class _WorkEditorState extends State<_WorkEditor> {
     ),
     if (_same) ...[
       TimeRangeField(
+        compact: true,
         start: _base.start,
         end: _base.end,
-        durations: const [240, 360, 420, 480, 540, 600, 720],
         onChanged: (s, e) => setState(
           () => _base = WorkPeriod(
             s,

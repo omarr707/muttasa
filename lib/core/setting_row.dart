@@ -294,3 +294,26 @@ Future<int?> pickDurationRow(
   options: options,
   button: (m) => nums('تمّ · ${fmtDuration(m)}'),
 );
+
+/// «كل يوم» أو أسماء الأيام بالترتيب: «الأحد، الاثنين، …».
+String weekdaysLabel(Set<int> days) {
+  if (days.length == 7) return 'كل يوم';
+  if (days.isEmpty) return 'ولا يوم';
+  return [
+    for (final d in weekOrder)
+      if (days.contains(d)) arabicWeekdays[d]!,
+  ].join('، ');
+}
+
+/// ورقة الأيام: أيام الأسبوع، ولازم يوم واحد على الأقل.
+Future<Set<int>?> pickWeekdays(
+  BuildContext context, {
+  required Set<int> initial,
+  String title = 'الأيام',
+}) => editInSheet<Set<int>>(
+  context,
+  title: title,
+  initial: {...initial},
+  canSave: (v) => v.isNotEmpty,
+  builder: (ctx, v, set) => WeekdayPicker(selected: v, onChanged: set),
+);

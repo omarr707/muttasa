@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
-import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/setting_row.dart';
 import '../../state/providers.dart';
 import '../../core/app_sheet.dart';
 
@@ -105,6 +105,12 @@ class _FunSheetState extends ConsumerState<_FunSheet> {
     }
   }
 
+  static String _windowLabel(Window w) => switch (w) {
+    Window.night => 'بالليل',
+    Window.afternoon => 'العصر',
+    _ => 'أي وقت فاضي',
+  };
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -139,43 +145,84 @@ class _FunSheetState extends ConsumerState<_FunSheet> {
                 ),
               ),
             ),
-            const FieldLabel('المدة'),
-            DurationPicker(
-              value: _duration,
-              options: const [30, 60, 90, 120, 180],
-              onChanged: (v) => setState(() => _duration = v),
-            ),
-            const FieldLabel('متى؟'),
-            Segmented<Window>(
-              values: const [Window.night, Window.afternoon, Window.any],
-              labels: const ['بالليل', 'العصر', 'أي وقت فاضي'],
-              selected: _window,
-              small: true,
-              onChanged: (v) => setState(() => _window = v),
-            ),
-            const FieldLabel('الأيام'),
-            Segmented<int>(
-              values: const [0, 1, 2],
-              labels: const ['كل يوم', 'أيام محددة', 'الويكند'],
-              selected: _days,
-              small: true,
-              onChanged: (v) => setState(() => _days = v),
-            ),
-            if (_days == 1) ...[
-              const SizedBox(height: 8),
-              WeekdayPicker(
-                selected: _picked,
-                onChanged: (v) => setState(() => _picked = v),
-              ),
-            ],
-            if (_days == 2)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  fmtWeekdays(weekend),
-                  style: T.micro.copyWith(color: c.muted),
+            // صفوف تعرض القيمة، واللمسة تفتح الاختيار (umar 2026-12-28).
+            SettingGroup(
+              children: [
+                SettingRow(
+                  label: 'المدة',
+                  value: fmtDuration(_duration),
+                  onTap: () async {
+                    final v = await pickDurationRow(
+                      context,
+                      initial: _duration,
+                      options: const [30, 60, 90, 120, 180],
+                    );
+                    if (v != null) setState(() => _duration = v);
+                  },
                 ),
-              ),
+                SettingRow(
+                  label: 'متى؟',
+                  value: _windowLabel(_window),
+                  hint: 'التطبيق يختار وقت فاضي مناسب داخلها',
+                  onTap: () async {
+                    final v = await pickOne<Window>(
+                      context,
+                      title: 'متى؟',
+                      subtitle: 'التطبيق يختار وقت فاضي مناسب داخلها',
+                      values: const [
+                        Window.night,
+                        Window.afternoon,
+                        Window.any,
+                      ],
+                      label: _windowLabel,
+                      selected: _window,
+                    );
+                    if (v != null) setState(() => _window = v);
+                  },
+                ),
+                SettingRow(
+                  label: 'الأيام',
+                  value: switch (_days) {
+                    0 => 'كل يوم',
+                    1 => weekdaysLabel(_picked),
+                    _ => 'الويكند · ${fmtWeekdays(weekend)}',
+                  },
+                  onTap: () async {
+                    final v = await editInSheet<(int, Set<int>)>(
+                      context,
+                      title: 'الأيام',
+                      initial: (_days, _picked),
+                      canSave: (v) => v.$1 != 1 || v.$2.isNotEmpty,
+                      builder: (ctx, v, set) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ChoiceChips<int>(
+                            values: const [0, 1, 2],
+                            label: (k) =>
+                                const ['كل يوم', 'أيام محددة', 'الويكند'][k],
+                            selected: (k) => k == v.$1,
+                            onSelected: (k) => set((k, v.$2)),
+                          ),
+                          if (v.$1 == 1) ...[
+                            const SizedBox(height: 10),
+                            WeekdayPicker(
+                              selected: v.$2,
+                              onChanged: (d) => set((v.$1, d)),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                    if (v != null) {
+                      setState(() {
+                        _days = v.$1;
+                        _picked = v.$2;
+                      });
+                    }
+                  },
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(10),
