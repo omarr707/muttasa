@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../services/plus.dart' show plusUnlockedProvider;
@@ -566,20 +567,40 @@ class _SportSetupPageState extends ConsumerState<SportSetupPage> {
             onSelected: (n) => setState(() => _days = n),
           ),
         ],
-        const FieldLabel('مدة الجلسة'),
-        DurationPicker(
-          value: _duration,
-          options: _outdoor
-              ? const [120, 180, 240, 360]
-              : const [20, 30, 45, 60, 90],
-          onChanged: (v) => setState(() => _duration = v),
-        ),
-        const FieldLabel('الفترة المفضلة'),
-        ChoiceChips<Window>(
-          values: Window.values,
-          label: (w) => w.label,
-          selected: (w) => w == _window,
-          onSelected: (w) => setState(() => _window = w),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'المدة',
+              value: fmtDuration(_duration),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  initial: _duration,
+                  title: 'مدة الجلسة',
+                  options: _outdoor
+                      ? const [120, 180, 240, 360]
+                      : const [20, 30, 45, 60, 90],
+                );
+                if (v != null) setState(() => _duration = v);
+              },
+            ),
+            SettingRow(
+              label: 'الوقت',
+              value: _window.label,
+              hint: 'فترة مفضلة، والتطبيق يختار وقت مناسب داخلها',
+              onTap: () async {
+                final w = await pickOne<Window>(
+                  context,
+                  title: 'الفترة المفضلة',
+                  subtitle: 'التطبيق يختار وقت فاضي مناسب داخلها',
+                  values: Window.values,
+                  label: (w) => w.label,
+                  selected: _window,
+                );
+                if (w != null) setState(() => _window = w);
+              },
+            ),
+          ],
         ),
         if (_type == 'gym' || _type == 'home')
           SwitchListTile(
