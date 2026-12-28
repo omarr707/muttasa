@@ -1573,10 +1573,9 @@ Future<void> showShareActions(
   }
 }
 
-/// التصويت مثل واتساب: أشرطة ونسب، صور اللي صوّتوا، و«عرض الأصوات».
-/// لما يقفل: الفايز فوق.
-class _PollCard extends ConsumerWidget {
-  const _PollCard({
+/// خيارات التصويت: تختار من البطاقة، والأسماء تحت كل خيار.
+class _PollBody extends ConsumerWidget {
+  const _PollBody({
     required this.item,
     required this.group,
     required this.snap,
@@ -1589,94 +1588,26 @@ class _PollCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
     final p = PollResult.of(item, snap, group, me);
-    final today = ref.watch(todayProvider);
-    final until = p.until;
-    final head = p.closed
-        ? 'تصويت · قفل'
-        : until == null
-        ? 'تصويت'
-        : 'تصويت · يقفل ${_untilLabel(until, today)}';
-    final winner = p.closed && p.top > 0
-        ? [
-            for (var k = 0; k < p.opts.length; k++)
-              if (p.counts[k] == p.top) p.opts[k],
-          ].join(' و')
-        : null;
-    return MCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.poll_outlined, size: 16, color: c.muted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  nums(head),
-                  style: T.micro.copyWith(color: c.muted),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          // لمسة على السؤال تفتح النتائج بدون ما تغيّر صوتك. الصوت من
-          // الخيارات بس، وما فيه صوت تلقائي للي نشر.
-          InkWell(
-            onTap: () => _showVotes(context, item, group, snap, me),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${item.payload['q'] ?? ''}',
-                  style: T.cardTitle.copyWith(fontSize: 17),
-                ),
-                Text(
-                  p.multi
-                      ? 'أكثر من إجابة · اختر واحد أو أكثر'
-                      : 'إجابة وحدة · اختر واحد',
-                  style: T.micro.copyWith(color: c.muted),
-                ),
-              ],
+    return Column(
+      children: [
+        for (var k = 0; k < p.opts.length; k++)
+          Padding(
+            padding: EdgeInsets.only(top: k == 0 ? 0 : 8),
+            child: _PollOption(
+              label: p.opts[k],
+              count: p.counts[k],
+              share: p.voters == 0 ? 0 : p.counts[k] / p.voters,
+              mine: p.mine.contains(k),
+              multi: p.multi,
+              lead: p.top > 0 && p.counts[k] == p.top,
+              names: p.names[k],
+              onTap: p.closed
+                  ? null
+                  : () => ref.read(groupsProvider.notifier).vote(item, k),
             ),
           ),
-          if (winner != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: NoteLine(
-                'الفايز: $winner',
-                color: c.good,
-                icon: Icons.emoji_events_outlined,
-              ),
-            ),
-          for (var k = 0; k < p.opts.length; k++)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: _PollOption(
-                label: p.opts[k],
-                count: p.counts[k],
-                share: p.voters == 0 ? 0 : p.counts[k] / p.voters,
-                mine: p.mine.contains(k),
-                multi: p.multi,
-                lead: p.top > 0 && p.counts[k] == p.top,
-                names: p.names[k],
-                onTap: p.closed
-                    ? null
-                    : () => ref.read(groupsProvider.notifier).vote(item, k),
-              ),
-            ),
-          const SizedBox(height: 6),
-          Center(
-            child: TextButton(
-              onPressed: () => _showVotes(context, item, group, snap, me),
-              child: Text(
-                nums('عرض النتائج · ${p.voters} من ${group.members.length}'),
-              ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -1755,7 +1686,7 @@ class PollResult {
   int get top => counts.isEmpty ? 0 : counts.reduce((a, b) => a > b ? a : b);
 }
 
-/// خيار في التصويت: الشريط يمتلي بالنسبة تحت النص، وحروف أول اللي صوّتوا.
+/// خيار في التصويت: الشريط يمتلي بالنسبة تحت النص، وتحته أسماء اللي صوّتوا.
 class _PollOption extends StatelessWidget {
   const _PollOption({
     required this.label,
@@ -1814,33 +1745,28 @@ class _PollOption extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      label,
-                      style: T.body.copyWith(
-                        fontWeight: lead && count > 0 ? FontWeight.w600 : null,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: T.body.copyWith(
+                            fontWeight: lead && count > 0
+                                ? FontWeight.w600
+                                : null,
+                          ),
+                        ),
+                        if (names.isNotEmpty)
+                          Text(
+                            names.join('، '),
+                            style: T.micro.copyWith(
+                              color: c.ink2,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  for (final n in names.take(3))
-                    Container(
-                      width: 20,
-                      height: 20,
-                      margin: const EdgeInsetsDirectional.only(end: 2),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: c.card, width: 1.5),
-                      ),
-                      child: Text(
-                        n.characters.first,
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: c.onAccent,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
                   const SizedBox(width: 6),
                   Text(nums('$count'), style: T.label.copyWith(color: c.ink2)),
                 ],
@@ -1932,103 +1858,6 @@ Future<void> _showVotes(
     );
   },
 );
-
-/// جدول الأدوار: الأدوار الجاية، ودورك مميّز (ويدخل يومك).
-class _RotaCard extends ConsumerWidget {
-  const _RotaCard({required this.item, required this.group, required this.me});
-  final SharedItem item;
-  final Group group;
-  final String? me;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final today = ref.watch(todayProvider);
-    final days = [
-      for (final x in (item.payload['days'] as List?) ?? const [])
-        (x as num).toInt(),
-    ]..sort((a, b) => ((a + 1) % 7).compareTo((b + 1) % 7));
-    final start = (item.payload['start'] as num?)?.toInt() ?? 7 * 60;
-    final next = <(Day, String)>[];
-    // أسبوع كامل من أيامه (كان يوقف عند 4، فيطلع الخميس فوق وما له صف).
-    for (var k = 0; k < 14 && next.length < days.length; k++) {
-      final d = today.add(k);
-      final who = rotaTurn(item, d);
-      if (who != null) next.add((d, who));
-    }
-    return MCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.repeat_rounded, size: 16, color: c.muted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  nums(
-                    'جدول أدوار · ${days.length == 7 ? 'كل يوم' : days.map((d) => arabicWeekdays[d]).join('، ')} · ${fmtTime(start)}',
-                  ),
-                  style: T.micro.copyWith(color: c.muted),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text('${item.payload['title'] ?? ''}', style: T.cardTitle),
-          if (rotaDuplicates(
-            ref.watch(groupsProvider).snap.items,
-          ).containsKey(item.id)) ...[
-            const SizedBox(height: 6),
-            NoteLine(
-              'نسخة مكررة من جدول قبله. ما تدخل يومك مرة ثانية.',
-              color: c.amber,
-            ),
-            if (item.by == me)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: () =>
-                      ref.read(groupsProvider.notifier).delete(item),
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  label: const Text('احذف النسخة المكررة'),
-                ),
-              ),
-          ],
-          const SizedBox(height: 6),
-          for (final (d, who) in next)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 74,
-                    child: Text(
-                      d == today
-                          ? 'اليوم'
-                          : d == today.add(1)
-                          ? 'بكرة'
-                          : arabicWeekdays[d.weekday]!,
-                      style: T.meta.copyWith(color: c.muted),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      who == me ? 'أنت · في يومك' : group.nameOf(who),
-                      style: T.body.copyWith(
-                        color: who == me ? c.now : c.ink,
-                        fontWeight: who == me ? FontWeight.w600 : null,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 /// تصويت جديد: السؤال، الخيارات، ومتى يقفل.
 class _PollForm extends ConsumerStatefulWidget {

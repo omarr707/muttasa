@@ -577,6 +577,20 @@ class _TableHead extends StatelessWidget {
 
 String _viewKey(String groupId, String listId) => 'grp.view.$groupId.$listId';
 
+/// تأشير غرض (من البطاقة أو الصفحة)، ومعه «تراجع».
+void tickShopItem(BuildContext context, WidgetRef ref, SharedItem i) {
+  final ctrl = ref.read(groupsProvider.notifier);
+  final done = !i.done;
+  HapticFeedback.selectionClick();
+  unawaited(ctrl.setDone(i, done));
+  toast(
+    context,
+    done ? 'اشتريت «${i.text}».' : 'رجع «${i.text}» للقائمة.',
+    actionLabel: 'تراجع',
+    onAction: () => ctrl.setDone(i, !done),
+  );
+}
+
 class GroupListPage extends ConsumerStatefulWidget {
   const GroupListPage({super.key, required this.groupId, required this.listId});
   final String groupId;
@@ -613,17 +627,7 @@ class _GroupListPageState extends ConsumerState<GroupListPage> {
     if (mounted) setState(() => _flash = id);
   }
 
-  void _tick(SharedItem i) {
-    final done = !i.done;
-    HapticFeedback.selectionClick();
-    unawaited(_ctrl.setDone(i, done));
-    toast(
-      context,
-      done ? 'اشتريت «${i.text}».' : 'رجع «${i.text}» للقائمة.',
-      actionLabel: 'تراجع',
-      onAction: () => _ctrl.setDone(i, !done),
-    );
-  }
+  void _tick(SharedItem i) => tickShopItem(context, ref, i);
 
   Future<void> _delete(SharedItem i) async {
     await _ctrl.delete(i);

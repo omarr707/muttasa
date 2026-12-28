@@ -2564,15 +2564,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // «صوّت» على البطاقة يفتح تفاصيلها.
-    await see(find.text('صوّت'));
-    await tester.tap(find.text('صوّت'));
-    await tester.pumpAndSettle();
-    await shot(tester, 'v6_poll_details');
+    // الخيارات ظاهرة على البطاقة: لمسة تصوّت بدون ما تفتح شي.
+    await see(find.text('مطعم'));
     await tester.tap(find.text('مطعم'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('سكّر'));
-    await tester.pumpAndSettle();
+    await shot(tester, 'v7_poll_voted');
     expect(fake.responses['i7-poll-0000000'], 'vote');
     expect(fake.values['i7-poll-0000000'], {'o': 1});
     // المناسبة: «بحضر» من الاختصار فوق تدخل يومي.
@@ -2623,11 +2619,11 @@ void main() {
     await shot(tester, 'share_shop');
     await tester.tap(find.byType(BackButton).last);
     await tester.pumpAndSettle();
-    // تعليق على بطاقة المناسبة، والقديم باقي تحتها.
-    await see(find.text('غدا عند الوالدة'));
-    await tester.tap(find.text('غدا عند الوالدة'));
+    // آخر تعليق على بطاقة المناسبة نفسها، ولمسة عليه تفتح الكل.
+    await see(find.textContaining('بنجي الساعة 1'));
+    await tester.tap(find.textContaining('بنجي الساعة 1'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('بنجي الساعة 1'), findsOneWidget);
+    expect(find.text('التعليقات'), findsOneWidget);
     await shot(tester, 'v6_event_details');
     await tester.tap(find.byTooltip('سكّر'));
     await tester.pumpAndSettle();
@@ -3163,10 +3159,8 @@ void main() {
     expect(find.textContaining('بانتظار ردّك'), findsWidgets);
     await tester.tap(find.text('الشباب').first);
     await tester.pumpAndSettle();
-    expect(find.text('بانتظار ردّك · صوّت على الموعد'), findsOneWidget);
-    await tester.tap(find.text('صوّت'));
-    await tester.pumpAndSettle();
-    expect(find.text('اقتراح طلعة'), findsOneWidget);
+    // المواعيد على البطاقة نفسها.
+    expect(find.textContaining('ردّ 1 من '), findsOneWidget);
     expect(find.text('ما يناسبني أي موعد'), findsOneWidget);
     // أختار الموعد الأول، والإضافة التلقائية تبدأ مقفولة.
     await tester.dragUntilVisible(
@@ -3207,7 +3201,7 @@ void main() {
     expect(fake.responses['e1-event-000000'], 'going');
     await ctrl.refresh();
     await tester.pumpAndSettle();
-    expect(find.text('حضورك مؤكد'), findsOneWidget);
+    expect(find.textContaining('✓ بتحضر'), findsOneWidget);
     await shot(tester, 'share_outing_confirmed');
     // تغيّر الموعد: القديم ينشال من يومي، ويطلب موافقة جديدة.
     fake.patches['e1-event-000000'] = {
@@ -3220,7 +3214,7 @@ void main() {
     await tester.pumpAndSettle();
     data = ProviderScope.containerOf(ctx).read(appDataProvider);
     expect(data.oneOffs.where((o) => o.title == 'سينما'), isEmpty);
-    expect(find.text('تغيّر الموعد'), findsOneWidget);
+    expect(find.textContaining('تغيّر الموعد'), findsWidgets);
     await tester.dragUntilVisible(
       find.text('بحضر الموعد الجديد'),
       find.byType(Scrollable).last,
@@ -3710,6 +3704,17 @@ void main() {
     await openV5(tester, fake);
     await reach(tester, find.text('المقاضي'));
     expect(find.text('5 باقية من 6'), findsOneWidget);
+    // التأشير والإضافة من البطاقة نفسها.
+    await tester.ensureVisible(find.text('حليب').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حليب').first);
+    await tester.pumpAndSettle();
+    expect(find.text('4 باقية من 6'), findsOneWidget);
+    await shot(tester, 'v7_list_card');
+    await tester.tap(find.text('تراجع'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 باقية من 6'), findsOneWidget);
+    await calm(tester);
     await reach(tester, find.text('أغراض الرحلة'));
     expect(find.textContaining('159.5 ر.س · غرض بلا سعر'), findsOneWidget);
     await shot(tester, 'v5_group_lists');
@@ -3762,7 +3767,11 @@ void main() {
     final c = await openV5(tester, fake);
     await reach(tester, find.text('تحدي المشي'));
     // الأقدم فوق: القراءة أول، والمشي بعدها.
+    await tester.ensureVisible(find.text('انضم').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('انضم').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('سجّل'));
     await tester.pumpAndSettle();
     await shot(tester, 'v5_challenge_card');
     await tester.tap(find.text('سجّل'));
@@ -3793,6 +3802,8 @@ void main() {
     );
     expect(fake.values['c1-0000000000']?['today'], true);
     await calm(tester);
+    await tester.ensureVisible(find.text('تحدي المشي'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تحدي المشي'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('كفو').first);
@@ -3964,15 +3975,18 @@ void main() {
     );
     final before = unread();
     expect(before, greaterThan(0));
-    await tester.tap(find.text('بطاقتين جديدتين'));
+    await shot(tester, 'v7_open_new');
+    await tester.tap(find.textContaining('جديد').last);
     await tester.pumpAndSettle();
     expect(unread(), lessThan(before));
     // آخر شي: كله مقروء، و«بانتظار ردّك» باقي.
-    await tester.drag(
-      find.byType(SingleChildScrollView).last,
-      const Offset(0, -4000),
-    );
-    await tester.pumpAndSettle();
+    for (var k = 0; k < 10; k++) {
+      await tester.drag(
+        find.byType(SingleChildScrollView).last,
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
+    }
     expect(unread(), 0);
     expect(find.text('بانتظار ردّك · 1'), findsOneWidget);
 

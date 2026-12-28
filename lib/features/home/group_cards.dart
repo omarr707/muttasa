@@ -170,9 +170,9 @@ class _Pill extends StatelessWidget {
   );
 }
 
-/// المناسبة أو الطلعة.
-class _EventCard extends ConsumerWidget {
-  const _EventCard({
+/// محتوى المناسبة أو الطلعة: الصورة والتشويقي، ثم الحضور أو تصويت المواعيد.
+class _EventBody extends ConsumerWidget {
+  const _EventBody({
     required this.item,
     required this.group,
     required this.snap,
@@ -185,67 +185,29 @@ class _EventCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
     final ctrl = ref.read(groupsProvider.notifier);
-    final st = ctrl.attendOf(item, snap);
-    final place = item.payload['place'] as String?;
-    final proposal = item.isProposal && item.confirmedOpt == null;
-    final hasCover = item.cover != null;
-    return MCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              if (proposal)
-                _Pill(
-                  item.votingClosed ? 'قفل التصويت' : 'اقتراح طلعة',
-                  color: c.accent,
-                )
-              else if (item.isProposal)
-                _Pill('تأكّد الموعد', color: c.good),
-              switch (st) {
-                AttendState.going => _Pill('حضورك مؤكد', color: c.water),
-                AttendState.changed => _Pill('تغيّر الموعد', color: c.amber),
-                AttendState.invited when item.by != me => _Pill(
-                  'أكّد حضورك',
-                  color: c.amber,
-                ),
-                AttendState.sorry => _Pill('اعتذرت', color: c.muted),
-                _ => const SizedBox.shrink(),
-              },
-            ],
-          ),
-          const SizedBox(height: 6),
-          // العنوان نص واضح دايمًا (كان فوق الصورة فيضيع)، والصورة تحت
-          // الوقت بحجم صغير عشان الحالة والأزرار تبان.
-          Text(item.text, style: T.cardTitle),
-          Text(
-            nums(
-              [
-                if (!proposal && item.date != null)
-                  '${fmtDayLong(item.date!)} · ${fmtRange(item.start, (item.start + item.duration) % minutesPerDay)}',
-                if (place != null && place.isNotEmpty) place,
-              ].join(' · '),
-            ),
-            style: T.meta.copyWith(color: c.muted),
-          ),
-          if (hasCover) ...[
-            const SizedBox(height: 8),
-            _Cover(path: item.cover, height: 96),
-          ],
-          if (item.trailer != null) ...[
-            const SizedBox(height: 8),
-            _Trailer(item.trailer!),
-          ],
-          if (proposal)
-            _TimeVote(item: item, group: group, snap: snap, me: me)
-          else
-            _Attend(item: item, group: group, snap: snap, me: me, st: st),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (item.cover != null) ...[
+          _Cover(path: item.cover, height: 96),
+          const SizedBox(height: 10),
         ],
-      ),
+        if (item.trailer != null) ...[
+          _Trailer(item.trailer!),
+          const SizedBox(height: 10),
+        ],
+        if (item.isProposal && item.confirmedOpt == null)
+          _TimeVote(item: item, group: group, snap: snap, me: me)
+        else
+          _Attend(
+            item: item,
+            group: group,
+            snap: snap,
+            me: me,
+            st: ctrl.attendOf(item, snap),
+          ),
+      ],
     );
   }
 }
@@ -306,108 +268,44 @@ class _TimeVoteState extends ConsumerState<_TimeVote> {
     }
     Future<void> send(Set<int> picks, {bool none = false, bool? auto}) =>
         ctrl.voteTimes(i, picks, none: none, auto: auto ?? myAuto);
-    final until = i.until;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 8),
-        Text(
-          nums(
-            [
-              closed ? 'قفل التصويت' : 'اختر كل اللي يناسبك',
-              '${votes.length} من ${widget.group.members.length} ردّوا',
-              if (until != null && !closed)
-                'يقفل ${agoLabelFuture(until, today)}',
-            ].join(' · '),
-          ),
-          style: T.micro.copyWith(color: c.muted),
-        ),
-        for (var k = 0; k < opts.length; k++) ...[
-          const SizedBox(height: 6),
-          InkWell(
-            borderRadius: BorderRadius.circular(R.sm),
-            onTap: closed
-                ? null
-                : () {
-                    final p = {...myPicks};
-                    p.contains(k) ? p.remove(k) : p.add(k);
-                    send(p);
-                  },
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      myPicks.contains(k)
-                          ? Icons.check_box
-                          : Icons.check_box_outline_blank,
-                      size: 20,
-                      color: myPicks.contains(k) ? c.accent : c.muted,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _optLabel(opts[k], today),
-                        style: T.body.copyWith(
-                          fontWeight: closed && k == top && counts[k] > 0
-                              ? FontWeight.w700
-                              : null,
-                        ),
-                      ),
-                    ),
-                    Text(nums('${counts[k]}'), style: T.meta),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: votes.isEmpty ? 0 : counts[k] / votes.length,
-                    minHeight: 5,
-                    backgroundColor: c.sunk,
-                    color: c.accent,
-                  ),
-                ),
-                if (names[k].isNotEmpty)
-                  Text(
-                    names[k].join('، '),
-                    style: T.micro.copyWith(color: c.muted),
-                  ),
-              ],
+        for (var k = 0; k < opts.length; k++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _PollOption(
+              label: _optLabel(opts[k], today),
+              count: counts[k],
+              share: votes.isEmpty ? 0 : counts[k] / votes.length,
+              mine: myPicks.contains(k),
+              multi: true,
+              lead: k == top && counts[k] > 0,
+              names: names[k],
+              onTap: closed
+                  ? null
+                  : () {
+                      final p = {...myPicks};
+                      p.contains(k) ? p.remove(k) : p.add(k);
+                      send(p);
+                    },
             ),
           ),
-        ],
-        const SizedBox(height: 6),
-        InkWell(
+        _PollOption(
+          label: 'ما يناسبني أي موعد',
+          count: noneNames.length,
+          share: votes.isEmpty ? 0 : noneNames.length / votes.length,
+          mine: myNone,
+          multi: true,
+          lead: false,
+          names: noneNames,
           onTap: closed ? null : () => send({}, none: !myNone),
-          child: Row(
-            children: [
-              Icon(
-                myNone ? Icons.check_box : Icons.check_box_outline_blank,
-                size: 20,
-                color: myNone ? c.accent : c.muted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'ما يناسبني أي موعد',
-                  style: T.body.copyWith(color: c.ink2),
-                ),
-              ),
-              if (noneNames.isNotEmpty)
-                Text(
-                  noneNames.join('، '),
-                  style: T.micro.copyWith(color: c.muted),
-                ),
-            ],
-          ),
         ),
         // تعارضك (لك بس).
         for (var k = 0; k < opts.length; k++)
           if (myPicks.contains(k) || mine == null)
             ?_conflictNote(context, ref, opts[k], today),
-        if (!closed && !myNone) ...[
+        if (!closed && myPicks.isNotEmpty) ...[
           const SizedBox(height: 4),
           InkWell(
             onTap: () => send(myPicks, auto: !myAuto),
@@ -602,10 +500,24 @@ class _Attend extends ConsumerWidget {
       final String s => s,
       _ => null,
     };
+    final today = ref.watch(todayProvider);
+    final past = item.date?.isBefore(today) ?? false;
+    final answered = st == AttendState.going || st == AttendState.sorry;
+    final ctrl = ref.read(groupsProvider.notifier);
+    void answer(bool yes) {
+      unawaited(ctrl.rsvp(item, yes));
+      toast(
+        context,
+        yes
+            ? 'تأكّد حضورك «${item.text}»، وانضاف في يومك.'
+            : 'اعتذرت عن «${item.text}».',
+      );
+    }
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (st == AttendState.changed && prev != null)
+        if (st == AttendState.changed && prev != null) ...[
           Text(
             nums('كان: $prev'),
             style: T.micro.copyWith(
@@ -613,61 +525,62 @@ class _Attend extends ConsumerWidget {
               decoration: TextDecoration.lineThrough,
             ),
           ),
-        const SizedBox(height: 6),
-        Text(
-          [
-            if (going.isNotEmpty) 'بيحضرون: ${going.join('، ')}',
-            if (sorry.isNotEmpty) 'اعتذر: ${sorry.join('، ')}',
-            if (waiting.isNotEmpty) 'ما ردّوا: ${waiting.join('، ')}',
-          ].join(' · '),
-          style: T.meta.copyWith(color: c.ink2),
-        ),
-        if (st == AttendState.going &&
-            ref.read(appDataProvider).meta[groupEventKey(item.id)] != null) ...[
           const SizedBox(height: 6),
-          NoteLine(
-            switch (item.date?.difference(ref.read(todayProvider))) {
-              final d? when d <= 0 => 'في يومك اليوم.',
-              1 => 'في يومك بكرة، ويذكّرك الليلة.',
-              _ => 'في يومك، ويذكّرك قبلها بيوم.',
-            },
-            color: c.good,
-            icon: Icons.check_circle_outline,
-          ),
         ],
-        if (conflict != null) ...[
-          const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final n in going) _Pill('✓ $n', color: c.good),
+            for (final n in waiting)
+              if (n != 'أنت') _Pill('بانتظار $n', color: c.ink2),
+            for (final n in sorry) _Pill('✕ $n', color: c.muted),
+          ],
+        ),
+        if (conflict != null && !past) ...[
+          const SizedBox(height: 8),
           _ConflictLine(
             text: 'عندك «$conflict» بنفس الوقت (تشوفها أنت بس)',
             day: item.date!,
           ),
         ],
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: SmallButton(
-                label: st == AttendState.changed
-                    ? 'بحضر الموعد الجديد'
-                    : 'بحضر',
-                icon: Icons.check,
-                selected: st == AttendState.going,
-                primary: st == AttendState.invited || st == AttendState.changed,
-                onTap: () => ref.read(groupsProvider.notifier).rsvp(item, true),
+        if (!past && answered) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  st == AttendState.sorry
+                      ? 'اعتذرت'
+                      : ref.watch(appDataProvider).meta[groupEventKey(
+                              item.id,
+                            )] !=
+                            null
+                      ? '✓ بتحضر، وهي في يومك'
+                      : '✓ بتحضر',
+                  style: T.label.copyWith(
+                    fontSize: 13,
+                    color: st == AttendState.sorry ? c.ink2 : c.good,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SmallButton(
-                label: 'أعتذر',
-                icon: Icons.close,
-                selected: st == AttendState.sorry,
-                onTap: () =>
-                    ref.read(groupsProvider.notifier).rsvp(item, false),
+              TextButton(
+                onPressed: () => answer(st == AttendState.sorry),
+                child: Text(st == AttendState.sorry ? 'لا، بحضر' : 'أعتذر'),
               ),
+            ],
+          ),
+        ] else if (!past) ...[
+          const SizedBox(height: 12),
+          _ActionRow([
+            _Act(
+              st == AttendState.changed ? 'بحضر الموعد الجديد' : 'بحضر',
+              () => answer(true),
+              primary: true,
             ),
-          ],
-        ),
+            _Act('أعتذر', () => answer(false)),
+          ]),
+        ],
       ],
     );
   }
@@ -1385,16 +1298,6 @@ Route<void> groupRoute(String groupId, {String? focusItem}) =>
       settings: RouteSettings(name: 'group:$groupId'),
       builder: (_) => GroupPage(groupId: groupId, focusItem: focusItem),
     );
-
-/// البطاقة الكاملة في نافذة التفاصيل. القائمة والتحدي لهم صفحتهم.
-Widget cardFor(SharedItem i, Group g, GroupsSnapshot snap, String? me) =>
-    switch (i.kind) {
-      SharedKind.event => _EventCard(item: i, group: g, snap: snap, me: me),
-      SharedKind.poll => _PollCard(item: i, group: g, snap: snap, me: me),
-      SharedKind.rota => _RotaCard(item: i, group: g, me: me),
-      SharedKind.request => _RequestCard(item: i, group: g, snap: snap, me: me),
-      _ => MCard(child: Text(i.text, style: T.body)),
-    };
 
 /// إشعارات المجموعة: كتم، ملخّص المقاضي، وإخفاء التفاصيل على القفل.
 Future<void> showGroupNotifySheet(
