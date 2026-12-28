@@ -3915,6 +3915,48 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('v6: نماذج التحدي والطلعة صفوف مختصرة', (tester) async {
+    final fake = v5Groups();
+    await openV5(tester, fake);
+    await tester.tap(find.text('أضف للمجموعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تحدي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الماء'));
+    await tester.pumpAndSettle();
+    await reach(tester, find.text('المدة'));
+    await tester.tap(find.text('المدة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(nums('14 يوم')));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_challenge_form');
+    await tester.tap(find.text('ابدأ التحدي'));
+    await tester.pumpAndSettle();
+    expect(fake.added.last.$2['d'], 14);
+    await calm(tester);
+    await tester.tap(find.text('أضف للمجموعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('مناسبة').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'سينما');
+    await tester.tap(find.text('المكان'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'ڤوكس');
+    await tester.tap(find.text('تمّ').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('المدة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_event_duration');
+    await tester.tap(find.textContaining('تمّ ·').last);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_event_form');
+    await tester.tap(find.text('أرسلها للمجموعة'));
+    await tester.pumpAndSettle();
+    expect(fake.added.last.$2['place'], 'ڤوكس');
+    expect(fake.added.last.$2['dur'], 120);
+    await calm(tester);
+  });
+
   testWidgets('v5: الوضع الداكن', (tester) async {
     final fake = v5Groups();
     await openV5(tester, fake, brightness: Brightness.dark);
