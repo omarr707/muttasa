@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muttasa/core/form_sheet.dart' show SaveBar;
 import 'package:muttasa/core/widgets.dart' show MCard;
 import 'package:muttasa/app.dart';
 import 'package:muttasa/features/day/notification_open.dart';
@@ -3136,6 +3137,57 @@ void main() {
       'r2-rota-000000',
       'r3-rota-000000',
     });
+  });
+
+  testWidgets('جوال صغير وخط كبير وكيبورد: التصويت والجدول', (tester) async {
+    final fake = FakeGroups()
+      ..snap = oneGroup()
+      ..features['g1'] = GroupFeature.values.toSet();
+    await pumpApp(tester, groups: fake, textScale: 1.3);
+    // آيفون SE: 320×568.
+    tester.view.physicalSize = const Size(320, 568) * 2;
+    tester.view.devicePixelRatio = 2;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مشاركة').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بيتنا').first);
+    await tester.pumpAndSettle();
+    for (final (pick, save, last) in [
+      ('تصويت', 'شارك التصويت', 'كل واحد يشوف مين صوّت'),
+      ('جدول أدوار', 'شارك الجدول', 'الدور يمشي بالترتيب'),
+    ]) {
+      await tester.tap(find.byTooltip('شارك').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(pick).last);
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(find.byType(TextField).first);
+      // الكيبورد ياخذ نص الشاشة تقريبًا.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260 * 2);
+      await tester.pumpAndSettle();
+      // الزر يكتب الناقص («اكتب السؤال») لين تعبّي، فنقيس الشريط نفسه.
+      expect(save, isNotEmpty);
+      final bar = tester.getRect(find.byType(SaveBar).last);
+      expect(bar.bottom, lessThanOrEqualTo(568 - 260 + 1));
+      expect(bar.top, greaterThan(0));
+      // آخر حقل يوصله التمرير وما يغطيه زر الحفظ.
+      await tester.scrollUntilVisible(
+        find.textContaining(last),
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      final r = tester.getRect(find.textContaining(last));
+      expect(r.bottom, lessThanOrEqualTo(bar.top));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton).last);
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('«عليّ» من شخصين بنفس اللحظة: الأسبق عند السيرفر', (
