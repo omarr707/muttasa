@@ -2980,6 +2980,199 @@ void main() {
     expect(ev.single.start, 22 * 60);
     expect(fake.values['e1-event-000000'], {'rev': 2});
   });
+
+  GroupsSnapshot oneGroup({
+    List<SharedItem> items = const [],
+    List<SharedResponse> responses = const [],
+  }) => GroupsSnapshot(
+    groups: const [
+      Group(
+        id: 'g1',
+        kind: GroupKind.home,
+        name: 'بيتنا',
+        members: [
+          Member(userId: 'me', name: 'عمر', owner: true),
+          Member(userId: 'w', name: 'أم خالد'),
+        ],
+      ),
+    ],
+    items: items,
+    responses: responses,
+  );
+
+  testWidgets('مشاركة: النشر بدون نت يطلع على طول، ويوصل مرة وحدة', (
+    tester,
+  ) async {
+    final fake = FakeGroups()
+      ..snap = oneGroup()
+      ..failSends = true;
+    await pumpApp(tester, groups: fake);
+    await tester.tap(find.text('مشاركة').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بيتنا').first);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(Scaffold).last);
+    final container = ProviderScope.containerOf(ctx);
+    final ctrl = container.read(groupsProvider.notifier);
+    // انشر: البطاقة تطلع قبل أي رد من السيرفر.
+    final id = (await ctrl.add('g1', SharedKind.poll, {
+      'q': 'وين نتعشى؟',
+      'o': ['البيت', 'مطعم'],
+    }))!;
+    await tester.pump();
+    expect(find.text('وين نتعشى؟'), findsOneWidget);
+    // ما فيه نت: علامة ! وزر «إعادة المحاولة»، والطابور محفوظ في الجهاز.
+    await tester.pumpAndSettle();
+    expect(find.text('إعادة المحاولة'), findsOneWidget);
+    expect(container.read(groupsProvider).sending[id], SendState.failed);
+    expect(
+      container.read(appDataProvider).meta[groupOutboxKey],
+      contains(id),
+    );
+    expect(fake.added, isEmpty);
+    // رجع النت: لمسة وحدة توصلها.
+    fake.failSends = false;
+    await tester.tap(find.text('إعادة المحاولة'));
+    await tester.pumpAndSettle();
+    expect(fake.added.length, 1);
+    expect(container.read(groupsProvider).sending, isEmpty);
+    expect(container.read(appDataProvider).meta[groupOutboxKey], isNull);
+    expect(find.text('وين نتعشى؟'), findsOneWidget);
+    final t = ctrl.timings[id]!;
+    expect(t.uiMs, isNotNull);
+    expect(t.serverMs, isNotNull);
+    // الرد ضاع والجهاز أعاد نفس الطلب: السيرفر ما يكررها.
+    expect(await fake.putItems('g1', SharedKind.poll, [(id, const {})]), isEmpty);
+    expect(fake.added.length, 1);
+    // ما فيه تصويت تلقائي للي نشر.
+    expect(fake.responses[id], isNull);
+    await tester.pump(const Duration(minutes: 6));
+  });
+
+  testWidgets('مشاركة: الطابور يكمل بعد ما ينقفل التطبيق ويرجع', (
+    tester,
+  ) async {
+    final fake = FakeGroups()..snap = oneGroup();
+    const pending =
+        '[{"op":"add","i":"0b7c8a52-3a49-4d0e-9a51-6a1f3c2d4e5f",'
+        '"at":"2026-11-26T07:00:00Z","g":"g1","k":"request",'
+        '"p":{"text":"جيب خبز"},"f":true,"t":1}]';
+    final d = sample();
+    await pumpApp(
+      tester,
+      groups: fake,
+      data: d.copyWith(meta: {...d.meta, groupOutboxKey: pending}),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+    await container.read(groupsProvider.notifier).refresh();
+    container.read(groupsProvider.notifier).resume();
+    await tester.pumpAndSettle();
+    expect(fake.added.length, 1);
+    expect(fake.added.single.$2['text'], 'جيب خبز');
+    expect(container.read(appDataProvider).meta[groupOutboxKey], isNull);
+    // فتح ثاني: ما ينرسل مرة ثانية.
+    container.read(groupsProvider.notifier).resume();
+    await container.read(groupsProvider.notifier).refresh();
+    await tester.pumpAndSettle();
+    expect(fake.added.length, 1);
+  });
+
+  testWidgets('جدول الأدوار المكرر: دورك مرة وحدة في يومي وبكرة', (
+    tester,
+  ) async {
+    const today = Day(2026, 11, 26);
+    SharedItem rota(String id, int min) => SharedItem(
+      id: id,
+      groupId: 'g1',
+      kind: SharedKind.rota,
+      payload: {
+        'title': 'توصيل',
+        'days': const [1, 2, 3, 4, 5, 6, 7],
+        'start': 6 * 60 + 45,
+        'dur': 30,
+        'who': const ['me'],
+        'from': today.key,
+      },
+      by: 'me',
+      at: DateTime(2026, 11, 26, 6, min),
+    );
+    final fake = FakeGroups()
+      ..snap = oneGroup(
+        items: [
+          rota('r1-rota-000000', 6),
+          rota('r2-rota-000000', 6),
+          rota('r3-rota-000000', 7),
+        ],
+      );
+    await pumpApp(tester, groups: fake);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+    final ctrl = container.read(groupsProvider.notifier);
+    await ctrl.refresh();
+    await ctrl.settled();
+    // تحديثين ورا بعض (مثل الإشعار الفوري): ما يتكرر.
+    await ctrl.refresh();
+    await ctrl.refresh();
+    await ctrl.settled();
+    await tester.pumpAndSettle();
+    final mine = container
+        .read(appDataProvider)
+        .oneOffs
+        .where((o) => o.title == 'توصيل (دورك)')
+        .toList();
+    expect(mine.length, 7);
+    expect({for (final o in mine) o.date}.length, 7);
+    // سطر «بكرة» مرة وحدة.
+    final plan = container.read(dayPlanProvider(today));
+    expect(
+      plan.lines.where((l) => l.title == 'بكرة: توصيل (دورك)').length,
+      1,
+    );
+    expect(rotaDuplicates(fake.snap.items).keys.toSet(), {
+      'r2-rota-000000',
+      'r3-rota-000000',
+    });
+  });
+
+  testWidgets('«عليّ» من شخصين بنفس اللحظة: الأسبق عند السيرفر', (
+    tester,
+  ) async {
+    final req = SharedItem(
+      id: 'q1-request-0000',
+      groupId: 'g1',
+      kind: SharedKind.request,
+      payload: const {'text': 'جيب الحليب'},
+      by: 'w',
+      at: DateTime(2026, 11, 26, 9),
+    );
+    final fake = FakeGroups()
+      ..snap = oneGroup(
+        items: [req],
+        responses: [
+          SharedResponse(
+            itemId: req.id,
+            userId: 'w',
+            status: 'claim',
+            at: DateTime.utc(2026, 11, 26, 7, 0, 0, 120),
+          ),
+        ],
+      );
+    await pumpApp(tester, groups: fake);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+    final ctrl = container.read(groupsProvider.notifier);
+    await ctrl.refresh();
+    final other = await ctrl.claim(req);
+    await tester.pumpAndSettle();
+    expect(other, 'أم خالد');
+    expect(ctrl.claimerOf(req), 'w');
+    expect(fake.responses[req.id], 'left');
+  });
 }
 
 /// الإعدادات صارت أيقونة ⚙︎ فوق: نفتحها من «روتيني» (يومي ممكن يكون نازل).
