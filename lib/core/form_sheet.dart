@@ -377,12 +377,7 @@ class FormPage extends StatelessWidget {
               children: children,
             ),
           ),
-          SaveBar(
-            label: saveLabel,
-            onSave: onSave,
-            needs: needs,
-            note: note,
-          ),
+          SaveBar(label: saveLabel, onSave: onSave, needs: needs, note: note),
         ],
       ),
     ),

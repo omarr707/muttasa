@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/core/form_sheet.dart' show SaveBar;
-import 'package:muttasa/features/day/hours.dart' show FoldGap;
+import 'package:muttasa/features/day/hours.dart' show FoldGap, SleepBlock;
 import 'package:muttasa/app.dart';
 import 'package:muttasa/features/day/notification_open.dart';
 import 'package:muttasa/features/settings/people_bulk.dart';
@@ -2060,7 +2060,7 @@ void main() {
     final ctx = tester.element(find.byType(MaterialApp).first);
     final container = ProviderScope.containerOf(ctx);
     final now = container.read(nowMinuteProvider);
-    final add = find.text('+ أضف').hitTestable();
+    final add = find.text('+ أضف هنا').hitTestable();
     await tester.scrollUntilVisible(
       add,
       200,
@@ -2079,16 +2079,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('أضف في هذا الوقت'), findsOneWidget);
     // فراغ بدأ قبل الحين: يبدأ من الحين (مقرّب لخمس دقايق)، مو وقت فات.
+    // والمدة المقترحة تخلص قبل أقرب التزام (ساعة بالكثير).
     final from = gap.from < now ? ((now + 4) ~/ 5) * 5 : gap.from;
+    final to = gap.to - from > 60 ? from + 60 : gap.to;
     expect(
       find.textContaining(
         nums(
-          '${fmtDayLong(container.read(todayProvider))} · ${fmtRange(from, gap.to % minutesPerDay)}',
+          '${fmtDayLong(container.read(todayProvider))} · ${fmtRange(from, to % minutesPerDay)}',
         ),
       ),
       findsOneWidget,
     );
     await shot(tester, 'gap_add');
+  });
+
+  testWidgets('يومي: «العودة لليوم» ثابتة، واليوم بإطار، والطي يطوي الليل', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final container = ProviderScope.containerOf(ctx);
+    final today = container.read(todayProvider);
+    expect(find.text('يومي'), findsWidgets);
+    expect(find.text('العودة لليوم'), findsNothing);
+    // نتصفّح بعد يومين.
+    container.read(selectedDayProvider.notifier).set(today.add(2));
+    await tester.pumpAndSettle();
+    expect(find.text('العودة لليوم'), findsOneWidget);
+    // تنزل في الجدول: الزر يبقى ظاهر.
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -900),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('العودة لليوم').hitTestable(), findsOneWidget);
+    await shot(tester, 'day_back_today');
+    // تفتح الليل بيدك، تنزل، تضغط «طي الفترات»، ترجع فوق: مطوي.
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 900),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.expand_more).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(SleepBlock), findsWidgets);
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    final foldBtn = find.text('طي الفترات', skipOffstage: false).first;
+    await Scrollable.ensureVisible(tester.element(foldBtn), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(foldBtn);
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 2000),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SleepBlock), findsNothing);
+    expect(find.text('عرض كل الساعات'), findsOneWidget);
+    // «العودة لليوم»: يرجع لليوم.
+    await tester.tap(find.text('العودة لليوم'));
+    await tester.pumpAndSettle();
+    expect(container.read(selectedDayProvider), today);
+    expect(find.text('العودة لليوم'), findsNothing);
   });
 
   testWidgets('التحديات: المشي من سجلاتك، إنجازاتنا، وتحدي جديد', (

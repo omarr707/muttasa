@@ -31,7 +31,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 8, 8),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: TabTitle('تقدّمي'),
             ),
             Padding(
