@@ -824,7 +824,7 @@ class OutOp {
     this.tries = 0,
   });
 
-  /// add · done · respond
+  /// add · done · respond · update · delete
   final String op;
   final String item;
   final DateTime at;
@@ -896,6 +896,9 @@ const groupNameKey = 'grp.me';
 /// آخر مرة فتحت المجموعة (عشان عدد الجديد مثل الواتساب).
 String groupSeenKey(String groupId) => 'grp.seen.$groupId';
 
+/// طلب عليك وله يوم: مفتاحه في يومك (+ رقم الطلب).
+const groupRequestPrefix = 'grp.req.';
+
 /// دورك في جدول الأدوار: مفتاح الحدث اللي ينحط في يومك.
 String groupRotaKey(String itemId, Day d) => 'grp.rota.$itemId.${d.key}';
 
@@ -936,13 +939,14 @@ String rotaSignature(SharedItem i) {
 /// الجداول المكررة: الأقدم من كل نسخة بس هو اللي يدخل يومك.
 /// يرجّع رقم الأصل لكل نسخة مكررة.
 Map<String, String> rotaDuplicates(Iterable<SharedItem> items) {
-  final rotas = [
-    for (final i in items)
-      if (i.kind == SharedKind.rota) i,
-  ]..sort((a, b) {
-      final t = a.at.compareTo(b.at);
-      return t != 0 ? t : a.id.compareTo(b.id);
-    });
+  final rotas =
+      [
+        for (final i in items)
+          if (i.kind == SharedKind.rota) i,
+      ]..sort((a, b) {
+        final t = a.at.compareTo(b.at);
+        return t != 0 ? t : a.id.compareTo(b.id);
+      });
   final first = <String, String>{};
   final dup = <String, String>{};
   for (final i in rotas) {
@@ -993,6 +997,7 @@ class GroupsController extends Notifier<GroupsState> {
       });
     }
     ref.onDispose(() => _retry?.cancel());
+    ref.listen(appDataProvider.select((d) => d.logs), (_, _) => _onDayLog());
     return const GroupsState();
   }
 
@@ -1127,6 +1132,22 @@ class GroupsController extends Notifier<GroupsState> {
             doneBy: o.done! ? me : null,
             doneAt: o.done! ? o.at : null,
           );
+        case 'update':
+          final k = items.indexWhere((i) => i.id == o.item);
+          if (k < 0) continue;
+          final i = items[k];
+          items[k] = SharedItem(
+            id: i.id,
+            groupId: i.groupId,
+            kind: i.kind,
+            payload: o.payload ?? i.payload,
+            by: i.by,
+            at: i.at,
+            doneBy: i.doneBy,
+            doneAt: i.doneAt,
+          );
+        case 'delete':
+          items.removeWhere((i) => i.id == o.item);
         case 'respond':
           final k = responses.indexWhere(
             (r) => r.itemId == o.item && r.userId == me,
@@ -1216,8 +1237,7 @@ class GroupsController extends Notifier<GroupsState> {
         };
         final o = _outbox
             .where(
-              (o) =>
-                  !o.failed && (o.op == 'add' || !waiting.contains(o.item)),
+              (o) => !o.failed && (o.op == 'add' || !waiting.contains(o.item)),
             )
             .firstOrNull;
         if (o == null) break;
@@ -1318,6 +1338,10 @@ class GroupsController extends Notifier<GroupsState> {
         await r.setDone(o.item, o.done!);
       case 'respond':
         await r.respond(o.item, o.status!, o.value);
+      case 'update':
+        await r.updateItem(o.item, o.payload!);
+      case 'delete':
+        await r.deleteItem(o.item);
     }
   }
 
@@ -1342,6 +1366,7 @@ class GroupsController extends Notifier<GroupsState> {
           await _pushChallenges(cur);
           await _syncRota(cur);
           await _syncEvents(cur);
+          await _syncRequests(cur);
         } catch (_) {}
         final n = _syncNext;
         if (n == null) break;
@@ -1431,9 +1456,41 @@ class GroupsController extends Notifier<GroupsState> {
     List<String> texts, {
     String? to,
   }) async => [
-    for (final t in texts)
-      ?await add(groupId, k, {'text': t, 'to': ?to}),
+    for (final t in texts) ?await add(groupId, k, {'text': t, 'to': ?to}),
   ];
+
+  /// كذا بطاقة جاهزة مرة وحدة (نشر قائمة كاملة): تنرسل دفعة وحدة.
+  Future<void> addMany(
+    String groupId,
+    SharedKind k,
+    List<Map<String, Object?>> ps,
+  ) async {
+    if (_r == null) return;
+    for (final p in ps) {
+      _enqueue(
+        OutOp(
+          op: 'add',
+          item: const Uuid().v4(),
+          at: DateTime.now(),
+          groupId: groupId,
+          kind: k,
+          payload: p,
+          notify: _notifyOnAdd(k, p),
+        ),
+      );
+    }
+  }
+
+  /// تعديل بطاقة (كمية، سعر، اسم): يبان على طول وينرسل ورا الكواليس.
+  /// قيمة null تشيل الحقل.
+  Future<void> update(SharedItem i, Map<String, Object?> patch) async {
+    if (_r == null) return;
+    final cur = state.snap.items.where((x) => x.id == i.id).firstOrNull ?? i;
+    final p = {...cur.payload, ...patch}..removeWhere((_, v) => v == null);
+    // تعديل أحدث يغني عن اللي ينتظر قبله.
+    _outbox.removeWhere((o) => o.op == 'update' && o.item == i.id);
+    _enqueue(OutOp(op: 'update', item: i.id, at: DateTime.now(), payload: p));
+  }
 
   /// الأقسام: لو السيرفر ما فيه العمود للحين، نكمل بالافتراضي بدون خطأ.
   Future<void> setFeatures(
@@ -1508,7 +1565,26 @@ class GroupsController extends Notifier<GroupsState> {
     });
   }
 
-  Future<void> delete(SharedItem i) => _run((r) => r.deleteItem(i.id));
+  /// «خلّصت التسوّق»: الملخّص ينرسل الحين مرة وحدة ([send])، أو ما ينرسل.
+  void endShop(String groupId, {required bool send}) {
+    _shopTimers.remove(groupId)?.cancel();
+    _shopCount.remove(groupId);
+    final id = _shopLast.remove(groupId);
+    if (send && id != null) unawaited(_r?.notify(id, 'shop_done'));
+  }
+
+  /// حذف بطاقة أو غرض: يختفي على طول وينرسل ورا الكواليس.
+  Future<void> delete(SharedItem i) async {
+    if (_r == null) return;
+    // ما انرسل أصلًا: نشيله من الطابور بس.
+    final unsent = _outbox.any(
+      (o) => o.op == 'add' && o.item == i.id && o.failed,
+    );
+    if (unsent) return discard(i.id);
+    _outbox.removeWhere((o) => o.op == 'update' && o.item == i.id);
+    _enqueue(OutOp(op: 'delete', item: i.id, at: DateTime.now()));
+  }
+
   /// ردّك (حضور، صوت، «عليّ»…): يطلع على طول، وينرسل ورا الكواليس.
   Future<void> respond(
     SharedItem i,
@@ -1671,7 +1747,9 @@ class GroupsController extends Notifier<GroupsState> {
             if (i.date != null && !i.date!.isBefore(today)) out.add(i);
           }
         case SharedKind.request:
-          if (i.to == me && !i.done && claimerOf(i, s) == null) out.add(i);
+          if (targetOf(i, s) == me && !i.done && claimerOf(i, s) == null) {
+            out.add(i);
+          }
         case SharedKind.poll:
           final until = i.until;
           if (s.answer(i.id, me) == null &&
@@ -1683,6 +1761,13 @@ class GroupsController extends Notifier<GroupsState> {
     }
     out.sort((a, b) => b.at.compareTo(a.at));
     return out;
+  }
+
+  /// لمين الطلب الحين؟ لو الشخص قال «ما أقدر» يصير لأي أحد (null).
+  String? targetOf(SharedItem i, [GroupsSnapshot? snap]) {
+    final to = i.to;
+    if (to == null) return null;
+    return (snap ?? state.snap).answer(i.id, to)?.status == 'left' ? null : to;
   }
 
   /// الطلب: مين قال «عليّ». لو قالوها اثنين بنفس اللحظة، الأسبق عند
@@ -1786,6 +1871,84 @@ class GroupsController extends Notifier<GroupsState> {
   /// تعليق قصير على بطاقة.
   Future<String?> comment(SharedItem on, String text) =>
       add(on.groupId, SharedKind.comment, {'on': on.id, 'text': text});
+
+  /// الطلب اللي عليك وله يوم: يدخل يومك. لو أنجزته من «يومي» يكمل عند
+  /// المجموعة، ولو كمّله أحد أو رجع للمجموعة ينشال من يومك.
+  Future<void> _syncRequests(GroupsSnapshot snap) async {
+    final me = myId;
+    if (me == null || _reqBusy) return;
+    _reqBusy = true;
+    try {
+      await _linkRequests(snap, me);
+    } finally {
+      _reqBusy = false;
+    }
+  }
+
+  bool _reqBusy = false;
+
+  Future<void> _linkRequests(GroupsSnapshot snap, String me) async {
+    final ctrl = ref.read(appDataProvider.notifier);
+    final today = ref.read(todayProvider);
+    final byId = {
+      for (final i in snap.items)
+        if (i.kind == SharedKind.request) i.id: i,
+    };
+    bool doneInDay(String oneOffId) {
+      final key = 'once:$oneOffId';
+      return ref
+          .read(appDataProvider)
+          .logs
+          .values
+          .any((l) => l.itemKey == key && l.status == ItemStatus.done);
+    }
+
+    for (final e in {...ref.read(appDataProvider).meta}.entries) {
+      if (!e.key.startsWith(groupRequestPrefix)) continue;
+      final i = byId[e.key.substring(groupRequestPrefix.length)];
+      final mine = i != null && !i.done && claimerOf(i, snap) == me;
+      final logged = doneInDay(e.value);
+      if (mine && !logged) continue;
+      if (mine) {
+        await setDone(i, true);
+      } else if (!logged) {
+        await ctrl.deleteOneOff(e.value);
+      }
+      await ctrl.deleteMeta(e.key);
+    }
+    for (final i in byId.values) {
+      final d = i.date;
+      if (d == null || d.isBefore(today) || i.done) continue;
+      if (claimerOf(i, snap) != me) continue;
+      final key = '$groupRequestPrefix${i.id}';
+      if (ref.read(appDataProvider).meta.containsKey(key)) continue;
+      final before = (i.payload['before'] as num?)?.toInt();
+      final id = 'q${i.id.substring(0, 8)}';
+      if (doneInDay(id)) continue;
+      await ctrl.addOneOff(
+        OneOff(
+          id: id,
+          kind: OneOffKind.task,
+          title: i.text,
+          date: d,
+          start: before == null ? null : (before - 30).clamp(0, 1410),
+          duration: 30,
+          note: snap.group(i.groupId)?.name,
+        ),
+      );
+      await ctrl.setMeta(key, id);
+    }
+  }
+
+  /// أنجزت طلب من «يومي»؟ يوصل المجموعة على طول، بدون ما تفتحها.
+  void _onDayLog() {
+    final hit = ref
+        .read(appDataProvider)
+        .meta
+        .keys
+        .any((k) => k.startsWith(groupRequestPrefix));
+    if (hit) unawaited(_syncRequests(state.snap));
+  }
 
   /// جدول الأدوار: دورك خلال الأسبوع الجاي يدخل يومك حدث، واللي مو دورك ينشال.
   Future<void> _syncRota(GroupsSnapshot snap) async {

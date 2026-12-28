@@ -289,6 +289,13 @@ const fastSource = ChallengeSource(
   icon: 'period',
 );
 
+/// من التحديات المعروفة، أو عادة كتبها المستخدم بنفسه؟ (عادته تطلع باسمها
+/// زي ما كتبه، فنعرضها لحالها عشان يعرف إن الكل بيشوف الاسم).
+bool isOwnSource(ChallengeSource s) =>
+    !_known.containsKey(s.id) &&
+    !s.id.startsWith('adhkar:') &&
+    !const {'water', 'sleep', 'prayer', 'fast'}.contains(s.id);
+
 /// فئات وعادات ما تصير تحدي.
 const _noChallenge = {
   'meals',
@@ -453,6 +460,15 @@ Map<Day, num> _dayAmounts(LogSeries s, ChallengeUnit? unit) {
     out[p.date] = (out[p.date] ?? 0) + v;
   }
   return out;
+}
+
+/// كم مسجّل من نشاط [src] في يوم [d]. null = ولا شي. «تمّ» بدون رقم مع
+/// وحدة = 0 (تمّ، بس ما نعرف كم).
+num? amountOnDay(AppData data, String src, ChallengeUnit? unit, Day d) {
+  final s = allSeries(data).where((s) => s.id == src).firstOrNull;
+  if (s == null) return null;
+  final v = _dayAmounts(s, unit)[d];
+  return v == double.infinity ? 0 : v;
 }
 
 ChallengeProgress progressOf(

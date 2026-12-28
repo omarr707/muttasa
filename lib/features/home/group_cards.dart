@@ -692,119 +692,6 @@ class _Attend extends ConsumerWidget {
   }
 }
 
-/// الطلب: بانتظار أحد ← عليّ ← تمّ، و«رجّعه للمجموعة».
-class _RequestCard extends ConsumerWidget {
-  const _RequestCard({
-    required this.item,
-    required this.group,
-    required this.snap,
-    required this.me,
-  });
-  final SharedItem item;
-  final Group group;
-  final GroupsSnapshot snap;
-  final String? me;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final ctrl = ref.read(groupsProvider.notifier);
-    final claimer = ctrl.claimerOf(item, snap);
-    String who(String? id) => id == me ? 'أنت' : group.nameOf(id);
-    final (label, color) = item.done
-        ? ('تمّ · ${who(item.doneBy)}', c.good)
-        : claimer != null
-        ? (claimer == me ? 'عليك' : 'على ${who(claimer)}', c.water)
-        : ('بانتظار أحد', c.amber);
-    return MCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _Pill(label, color: color),
-              const Spacer(),
-              if (item.to != null)
-                Text(
-                  'لـ${who(item.to)}',
-                  style: T.micro.copyWith(color: c.muted),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            item.text,
-            style: T.cardTitle.copyWith(
-              color: item.done ? c.muted : c.ink,
-              decoration: item.done ? TextDecoration.lineThrough : null,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (item.done)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: () => ctrl.setDone(item, false),
-                icon: const Icon(Icons.undo, size: 16),
-                label: const Text('تراجع'),
-              ),
-            )
-          else if (claimer == null)
-            Row(
-              children: [
-                Expanded(
-                  child: SmallButton(
-                    label: 'عليّ',
-                    icon: Icons.front_hand_outlined,
-                    primary: true,
-                    onTap: () async {
-                      final other = await ctrl.claim(item);
-                      if (other != null && context.mounted) {
-                        toast(context, 'سبقك $other، صار عليه');
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SmallButton(
-                    label: 'تمّ',
-                    icon: Icons.check,
-                    onTap: () => ctrl.setDone(item, true),
-                  ),
-                ),
-              ],
-            )
-          else if (claimer == me)
-            Row(
-              children: [
-                Expanded(
-                  child: SmallButton(
-                    label: 'تمّ',
-                    icon: Icons.check,
-                    primary: true,
-                    onTap: () => ctrl.setDone(item, true),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SmallButton(
-                    label: 'رجّعه للمجموعة',
-                    onTap: () => ctrl.release(item),
-                  ),
-                ),
-              ],
-            )
-          else
-            Text(
-              '${who(claimer)} قال «عليّ»',
-              style: T.micro.copyWith(color: c.muted),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// الإيموجي تحت البطاقة: العدد، ولمسة تضيف أو تشيل.
 class _Reactions extends ConsumerWidget {
   const _Reactions({required this.item, required this.snap, required this.me});
@@ -857,6 +744,15 @@ Future<void> showCardMenu(
   final ctrl = ref.read(groupsProvider.notifier);
   final me = ctrl.myId;
   final mine = item.by == me;
+  // القائمة: الحذف لها كلها، والأساسية القديمة ما تنحذف من هنا.
+  final list = item.kind == SharedKind.shop
+      ? groupListById(
+          ref.read(groupsProvider).snap,
+          group.id,
+          listIdOf(item, ref.read(groupsProvider).snap),
+          ref.read(todayProvider),
+        )
+      : null;
   final pick = await showAppSheet<String>(
     context: context,
     useRootNavigator: true,
@@ -894,7 +790,12 @@ Future<void> showCardMenu(
                   item.confirmed &&
                   item.date != null)
                 row('time', Icons.edit_calendar_outlined, 'غيّر الموعد'),
-              if (mine) row('delete', Icons.delete_outline, 'احذفها'),
+              if (list == null ? mine : list.header != null)
+                row(
+                  'delete',
+                  Icons.delete_outline,
+                  list == null ? 'احذفها' : 'احذف القائمة',
+                ),
               if (!mine) ...[
                 row('report', Icons.flag_outlined, 'بلّغ عن البطاقة'),
                 row(
@@ -921,7 +822,9 @@ Future<void> showCardMenu(
     case 'time':
       pushPage(context, _ChangeTimeForm(item: item));
     case 'delete':
-      await ctrl.delete(item);
+      list == null
+          ? await ctrl.delete(item)
+          : await confirmDeleteList(context, ref, list);
     case 'report':
       final ok = await _confirmDialog(
         context,
@@ -1448,20 +1351,24 @@ Route<void> groupRoute(String groupId, {String? focusItem}) =>
 Widget cardFor(SharedItem i, Group g, GroupsSnapshot snap, String? me) =>
     switch (i.kind) {
       SharedKind.event => _EventCard(item: i, group: g, snap: snap, me: me),
-      SharedKind.challenge => _SharedChallengeCard(
+      SharedKind.challenge => _ChallengeCard(
         item: i,
         group: g,
         snap: snap,
         me: me,
       ),
-      SharedKind.shop => _ShopSummary(group: g, snap: snap),
+      SharedKind.shop => _ListCard(
+        list: groupListById(
+          snap,
+          g.id,
+          listIdOf(i, snap),
+          Day.fromDateTime(DateTime.now()),
+        )!,
+      ),
       SharedKind.poll => _PollCard(item: i, group: g, snap: snap, me: me),
       SharedKind.rota => _RotaCard(item: i, group: g, me: me),
       SharedKind.request => _RequestCard(item: i, group: g, snap: snap, me: me),
-      _ => MCard(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: _ItemRow(item: i, group: g),
-      ),
+      _ => MCard(child: Text(i.text, style: T.body)),
     };
 
 /// إشعارات المجموعة: كتم، ملخّص المقاضي، وإخفاء التفاصيل على القفل.

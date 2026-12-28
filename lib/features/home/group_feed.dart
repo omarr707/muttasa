@@ -1,10 +1,9 @@
 part of 'sharing_page.dart';
 
 // ---------------------------------------------------------------------------
-// «مشاركة» بتوزيع الواتساب (umar 2026-12-25): قائمة مجموعاتك بآخر شي صار
-// وعدد الجديد، و«+» فوق لمجموعة جديدة. داخل المجموعة: كل شي بطاقة لها فعل
-// (طلب، مناسبة، تصويت، جدول أدوار، تحدي)، مرتبة بالوقت مثل المحادثة،
-// وبطاقاتك على الطرف الثاني. وتحت «+» تشارك منه أي شي.
+// «مشاركة» (umar 2026-12-28): قائمة مجموعاتك بآخر شي صار وعدد الجديد.
+// داخل المجموعة: «بانتظار ردّك» أول، ثم بطاقة وحدة للطلبات، وبطاقة لكل
+// قائمة وتحدي ومناسبة وتصويت، الأحدث فوق. وزر «أضف للمجموعة» ثابت تحت.
 // ---------------------------------------------------------------------------
 
 /// وقت البطاقة في القائمة: آخر شي صار فيها (أضافها أحد أو خلّصها).
@@ -14,7 +13,7 @@ DateTime _whenOf(SharedItem i) =>
 SharedItem? lastActivity(GroupsSnapshot s, String groupId) {
   SharedItem? best;
   for (final i in s.items) {
-    if (i.groupId != groupId) continue;
+    if (i.groupId != groupId || i.payload['list'] == 'main') continue;
     if (best == null || _whenOf(i).isAfter(_whenOf(best))) best = i;
   }
   return best;
@@ -26,7 +25,8 @@ String previewOf(SharedItem i, Group g, String? me) {
   final what = switch (i.kind) {
     SharedKind.request =>
       i.done ? '${g.nameOf(i.doneBy)} سوّى «${i.text}» ✓' : 'طلب: ${i.text}',
-    SharedKind.shop => 'المقاضي: ${i.text}',
+    SharedKind.shop =>
+      isListHeader(i) ? 'قائمة: ${i.text}' : 'المقاضي: ${i.text}',
     SharedKind.event => 'مناسبة: ${i.text}',
     SharedKind.challenge => 'تحدي: ${i.payload['title'] ?? ''}',
     SharedKind.cheer => 'كفو 👏',
@@ -47,11 +47,18 @@ int unreadOf(
 ) {
   final seen = DateTime.tryParse(meta[groupSeenKey(groupId)] ?? '');
   var n = 0;
+  final lists = <String>{};
   for (final i in s.items) {
     if (i.groupId != groupId || i.by == me) continue;
-    if (seen == null || i.at.isAfter(seen)) n++;
+    if (seen != null && !i.at.isAfter(seen)) continue;
+    // قائمة فيها 9 أغراض جديدة = شي واحد جديد.
+    if (i.kind == SharedKind.shop) {
+      lists.add(listIdOf(i, s));
+    } else {
+      n++;
+    }
   }
-  return n;
+  return n + lists.length;
 }
 
 /// «3:40 م»، «أمس»، «الأحد»، أو التاريخ.
@@ -207,7 +214,7 @@ class _GroupRow extends ConsumerWidget {
     final c = context.c;
     final sub = last == null
         ? nums(
-            '${group.members.length} ${group.members.length == 1 ? 'شخص' : 'أشخاص'} · ابدأ بـ «+»',
+            '${group.members.length} ${group.members.length == 1 ? 'شخص' : 'أشخاص'} · ابدأ بـ «أضف للمجموعة»',
           )
         : nums(previewOf(last!, group, me));
     return InkWell(
@@ -357,7 +364,7 @@ class _NewGroupBody extends StatelessWidget {
   }
 }
 
-/// داخل المجموعة: البطاقات بالوقت مثل المحادثة، و«+» تحت.
+/// داخل المجموعة: اللي ينتظرك أول، ثم البطاقات الأحدث فوق.
 class GroupPage extends ConsumerStatefulWidget {
   const GroupPage({super.key, required this.groupId, this.focusItem});
   final String groupId;
@@ -379,6 +386,9 @@ class _GroupPageState extends ConsumerState<GroupPage> {
   final _scroll = ScrollController();
   final _keys = <String, GlobalKey>{};
   String? _flash;
+
+  /// الطلب اللي نشرته أو فتحته: يطلع أول واحد في بطاقة الطلبات.
+  String? _focusReq;
   Timer? _flashOff;
 
   @override
@@ -406,39 +416,41 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus(f.$2));
   }
 
-  /// ينزل للبطاقة ويلمّعها. التعليق يوصلك لبطاقته، وأي غرض مقاضي
-  /// لبطاقة المقاضي.
+  /// ينزل للبطاقة ويلمّعها. الطلب لبطاقة الطلبات، والغرض لبطاقة قائمته،
+  /// والتعليق لبطاقته.
   Future<void> _focus(String id) async {
     if (!mounted) return;
     final snap = ref.read(groupsProvider).snap;
     final group = snap.group(widget.groupId);
     var it = snap.items.where((x) => x.id == id).firstOrNull;
     if (group == null || it == null) return;
-    if (it.kind == SharedKind.comment) {
+    final comment = it.kind == SharedKind.comment;
+    if (comment) {
       final on = it.payload['on'];
       it = snap.items.where((x) => x.id == on).firstOrNull ?? it;
     }
-    final entries = _feed(snap, group);
-    var target = it.id;
-    if (it.kind == SharedKind.shop) {
-      target =
-          entries
-              .where((e) => e.$2.kind == SharedKind.shop)
-              .firstOrNull
-              ?.$2
-              .id ??
-          target;
+    if (it.kind == SharedKind.request) {
+      // المكتمل وتعليقات الطلب مكانها صفحة الطلبات.
+      if (comment || it.done) {
+        pushPage(
+          context,
+          RequestsPage(groupId: widget.groupId, focusItem: it.id),
+        );
+        return;
+      }
+      setState(() => _focusReq = it!.id);
     }
-    if (!entries.any((e) => e.$2.id == target)) return;
-    if (!_scroll.hasClients) return;
-    // القائمة مقلوبة: الأحدث تحت (0)، والأقدم فوق.
-    if (entries.last.$2.id == target) _scroll.jumpTo(0);
+    final entries = _feed(snap, group, ref.read(todayProvider));
+    final target = entries.where((e) => e.ids.contains(it!.id)).firstOrNull?.id;
+    if (target == null || !_scroll.hasClients) return;
+    _scroll.jumpTo(0);
+    await WidgetsBinding.instance.endOfFrame;
     for (var k = 0; k < 40 && mounted; k++) {
       final ctx = _keys[target]?.currentContext;
       if (ctx != null && ctx.mounted) {
         await Scrollable.ensureVisible(
           ctx,
-          alignment: .3,
+          alignment: .2,
           duration: const Duration(milliseconds: 250),
         );
         break;
@@ -446,10 +458,7 @@ class _GroupPageState extends ConsumerState<GroupPage> {
       final pos = _scroll.position;
       if (pos.pixels >= pos.maxScrollExtent) break;
       _scroll.jumpTo(
-        (pos.pixels + pos.viewportDimension * .8).clamp(
-          0,
-          pos.maxScrollExtent,
-        ),
+        (pos.pixels + pos.viewportDimension * .8).clamp(0, pos.maxScrollExtent),
       );
       await WidgetsBinding.instance.endOfFrame;
     }
@@ -481,7 +490,8 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     }
     final me = ref.watch(groupsRemoteProvider)?.myId;
     final today = ref.watch(todayProvider);
-    final entries = _feed(snap, group);
+    final entries = _feed(snap, group, today);
+    final pending = ref.read(groupsProvider.notifier).pending(group.id);
     final names = [
       for (final m in group.members) m.userId == me ? 'أنت' : m.name,
     ].join('، ');
@@ -535,109 +545,126 @@ class _GroupPageState extends ConsumerState<GroupPage> {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(child: _Composer(group: group)),
-      body: Column(
-        children: [
-          if (st.error != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: NoteLine(st.error!, color: c.amber),
-            ),
-          _PendingStrip(
-            items: ref.read(groupsProvider.notifier).pending(group.id),
-          ),
-          _OpenRequests(group: group, snap: snap, me: me),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => ref.read(groupsProvider.notifier).refresh(),
-              child: entries.isEmpty
-                  ? ListView(
-                      padding: const EdgeInsets.all(24),
-                      children: [
-                        const SizedBox(height: 40),
-                        Icon(Icons.forum_outlined, size: 44, color: c.muted),
-                        const SizedBox(height: 10),
-                        Text(
-                          'ما فيه شي للحين. اضغط «+» تحت وشارك طلب، مناسبة، تصويت أو جدول أدوار.',
-                          textAlign: TextAlign.center,
-                          style: T.body.copyWith(color: c.ink2),
-                        ),
-                      ],
-                    )
-                  : ListView.builder(
-                      controller: _scroll,
-                      reverse: true,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                      itemCount: entries.length,
-                      itemBuilder: (_, k) {
-                        final e = entries[entries.length - 1 - k];
-                        final prev = entries.length - 2 - k >= 0
-                            ? entries[entries.length - 2 - k]
-                            : null;
-                        final day = Day.fromDateTime(e.$1.toLocal());
-                        final newDay =
-                            prev == null ||
-                            Day.fromDateTime(prev.$1.toLocal()) != day;
-                        return Column(
-                          children: [
-                            if (newDay) _DayChip(day: day, today: today),
-                            _Bubble(
-                              key: _keys.putIfAbsent(e.$2.id, GlobalKey.new),
-                              item: e.$2,
-                              group: group,
-                              mine: e.$2.by == me,
-                              highlight: _flash == e.$2.id,
-                              comments: _commentsOf(snap, e.$2),
-                              child: cardFor(e.$2, group, snap, me),
-                            ),
-                          ],
-                        );
-                      },
+      bottomNavigationBar: _BottomBar(
+        child: PillButton(
+          label: 'أضف للمجموعة',
+          icon: Icons.add,
+          expand: true,
+          onPressed: () => showShareActions(context, ref, group),
+        ),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(groupsProvider.notifier).refresh(),
+        child: ListView.builder(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+          itemCount: entries.length + 1,
+          itemBuilder: (_, k) {
+            if (k == 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (st.error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: NoteLine(st.error!, color: c.amber),
                     ),
-            ),
-          ),
-        ],
+                  if (pending.isNotEmpty)
+                    _PendingCard(
+                      items: pending,
+                      group: group,
+                      snap: snap,
+                      onOpen: _focus,
+                    ),
+                  if (entries.isEmpty) const _EmptyGroup(),
+                ],
+              );
+            }
+            final e = entries[k - 1];
+            final key = _keys.putIfAbsent(e.id, GlobalKey.new);
+            if (e.item.kind == SharedKind.request) {
+              return Padding(
+                key: key,
+                padding: const EdgeInsets.only(bottom: 16),
+                child: _Glow(
+                  on: _flash == e.id,
+                  child: _RequestsCard(
+                    group: group,
+                    snap: snap,
+                    me: me,
+                    focus: _focusReq,
+                  ),
+                ),
+              );
+            }
+            return _Bubble(
+              key: key,
+              item: e.item,
+              ids: e.ids,
+              by: e.last?.by,
+              at: e.last?.at,
+              group: group,
+              mine: (e.last ?? e.item).by == me,
+              highlight: _flash == e.id,
+              comments: _commentsOn(snap, e.ids),
+              child: e.list != null
+                  ? _ListCard(list: e.list!)
+                  : cardFor(e.item, group, snap, me),
+            );
+          },
+        ),
       ),
     );
   }
 
-  /// البطاقات بالوقت. المقاضي كلها بطاقة وحدة (بوقت آخر غرض)، والتعليقات
-  /// تحت بطاقتها.
-  List<(DateTime, SharedItem)> _feed(GroupsSnapshot snap, Group g) {
-    final out = <(DateTime, SharedItem)>[];
-    SharedItem? lastShop;
+  /// البطاقات، الأحدث فوق. الطلبات كلها بطاقة وحدة، وكل قائمة بطاقة.
+  List<_Entry> _feed(GroupsSnapshot snap, Group g, Day today) {
+    final out = <_Entry>[];
+    final reqs = snap.of(g.id, SharedKind.request);
+    if (reqs.isNotEmpty) {
+      final last = reqs.reduce((a, b) => b.at.isAfter(a.at) ? b : a);
+      out.add(_Entry('requests', last.at, last, {for (final r in reqs) r.id}));
+    }
+    final shop = snap.of(g.id, SharedKind.shop);
+    for (final l in groupListsOf(snap, g.id, today)) {
+      final mine = [
+        for (final i in shop)
+          if (listIdOf(i, snap) == l.id) i,
+      ];
+      if (mine.isEmpty) continue;
+      // قائمة ما فيها شي باقي ولا انشرى اليوم وما لها بطاقة: تاريخ بس.
+      if (l.header == null && l.total == 0) continue;
+      final last = mine.reduce((a, b) => b.at.isAfter(a.at) ? b : a);
+      out.add(
+        _Entry(
+          'list:${l.id}',
+          last.at,
+          l.header ?? last,
+          {for (final i in mine) i.id},
+          list: l,
+          last: last,
+        ),
+      );
+    }
     for (final i in snap.items) {
       if (i.groupId != g.id) continue;
       switch (i.kind) {
-        case SharedKind.comment:
+        case SharedKind.comment ||
+            SharedKind.cheer ||
+            SharedKind.request ||
+            SharedKind.shop:
           continue;
-        case SharedKind.cheer:
-          continue;
-        case SharedKind.shop:
-          if (lastShop == null || i.at.isAfter(lastShop.at)) lastShop = i;
-          continue;
+        case SharedKind.challenge:
+          final ch = sharedChallengeOf(i, today);
+          // النتيجة تبقى أسبوع بعد ما يخلص.
+          if (ch == null || today.difference(ch.end) > 7) continue;
+          out.add(_Entry(i.id, i.at, i, {i.id}));
         default:
-          out.add((i.at, i));
+          out.add(_Entry(i.id, i.at, i, {i.id}));
       }
     }
-    if (lastShop != null) out.add((lastShop.at, lastShop));
-    out.sort((a, b) => a.$1.compareTo(b.$1));
-    return out;
-  }
-
-  /// تعليقات البطاقة. المقاضي بطاقة وحدة لكل الأغراض، فتعليقاتها على أي
-  /// غرض منها تبقى معها (قبل كانت تختفي أول ما ينضاف غرض جديد).
-  List<SharedItem> _commentsOf(GroupsSnapshot snap, SharedItem i) {
-    final on = i.kind == SharedKind.shop
-        ? {
-            for (final x in snap.items)
-              if (x.groupId == i.groupId && x.kind == SharedKind.shop) x.id,
-          }
-        : {i.id};
-    return [
-      for (final x in snap.items)
-        if (x.kind == SharedKind.comment && on.contains(x.payload['on'])) x,
-    ]..sort((a, b) => a.at.compareTo(b.at));
+    return out..sort((a, b) => b.at.compareTo(a.at));
   }
 
   Future<void> _leave(BuildContext context, Group group) async {
@@ -666,27 +693,191 @@ class _GroupPageState extends ConsumerState<GroupPage> {
   }
 }
 
-class _DayChip extends StatelessWidget {
-  const _DayChip({required this.day, required this.today});
-  final Day day;
-  final Day today;
+/// بطاقة في صفحة المجموعة، وكل العناصر اللي تنتمي لها.
+class _Entry {
+  const _Entry(this.id, this.at, this.item, this.ids, {this.list, this.last});
+  final String id;
+  final DateTime at;
+  final SharedItem item;
+  final Set<String> ids;
+  final GroupList? list;
+
+  /// آخر غرض انضاف في القائمة (مين ومتى).
+  final SharedItem? last;
+}
+
+/// التعليقات على أي عنصر من [on] (القائمة: على أي غرض فيها).
+List<SharedItem> _commentsOn(GroupsSnapshot snap, Set<String> on) => [
+  for (final x in snap.items)
+    if (x.kind == SharedKind.comment && on.contains(x.payload['on'])) x,
+]..sort((a, b) => a.at.compareTo(b.at));
+
+/// إطار يلمع لحظة حول البطاقة اللي فتحتها.
+class _Glow extends StatelessWidget {
+  const _Glow({required this.on, required this.child});
+  final bool on;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: const Duration(milliseconds: 300),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(R.lg + 2),
+      border: Border.all(
+        color: on ? context.c.accent : Colors.transparent,
+        width: 2,
+      ),
+    ),
+    child: child,
+  );
+}
+
+class _EmptyGroup extends StatelessWidget {
+  const _EmptyGroup();
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final label = day == today
-        ? 'اليوم'
-        : day == today.add(-1)
-        ? 'أمس'
-        : fmtDayLong(day);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: c.sunk,
-          borderRadius: BorderRadius.circular(99),
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Column(
+        children: [
+          Icon(Icons.groups_outlined, size: 44, color: c.muted),
+          const SizedBox(height: 10),
+          Text(
+            'ما فيه شي للحين. ابدأ بطلب، قائمة مقاضي، أو تحدي.',
+            textAlign: TextAlign.center,
+            style: T.body.copyWith(color: c.ink2),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «بانتظار ردّك» داخل المجموعة: ترد من هنا على طول.
+class _PendingCard extends ConsumerWidget {
+  const _PendingCard({
+    required this.items,
+    required this.group,
+    required this.snap,
+    required this.onOpen,
+  });
+  final List<SharedItem> items;
+  final Group group;
+  final GroupsSnapshot snap;
+  final ValueChanged<String> onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final ctrl = ref.read(groupsProvider.notifier);
+    final today = ref.watch(todayProvider);
+    Widget row(SharedItem i) {
+      final event =
+          i.kind == SharedKind.event &&
+          ctrl.attendOf(i, snap) != AttendState.vote;
+      final conflict = event && i.date != null
+          ? conflictWith(ref, i.date!, i.start, i.duration, i.id)
+          : null;
+      final (title, sub) = switch (i.kind) {
+        SharedKind.request => (
+          i.text,
+          requestSub(ctrl, i, group, snap, ctrl.myId, today),
         ),
-        child: Text(label, style: T.micro.copyWith(color: c.muted)),
+        SharedKind.event when event => (
+          i.text,
+          nums(
+            '${i.date == null ? '' : '${fmtDayLong(i.date!)} ${fmtTime(i.start)} · '}أكّد حضورك',
+          ),
+        ),
+        SharedKind.event => (i.text, 'صوّت على الموعد'),
+        _ => ('${i.payload['q'] ?? i.text}', 'تصويت من ${group.nameOf(i.by)}'),
+      };
+      final buttons = switch (i.kind) {
+        SharedKind.request => [
+          _RowButton(
+            'عليّ',
+            primary: true,
+            onTap: () => takeRequest(context, ref, i),
+          ),
+          _RowButton('ما أقدر', onTap: () => passRequest(context, ref, i)),
+        ],
+        SharedKind.event when event => [
+          _RowButton(
+            'بحضر',
+            primary: true,
+            onTap: () {
+              unawaited(ctrl.rsvp(i, true));
+              toast(context, 'تأكّد حضورك «${i.text}»، وانضاف في يومك.');
+            },
+          ),
+          _RowButton(
+            'أعتذر',
+            onTap: () {
+              unawaited(ctrl.rsvp(i, false));
+              toast(context, 'اعتذرت عن «${i.text}».');
+            },
+          ),
+        ],
+        _ => [_RowButton('صوّت', primary: true, onTap: () => onOpen(i.id))],
+      };
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // الأزرار تنزل سطر لو ما كفّى العرض (خط كبير أو جوال صغير).
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 4,
+              children: [
+                InkWell(
+                  onTap: i.kind == SharedKind.request
+                      ? () => pushPage(
+                          context,
+                          RequestsPage(groupId: group.id, focusItem: i.id),
+                        )
+                      : () => onOpen(i.id),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: T.cardTitle),
+                      Text(sub, style: T.meta.copyWith(color: c.ink2)),
+                    ],
+                  ),
+                ),
+                Row(mainAxisSize: MainAxisSize.min, children: buttons),
+              ],
+            ),
+            if (conflict != null) ...[
+              const SizedBox(height: 6),
+              _ConflictLine(
+                text: 'عندك «$conflict» بنفس الوقت (تشوفها أنت بس)',
+                day: i.date!,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+      decoration: BoxDecoration(
+        color: c.nowSoft,
+        borderRadius: BorderRadius.circular(R.lg),
+        border: Border.all(color: c.now.withValues(alpha: .3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            nums('بانتظار ردّك · ${items.length}'),
+            style: T.label.copyWith(color: c.now, fontWeight: FontWeight.w700),
+          ),
+          for (final i in items) row(i),
+        ],
       ),
     );
   }
@@ -739,8 +930,16 @@ class _Bubble extends ConsumerWidget {
     required this.comments,
     required this.child,
     this.highlight = false,
+    this.ids,
+    this.by,
+    this.at,
   });
   final SharedItem item;
+
+  /// كل عناصر البطاقة (القائمة: أغراضها)، ومين آخر واحد أضاف ومتى.
+  final Set<String>? ids;
+  final String? by;
+  final DateTime? at;
   final Group group;
   final bool mine;
   final List<SharedItem> comments;
@@ -754,174 +953,150 @@ class _Bubble extends ConsumerWidget {
     final c = context.c;
     final today = ref.watch(todayProvider);
     final st = ref.watch(groupsProvider);
-    // حالة الإرسال: المقاضي بطاقة وحدة لكل الأغراض.
-    final ids = item.kind == SharedKind.shop
-        ? [
-            for (final x in st.snap.items)
-              if (x.groupId == item.groupId && x.kind == SharedKind.shop) x.id,
-          ]
-        : [item.id];
-    final send = ids.map((i) => st.sending[i]).fold<SendState?>(
-      null,
-      (a, b) => a == SendState.failed || b == SendState.failed
-          ? SendState.failed
-          : (a ?? b),
-    );
+    // حالة الإرسال: القائمة بطاقة وحدة لكل أغراضها.
+    final ids = this.ids ?? {item.id};
+    final send = ids
+        .map((i) => st.sending[i])
+        .fold<SendState?>(
+          null,
+          (a, b) => a == SendState.failed || b == SendState.failed
+              ? SendState.failed
+              : (a ?? b),
+        );
     final failedId = ids.where((i) => st.sending[i] == SendState.failed);
-    return Align(
-      alignment: mine
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
-      child: FractionallySizedBox(
-        widthFactor: 0.97,
-        alignment: mine
-            ? AlignmentDirectional.centerEnd
-            : AlignmentDirectional.centerStart,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: mine
-                ? CrossAxisAlignment.end
-                : CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '${mine ? 'أنت' : group.nameOf(item.by)} · ${agoLabel(item.at, today)}',
-                      style: T.micro.copyWith(
-                        color: mine ? c.muted : c.accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (mine) ...[
-                      const SizedBox(width: 6),
-                      SendMark(state: send, itemId: item.id),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              GestureDetector(
-                onLongPress: () => showCardMenu(context, ref, item, group),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(R.lg + 2),
-                    border: Border.all(
-                      color: highlight ? c.accent : Colors.transparent,
-                      width: 2,
-                    ),
-                  ),
-                  child: child,
-                ),
-              ),
-              if (send == SendState.failed)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Wrap(
-                    spacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        'ما وصلت للمجموعة',
-                        style: T.micro.copyWith(color: c.coral),
-                      ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          foregroundColor: c.accent,
-                        ),
-                        onPressed: () {
-                          for (final id in failedId) {
-                            unawaited(
-                              ref.read(groupsProvider.notifier).retry(id),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.refresh, size: 16),
-                        label: const Text('إعادة المحاولة'),
-                      ),
-                    ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                Text(
+                  '${mine ? 'أنت' : group.nameOf(by ?? item.by)} · ${agoLabel(at ?? item.at, today)}',
+                  style: T.micro.copyWith(
+                    color: mine ? c.muted : c.accent,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              _Reactions(
-                item: item,
-                snap: ref.watch(groupsProvider).snap,
-                me: ref.watch(groupsRemoteProvider)?.myId,
-              ),
-              // آخر 3 تعليقات (الجديد يبان على طول)، والباقي بلمسة.
-              for (final cm in comments.skip(
-                comments.length > 3 ? comments.length - 3 : 0,
-              ))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '${group.nameOf(cm.by)}: ',
-                          style: T.meta.copyWith(
-                            color: c.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        TextSpan(text: cm.text),
-                        if (st.sending[cm.id] != null)
-                          TextSpan(
-                            text: st.sending[cm.id] == SendState.failed
-                                ? '  ! ما وصل'
-                                : '  ◷',
-                            style: T.micro.copyWith(
-                              color: st.sending[cm.id] == SendState.failed
-                                  ? c.coral
-                                  : c.muted,
-                            ),
-                          ),
-                      ],
-                    ),
-                    style: T.meta.copyWith(color: c.ink2),
+                if (mine) ...[
+                  const SizedBox(width: 6),
+                  SendMark(
+                    state: send,
+                    itemId: ids.contains(item.id) && ids.length == 1
+                        ? item.id
+                        : failedId.firstOrNull ?? item.id,
                   ),
-                ),
-              if (comments.length > 3)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: c.accent,
-                    textStyle: T.micro,
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: () => _allComments(context, group, comments),
-                  child: Text(nums('كل التعليقات (${comments.length})')),
-                ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          GestureDetector(
+            onLongPress: () => showCardMenu(context, ref, item, group),
+            child: _Glow(on: highlight, child: child),
+          ),
+          if (send == SendState.failed)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(
+                spacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  Text(
+                    'ما وصلت للمجموعة',
+                    style: T.micro.copyWith(color: c.coral),
+                  ),
                   TextButton.icon(
                     style: TextButton.styleFrom(
                       visualDensity: VisualDensity.compact,
-                      foregroundColor: c.muted,
-                      textStyle: T.micro,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      minimumSize: const Size(0, 32),
+                      foregroundColor: c.accent,
                     ),
-                    onPressed: () => _askComment(context, ref, item),
-                    icon: const Icon(Icons.mode_comment_outlined, size: 14),
-                    label: const Text('علّق'),
-                  ),
-                  IconButton(
-                    tooltip: 'خيارات البطاقة',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => showCardMenu(context, ref, item, group),
-                    icon: Icon(Icons.more_horiz, size: 18, color: c.muted),
+                    onPressed: () {
+                      for (final id in failedId) {
+                        unawaited(ref.read(groupsProvider.notifier).retry(id));
+                      }
+                    },
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('إعادة المحاولة'),
                   ),
                 ],
               ),
+            ),
+          _Reactions(
+            item: item,
+            snap: ref.watch(groupsProvider).snap,
+            me: ref.watch(groupsRemoteProvider)?.myId,
+          ),
+          // آخر 3 تعليقات (الجديد يبان على طول)، والباقي بلمسة.
+          for (final cm in comments.skip(
+            comments.length > 3 ? comments.length - 3 : 0,
+          ))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '${group.nameOf(cm.by)}: ',
+                      style: T.meta.copyWith(
+                        color: c.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    TextSpan(text: cm.text),
+                    if (st.sending[cm.id] != null)
+                      TextSpan(
+                        text: st.sending[cm.id] == SendState.failed
+                            ? '  ! ما وصل'
+                            : '  ◷',
+                        style: T.micro.copyWith(
+                          color: st.sending[cm.id] == SendState.failed
+                              ? c.coral
+                              : c.muted,
+                        ),
+                      ),
+                  ],
+                ),
+                style: T.meta.copyWith(color: c.ink2),
+              ),
+            ),
+          if (comments.length > 3)
+            TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: c.accent,
+                textStyle: T.micro,
+                minimumSize: const Size(0, 28),
+              ),
+              onPressed: () => _allComments(context, group, comments),
+              child: Text(nums('كل التعليقات (${comments.length})')),
+            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: c.muted,
+                  textStyle: T.micro,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 32),
+                ),
+                onPressed: () => _askComment(context, ref, item),
+                icon: const Icon(Icons.mode_comment_outlined, size: 14),
+                label: const Text('علّق'),
+              ),
+              IconButton(
+                tooltip: 'خيارات البطاقة',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => showCardMenu(context, ref, item, group),
+                icon: Icon(Icons.more_horiz, size: 18, color: c.muted),
+              ),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
@@ -987,61 +1162,21 @@ Future<void> _allComments(
   },
 );
 
-/// «+» تحت: كل اللي تقدر تشاركه في هالمجموعة.
-class _Composer extends ConsumerWidget {
-  const _Composer({required this.group});
-  final Group group;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: c.page,
-        border: Border(top: BorderSide(color: c.line)),
-      ),
-      child: Row(
-        children: [
-          IconButton.filled(
-            tooltip: 'شارك',
-            onPressed: () => showShareActions(context, ref, group),
-            icon: const Icon(Icons.add_rounded),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () => showShareActions(context, ref, group),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: c.sunk,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  'شارك شي مع «${group.name}»…',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: T.meta.copyWith(color: c.muted),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// «وش تبغى تشارك؟»: الأنواع اللي فعّلتها المجموعة.
+/// «وش تضيف؟»: الأكثر استعمالًا أول، والتصويت العام وجدول الأدوار آخر شي.
 Future<void> showShareActions(
   BuildContext context,
   WidgetRef ref,
   Group g,
 ) async {
+  final event = g.kind == GroupKind.home ? 'مناسبة' : 'طلعة أو مناسبة';
+  final rows = <(GroupFeature, String, String)>[
+    (GroupFeature.request, 'طلب', 'لشخص محدد أو لأي أحد'),
+    (GroupFeature.shop, 'قائمة', 'مقاضي سريعة أو جدول أسعار'),
+    (GroupFeature.challenge, 'تحدي', 'نتشجّع سوا أو نتنافس'),
+    (GroupFeature.event, event, 'موعد محدد، أو نصوّت على الوقت'),
+    (GroupFeature.poll, 'تصويت عام', 'سؤال وخيارات'),
+    (GroupFeature.rota, 'جدول أدوار', 'مين عليه الدور كل يوم'),
+  ];
   final pick = await showAppSheet<GroupFeature?>(
     context: context,
     useRootNavigator: true,
@@ -1049,28 +1184,26 @@ Future<void> showShareActions(
     builder: (ctx) {
       final c = ctx.c;
       return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SheetHeader('وش تبغى تشارك؟'),
-              OptionGrid(
-                columns: 3,
-                children: [
-                  for (final f in GroupFeature.values)
-                    if (g.has(f))
-                      OptionTile(
-                        label: _actionLabel(f, g),
-                        icon: featureIcon(f),
-                        selected: false,
-                        onTap: () => Navigator.pop(ctx, f),
-                      ),
+              SheetHeader('أضف للمجموعة', subtitle: g.name),
+              for (final (f, title, sub) in rows)
+                if (g.has(f)) ...[
+                  if (f == GroupFeature.poll ||
+                      (f == GroupFeature.rota && !g.has(GroupFeature.poll)))
+                    Divider(height: 16, color: c.line),
+                  _AddRow(
+                    icon: featureIcon(f),
+                    title: title,
+                    sub: sub,
+                    onTap: () => Navigator.pop(ctx, f),
+                  ),
                 ],
-              ),
-              if (g.on.length < GroupFeature.values.length) ...[
-                const SizedBox(height: 10),
+              if (g.on.length < GroupFeature.values.length)
                 TextButton.icon(
                   onPressed: () {
                     Navigator.pop(ctx);
@@ -1079,7 +1212,6 @@ Future<void> showShareActions(
                   icon: Icon(Icons.tune, color: c.accent),
                   label: const Text('أضف أقسام ثانية للمجموعة'),
                 ),
-              ],
             ],
           ),
         ),
@@ -1089,136 +1221,17 @@ Future<void> showShareActions(
   if (pick == null || !context.mounted) return;
   switch (pick) {
     case GroupFeature.request:
+      await openRequestForm(context, ref, groupId: g.id);
     case GroupFeature.shop:
-      await showQuickAdd(context, ref, g, pick);
+      await showNewListSheet(context, ref, g);
     case GroupFeature.event:
       pushPage(context, _EventForm(group: g));
     case GroupFeature.challenge:
-      pushPage(context, _ChallengesPage(groupId: g.id));
+      pushPage(context, NewGroupChallengePage(groupId: g.id));
     case GroupFeature.poll:
       pushPage(context, _PollForm(group: g));
     case GroupFeature.rota:
       pushPage(context, _RotaForm(group: g));
-  }
-}
-
-String _actionLabel(GroupFeature f, Group g) => switch (f) {
-  GroupFeature.request => 'طلب',
-  GroupFeature.shop => 'مقاضي',
-  GroupFeature.event => g.kind == GroupKind.home ? 'مناسبة' : 'طلعة أو مناسبة',
-  GroupFeature.challenge => 'تحدي',
-  GroupFeature.poll => 'تصويت',
-  GroupFeature.rota => 'جدول أدوار',
-};
-
-/// المقاضي كلها بطاقة وحدة: كم باقي، وأول كم غرض.
-class _ShopSummary extends StatelessWidget {
-  const _ShopSummary({required this.group, required this.snap});
-  final Group group;
-  final GroupsSnapshot snap;
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final all = snap.of(group.id, SharedKind.shop);
-    final left = all.where((i) => !i.done).toList();
-    final bought = all.length - left.length;
-    return MCard(
-      onTap: () => pushPage(
-        context,
-        SharedListPage(groupId: group.id, feature: GroupFeature.shop),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.shopping_cart_outlined, color: c.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  left.isEmpty
-                      ? 'المقاضي · كله انشرى ✓'
-                      : nums(
-                          'المقاضي · ${countOf(left.length, 'غرض', 'أغراض', two: 'غرضين')}',
-                        ),
-                  style: T.cardTitle,
-                ),
-              ),
-              const EnterChevron(),
-            ],
-          ),
-          if (left.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            // صفوف بلاطات متساوية (بدون GridView عشان ما يصير تمرير داخل
-            // تمرير المحادثة).
-            for (var r = 0; r < (left.length.clamp(0, 8) + 3) ~/ 4; r++)
-              Padding(
-                padding: EdgeInsets.only(top: r == 0 ? 0 : 6),
-                child: Row(
-                  children: [
-                    for (var k = 0; k < 4; k++) ...[
-                      if (k > 0) const SizedBox(width: 6),
-                      Expanded(
-                        child: r * 4 + k < left.length.clamp(0, 8)
-                            ? _ShopTile(text: left[r * 4 + k].text)
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-          ],
-          if (left.length > 8 || bought > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                nums(
-                  [
-                    if (left.length > 8) '+ ${left.length - 8} ثانية',
-                    if (bought > 0) 'انشرى $bought',
-                  ].join(' · '),
-                ),
-                style: T.micro.copyWith(color: c.muted),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// بلاطة غرض ملوّنة بلون قسمه.
-class _ShopTile extends StatelessWidget {
-  const _ShopTile({required this.text});
-  final String text;
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final (ic, col) = shopLook(text, c);
-    return Container(
-      height: 62,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: col,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(ic, size: 20, color: Colors.white),
-          const SizedBox(height: 2),
-          Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: T.micro.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -2034,126 +2047,6 @@ class GroupAvatar extends ConsumerWidget {
       child: bytes != null
           ? Image.memory(bytes, fit: BoxFit.cover)
           : Icon(groupIcon(group), size: size * .5, color: c.accent),
-    );
-  }
-}
-
-/// الطلبات المفتوحة مثبتة فوق المحادثة: تبان على طول، وتنطوي لو تبي.
-class _OpenRequests extends ConsumerStatefulWidget {
-  const _OpenRequests({
-    required this.group,
-    required this.snap,
-    required this.me,
-  });
-  final Group group;
-  final GroupsSnapshot snap;
-  final String? me;
-  @override
-  ConsumerState<_OpenRequests> createState() => _OpenRequestsState();
-}
-
-class _OpenRequestsState extends ConsumerState<_OpenRequests> {
-  var _folded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final ctrl = ref.read(groupsProvider.notifier);
-    final open = widget.snap
-        .of(widget.group.id, SharedKind.request)
-        .where((i) => !i.done)
-        .toList();
-    if (open.isEmpty) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-      padding: const EdgeInsets.fromLTRB(12, 4, 4, 6),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(R.md),
-        border: Border.all(color: c.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.checklist_rounded, size: 18, color: c.accent),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  nums('الطلبات المفتوحة (${open.length})'),
-                  style: T.label,
-                ),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: c.muted,
-                  textStyle: T.micro,
-                ),
-                onPressed: () => setState(() => _folded = !_folded),
-                child: Text(_folded ? 'اعرضها' : 'إخفاء'),
-              ),
-            ],
-          ),
-          if (!_folded)
-            for (final i in open.take(6))
-              InkWell(
-                onTap: () => openSharedItem(context, ref, i.groupId, i.id),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    children: [
-                      Checkbox(
-                        value: false,
-                        visualDensity: VisualDensity.compact,
-                        onChanged: (_) => ctrl.setDone(i, true),
-                      ),
-                      Expanded(
-                        child: Text(
-                          i.text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: T.body,
-                        ),
-                      ),
-                      _whoPill(c, i),
-                      const SizedBox(width: 8),
-                    ],
-                  ),
-                ),
-              ),
-          if (!_folded && open.length > 6)
-            Padding(
-              padding: const EdgeInsets.only(right: 12, bottom: 2),
-              child: Text(
-                nums('و${open.length - 6} ثانية تحت'),
-                style: T.micro.copyWith(color: c.muted),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _whoPill(MColors c, SharedItem i) {
-    final ctrl = ref.read(groupsProvider.notifier);
-    final who = ctrl.claimerOf(i, widget.snap) ?? i.to;
-    final (label, fg, bg) = who == null
-        ? ('بانتظار أحد', c.accent, c.accentSoft)
-        : who == widget.me
-        ? ('عليك', c.amber, c.amberSoft)
-        : (widget.group.nameOf(who), c.water, c.waterSoft);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        label,
-        style: T.micro.copyWith(color: fg, fontWeight: FontWeight.w700),
-      ),
     );
   }
 }
