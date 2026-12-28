@@ -240,7 +240,11 @@ class _ListCard extends StatelessWidget {
             Divider(height: 14, color: c.line),
             _TotalLine(
               rows: _rowsOf(l.all),
-              prefix: l.total > 3 ? '+ ${l.total - 3} · ' : '',
+              prefix: l.total <= 3
+                  ? ''
+                  : l.total == 4
+                  ? '+ غرض ثاني · '
+                  : '+ ${countOf(l.total - 3, 'غرض', 'أغراض', two: 'غرضين')} · ',
             ),
           ] else ...[
             Text(
