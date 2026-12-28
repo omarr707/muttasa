@@ -105,6 +105,9 @@ const _step = 5;
 /// مفاتيح «وصلت» و«طلعت» للدوام المرن (تعديلات اليوم).
 const workArriveKey = 'work#arrive';
 
+/// «أخّر نوم الليلة»: تجاوز ليوم السهرة (start = وقت الاختيار).
+const lateNightKey = 'late#ok';
+
 /// تعديل الصيام المتقطع ليوم: off = بدون صيام، start = بداية الأكل.
 const fastingKey = 'fasting';
 const workLeaveKey = 'work#leave';
@@ -249,9 +252,32 @@ class ScheduleEngine {
     return (s, end);
   }
 
+  /// السهرة المطبّقة: المناسبة أو الموعد لمرة وحدة يأخّر النوم المعروض بس
+  /// لو اخترت «أخّر نوم الليلة» ([lateNightKey] في ذاك اليوم). اللي صار
+  /// فعلًا («صار شي») وخرجة الأصحاب الثابتة يأخّرونه لحالهم.
+  /// غير كذا يبقى نومك كما هو ويطلع تنبيه تعارض ([lateConflictOn]).
+  /// (umar 2026-12-28)
+  ({int bed, int end, String title})? lateNightOn(Day d) {
+    final opted = _override(d, lateNightKey);
+    if (opted != null && !opted.off) return _lateNight(d);
+    return _lateNight(d, suddenOnly: true);
+  }
+
+  /// شي مخطط يعدّي وقت نومك وما اخترت تأخير النوم: للتنبيه بس.
+  ({int bed, int end, String title})? lateConflictOn(Day d) {
+    final applied = lateNightOn(d);
+    final all = _lateNight(d);
+    if (all == null) return null;
+    if (applied != null && applied.end >= all.end) return null;
+    return all;
+  }
+
   /// السهرة: مناسبة أو طلعة أو مشوار يعدّي موعد النوم، فالنوم بعده.
   /// لو تخلص قريب من الفجر: تصلي الفجر وتنام.
-  ({int bed, int end, String title})? lateNightOn(Day d) {
+  ({int bed, int end, String title})? _lateNight(
+    Day d, {
+    bool suddenOnly = false,
+  }) {
     final base = _baseBedOn(d);
     int? end;
     String? title;
@@ -271,6 +297,7 @@ class ScheduleEngine {
         continue;
       }
       if (_override(d, o.itemKey)?.off == true) continue;
+      if (suddenOnly && !(o.note ?? '').startsWith('sudden')) continue;
       consider(o.start!, o.start! + o.duration, o.title);
     }
     for (final o in input.contacts.outings) {

@@ -64,7 +64,16 @@ String awakeKey(Day night) => 'sleep.awake.${night.key}';
   // النوم التلقائي: داخل فترة نوم مخططة وما سجّل شي ولا قال «لسّا صاحي».
   // الفترات من المحرك: نوم الليل، نوم النهار بعد الوردية، أو فترتين.
   final plan = get(dayPlanProvider(today));
-  bool free(Day n, SleepLog? log) => log == null && meta[awakeKey(n)] == null;
+  // مناسبة تعدّي وقت النوم وما اخترت «أخّر نوم الليلة»: نومك المعروض كما
+  // هو، بس ما ندخل وضع النوم لحاله وأنت فيها.
+  final engine = get(engineProvider);
+  final lateToday = engine.lateConflictOn(today);
+  final lateYday = engine.lateConflictOn(today.prev);
+  final inLate =
+      (lateToday != null && now < lateToday.end) ||
+      (lateYday != null && now + minutesPerDay < lateYday.end);
+  bool free(Day n, SleepLog? log) =>
+      log == null && meta[awakeKey(n)] == null && !inLate;
   final early = plan.busy
       .where((b) => b.kind == BusyKind.sleep && b.span.start < plan.wake)
       .where((b) => b.span.start <= now && now < b.span.end)
