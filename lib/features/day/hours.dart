@@ -31,10 +31,21 @@ List<Widget> gapRows({
   required bool open,
   required VoidCallback onOpen,
   void Function(int from, int to)? onSuggest,
+  void Function(int from, int to)? onAdd,
+  Span? free,
 }) {
-  if (to - from < 30) return const [];
   final hours = <int>[for (var m = ((from ~/ 60) + 1) * 60; m < to; m += 60) m];
-  if (hours.isEmpty) return const [];
+  // الفراغ نفسه يتلمس: «+ أضف هنا» حتى لو قصير بين نشاطين. [free] هو
+  // الفراغ الحقيقي من الجدول (سطور التذكير ما تقسمه)، ويطلع مرة وحدة.
+  final add = onAdd == null || free == null
+      ? null
+      : GapAdd(
+          from: free.start,
+          to: free.end,
+          onTap: () => onAdd(free.start, free.end),
+        );
+  if (to - from < 15) return [?add];
+  if (hours.isEmpty || to - from < 30) return [?add];
   if (fold && !open && to - from > foldAfterMinutes) {
     return [
       FoldGap(
@@ -42,20 +53,179 @@ List<Widget> gapRows({
         to: to,
         onTap: onOpen,
         onSuggest: onSuggest == null ? null : () => onSuggest(from, to),
+        onAdd: onAdd == null ? null : () => onAdd(from, to),
       ),
     ];
   }
-  return [for (final m in hours) HourTick(minute: m)];
+  // لمسة على ساعة فاضية: «أضف في هذا الوقت» بالساعة نفسها.
+  return [
+    ?add,
+    for (final m in hours)
+      HourTick(
+        minute: m,
+        onTap: onAdd == null ? null : () => onAdd(m, m + 60 < to ? m + 60 : to),
+      ),
+  ];
+}
+
+/// سطر الفراغ المفتوح: «فاضي 9:00 – 10:10 م · + أضف هنا».
+class GapAdd extends StatelessWidget {
+  const GapAdd({
+    super.key,
+    required this.from,
+    required this.to,
+    required this.onTap,
+  });
+  final int from;
+  final int to;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      button: true,
+      label: nums('أضف هنا، فاضي ${fmtRange(from, to % minutesPerDay)}'),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(18, 6, 0, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  nums(
+                    'فاضي ${fmtRange(from, to % minutesPerDay)} · ${fmtDurShort(to - from)}',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.micro.copyWith(
+                    color: c.muted,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ),
+              Icon(Icons.add, size: 15, color: c.accent),
+              const SizedBox(width: 2),
+              Text(
+                'أضف هنا',
+                style: T.micro.copyWith(
+                  color: c.accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// النوم المخطط (أو الفعلي) بطاقة وحدة: من وقت النوم للصحيان. اللمسة
+/// تطوي القسم، و«أضف هنا» يضيف داخل النوم بعد ما يبيّن التعارض.
+class SleepBlock extends StatelessWidget {
+  const SleepBlock({
+    super.key,
+    required this.from,
+    required this.to,
+    required this.minutes,
+    required this.onTap,
+    this.onAdd,
+  });
+  final int from;
+  final int to;
+  final int minutes;
+  final VoidCallback onTap;
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 4, 0, 4),
+      child: Material(
+        color: c.sunk,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(
+              children: [
+                Icon(Icons.bedtime_outlined, size: 18, color: c.ink2),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        nums('نوم ${fmtTime(from)} – ${fmtTime(to)}'),
+                        style: T.label.copyWith(color: c.ink),
+                      ),
+                      Text(
+                        nums(
+                          '${fmtDurShort(minutes)} · تصحى ${fmtTime(to % minutesPerDay)}',
+                        ),
+                        style: T.micro.copyWith(
+                          color: c.muted,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (onAdd != null)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.accent,
+                      visualDensity: VisualDensity.compact,
+                      textStyle: T.micro.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: onAdd,
+                    icon: const Icon(Icons.add, size: 15),
+                    label: const Text('أضف هنا'),
+                  ),
+                Icon(Icons.expand_less, size: 18, color: c.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// ساعة فاضية: الوقت وخط رفيع (أو شريط مظلل وقت النوم).
 class HourTick extends StatelessWidget {
-  const HourTick({super.key, required this.minute, this.asleep = false});
+  const HourTick({
+    super.key,
+    required this.minute,
+    this.asleep = false,
+    this.onTap,
+  });
   final int minute;
   final bool asleep;
 
+  /// الفراغ الحقيقي يتلمس (النوم لا).
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
+    final row = _row(context);
+    if (onTap == null || asleep) return row;
+    return Semantics(
+      button: true,
+      label: 'أضف في ${fmtTime(minute)}',
+      child: InkWell(onTap: onTap, child: row),
+    );
+  }
+
+  Widget _row(BuildContext context) {
     final c = context.c;
     return SizedBox(
       height: 28,
@@ -115,10 +285,14 @@ class FoldGap extends StatelessWidget {
     required this.to,
     required this.onTap,
     this.onSuggest,
+    this.onAdd,
   });
   final int from;
   final int to;
   final VoidCallback onTap;
+
+  /// «أضف»: يفتح «أضف في هذا الوقت» بهالفراغ.
+  final VoidCallback? onAdd;
 
   /// «اقترح»: يفتح «وقت متاح» لهالفراغ.
   final VoidCallback? onSuggest;
@@ -160,6 +334,26 @@ class FoldGap extends StatelessWidget {
                       ),
                       child: Text(
                         'اقترح',
+                        style: T.micro.copyWith(
+                          color: c.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (onAdd != null) ...[
+                  InkWell(
+                    onTap: onAdd,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        '+ أضف هنا',
                         style: T.micro.copyWith(
                           color: c.accent,
                           fontWeight: FontWeight.w700,
@@ -232,11 +426,15 @@ class NightSection extends ConsumerWidget {
     required this.open,
     required this.onToggle,
     this.hereKey,
+    this.onAdd,
   });
   final DayPlan plan;
   final bool? open;
   final VoidCallback onToggle;
   final GlobalKey? hereKey;
+
+  /// «أضف هنا»: [sleep] = داخل وقت النوم المخطط (يسأل قبل).
+  final void Function(int from, int to, {bool sleep})? onAdd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -367,10 +565,58 @@ class NightSection extends ConsumerWidget {
       );
     }
 
+    // النوم بطاقة وحدة (وقت النوم والصحيان)، والساعات الصاحية تتلمس.
     final rows = <(int, Widget)>[];
-    for (var m = 0; m < wake; m += 60) {
-      rows.add((m, HourTick(minute: m, asleep: asleepAt(m))));
+    int? run;
+    void closeRun(int end) {
+      final a = run!;
+      run = null;
+      int from;
+      int to;
+      if (actualFrom != null) {
+        from = actualFrom;
+        to = actualTo ?? wake;
+      } else {
+        final sp =
+            spans.where((sp) => sp.end > a && sp.start < end).firstOrNull ??
+            Span(a, end);
+        // «لسّا صاحي»: النوم يبدأ من أول ساعة ما سهرتها.
+        from = a > sp.start ? a : sp.start;
+        to = sp.end;
+      }
+      final shown = spans.isNotEmpty && actualFrom == null && from == lateBed
+          ? prev.bedtime % minutesPerDay
+          : from;
+      rows.add((
+        a,
+        SleepBlock(
+          from: shown,
+          to: to,
+          minutes: to - from + (shown > from ? minutesPerDay - shown : 0),
+          onTap: onToggle,
+          onAdd: onAdd == null ? null : () => onAdd!(from, to, sleep: true),
+        ),
+      ));
     }
+
+    for (var m = 0; m < wake; m += 60) {
+      if (asleepAt(m)) {
+        run ??= m;
+        continue;
+      }
+      if (run != null) closeRun(m);
+      final end = m + 60 < wake ? m + 60 : wake;
+      rows.add((
+        m,
+        HourTick(
+          minute: m,
+          onTap: onAdd == null || (isToday && end <= now)
+              ? null
+              : () => onAdd!(isToday && m < now ? now : m, end),
+        ),
+      ));
+    }
+    if (run != null) closeRun(wake);
     for (final i in early) {
       rows.add((
         i.start,
@@ -389,10 +635,18 @@ class NightSection extends ConsumerWidget {
         now,
         KeyedSubtree(
           key: hereKey,
-          child: HereLine(
-            now: now,
-            free: nextStart == null ? null : nextStart - now,
-          ),
+          // داخل النوم المخطط ما هو «فاضي»: النوم مو فراغ للاقتراحات.
+          child: spans.any((sp) => now >= sp.start && now < sp.end)
+              ? HereLine(
+                  now: now,
+                  note: nums(
+                    'وقت نومك · تصحى ${fmtTime(wake % minutesPerDay)}',
+                  ),
+                )
+              : HereLine(
+                  now: now,
+                  free: nextStart == null ? null : nextStart - now,
+                ),
         ),
       ));
     }

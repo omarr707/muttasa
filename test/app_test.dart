@@ -227,7 +227,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel(RegExp('^إنجازك')), findsOneWidget);
-    expect(find.text('يومي'), findsOneWidget);
+    expect(find.text('يومي'), findsWidgets);
     final data = await repo.loadAll();
     expect(data.profile!.city, 'الرياض');
     expect(

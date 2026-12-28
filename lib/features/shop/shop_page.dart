@@ -10,6 +10,7 @@ import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
+import '../home/sharing_page.dart' show shareMyList;
 import '../settings/plus_page.dart' show FreeLimit, withinFreeLimit;
 import '../settings/settings_screen.dart' show SettingsPage;
 import 'shop_model.dart';
@@ -616,6 +617,11 @@ class _ShopListPageState extends ConsumerState<ShopListPage> {
       appBar: AppBar(
         title: Text(l.title),
         actions: [
+          IconButton(
+            tooltip: 'شاركها مع مجموعة',
+            icon: const Icon(Icons.ios_share),
+            onPressed: () => shareMyList(context, ref, l),
+          ),
           IconButton(
             tooltip: 'إعدادات القائمة',
             icon: const Icon(Icons.tune),

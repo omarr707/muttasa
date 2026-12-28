@@ -1130,6 +1130,63 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
         return;
       }
     }
+    // طلعة/زيارة مخططة وقتها الحين (مثل طلعة 8:00–10:00): نسأل لو هي نفسها
+    // بدل ما تطلع بطاقتين ويتلخبط اليوم.
+    if ({'outing', 'visit', 'fun', 'guests'}.contains(t.$1)) {
+      final plan = ref.read(dayPlanProvider(today));
+      final same = plan.items
+          .where(
+            (i) =>
+                i.kind == ItemKind.event &&
+                i.oneOffId != null &&
+                !i.isDoneLike &&
+                i.start <= from + 30 &&
+                i.end >= from - 15,
+          )
+          .where((i) {
+            final o = ref
+                .read(appDataProvider)
+                .oneOffs
+                .where((x) => x.id == i.oneOffId)
+                .firstOrNull;
+            return o != null && !(o.note ?? '').startsWith('sudden');
+          })
+          .firstOrNull;
+      if (same != null) {
+        final link = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            content: Text(
+              nums(
+                'عندك «${same.title}» ${fmtRange(same.start, same.end % minutesPerDay)}. هذي هي نفسها؟',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('لا، شي ثاني'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('إي، هي نفسها'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || link == null) return;
+        if (link) {
+          await ctrl.markDone(today, same, at: from);
+          if (!mounted) return;
+          Navigator.pop(context);
+          undoToast(
+            context,
+            snap,
+            'سجّلنا «${same.title}» من ${fmtTime(from)}',
+          );
+          return;
+        }
+      }
+    }
     final o = OneOff(
       id: newId(),
       kind: OneOffKind.event,

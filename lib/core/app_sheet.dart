@@ -27,6 +27,8 @@ Future<V?> showAppSheet<V>({
     shape: shape,
     constraints: constraints,
     showDragHandle: false,
+    // النافذة الطويلة ما تطلع فوق شريط الجوال (كان ✕ تحت الساعة).
+    useSafeArea: true,
     builder: (ctx) =>
         SheetFrame(handle: showDragHandle ?? true, child: builder(ctx)),
   );

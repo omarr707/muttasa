@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'calendar_page.dart';
 import 'announce_card.dart';
 import 'dart:async';
@@ -19,7 +20,6 @@ import '../../core/burst.dart';
 import '../../core/widgets.dart';
 import '../../services/notifications.dart' show NotificationService;
 import '../search/search_page.dart' show openSearch;
-import '../home/sharing_page.dart' show openSharing;
 import '../settings/people_bulk.dart' show openAddPeople;
 import '../../state/providers.dart';
 import '../goals/quit_screens.dart';
@@ -76,6 +76,19 @@ class DayScreen extends ConsumerStatefulWidget {
 }
 
 class _DayScreenState extends ConsumerState<DayScreen> {
+  /// «الشهر»: التقويم مكان قائمة اليوم.
+  var _monthView = false;
+
+  /// من التقويم: يروح ليومه ويوقف على الحدث نفسه.
+  void _openFromCalendar(CalEntry e) {
+    ref.read(selectedDayProvider.notifier).set(e.date);
+    setState(() => _monthView = false);
+    final key = e.dayKey;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollTo(key, tries: 1),
+    );
+  }
+
   _Filter _filter = _Filter.all;
 
   /// الفراغات الطويلة اللي فتحتها (بدقيقة بدايتها).
@@ -274,6 +287,53 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
   /// يمرّر للعنصر [key] (عنصر الإشعار)، أو للعنصر اللي عليه «الحين»
   /// بحيث يكون في ثلث الشاشة الأعلى.
+  /// «أضف هنا» في قسم الليل. داخل النوم المخطط: نبيّن التعارض وأنت تقرر.
+  Future<void> _addInNight(Day date, int a, int b, bool sleep) async {
+    final now = ref.read(nowMinuteProvider);
+    final isToday = date == ref.read(todayProvider);
+    final at = isToday && a < now ? ((now + 4) ~/ 5) * 5 : a;
+    if (b - at < 10) return;
+    if (sleep) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('هذا وقت نومك'),
+          content: Text(
+            nums(
+              'نومك المخطط لين ${fmtTime(b % minutesPerDay)}. اللي تضيفه هنا بيتعارض مع نومك، والقرار لك.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('رجوع'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('أضف رغم التعارض'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    if (!mounted) return;
+    await showAddSheet(
+      context,
+      ref,
+      date,
+      start: at,
+      end: sleep ? at + 30 : (b - at > 60 ? at + 60 : b),
+    );
+  }
+
+  /// «العودة لليوم»: يحدد اليوم وينزل للحين في الجدول.
+  void _backToToday() {
+    ref.read(selectedDayProvider.notifier).set(ref.read(todayProvider));
+    setState(() => _monthView = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(null));
+  }
+
   void _scrollTo(String? key, {int tries = 0}) {
     if (!mounted) return;
     final today = ref.read(todayProvider);
@@ -415,14 +475,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            if (isToday)
+            if (isToday && !_monthView)
               SuddenFab(
                 compact: _scrolling,
                 onTap: () => showSuddenSheet(context, ref),
               ),
             const Spacer(),
             // «ارجع للحين» بين الزرين تحت، عشان ما تغطي البطاقات.
-            if (isToday && !_grid && _awayFromNow) ...[
+            if (isToday && !_grid && !_monthView && _awayFromNow) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: FilledButton.icon(
@@ -441,7 +501,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               const Spacer(),
             ],
             _Fabs(
-              onAdd: () => showAddSheet(context, ref, date),
+              onAdd: () => _monthView
+                  ? showCalendarAdd(context, ref, date)
+                  : showAddSheet(context, ref, date),
               onRearrange: null,
             ),
           ],
@@ -519,19 +581,6 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                               ],
                             ),
                           ),
-                          _TopIcon(
-                            tooltip: 'مواعيدي',
-                            onPressed: () => openCalendar(context),
-                            icon: Icon(
-                              Icons.calendar_month_outlined,
-                              color: c.accent,
-                            ),
-                          ),
-                          _TopIcon(
-                            tooltip: 'مشاركة',
-                            onPressed: () => openSharing(context),
-                            icon: Icon(Icons.group_outlined, color: c.accent),
-                          ),
                           if (!date.isBefore(today))
                             _TopIcon(
                               tooltip: 'رتّب أو خفّف يومي',
@@ -551,268 +600,327 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                       ),
                     ),
                   ),
-                  SliverToBoxAdapter(
-                    child: _DayNav(date: date, today: today),
-                  ),
-                  SliverToBoxAdapter(
-                    child: _WeekStrip(
-                      selected: date,
-                      engine: engine,
-                      today: today,
-                    ),
-                  ),
+                  // «اليوم | الشهر»: التقويم داخل يومي (umar 2026-12-25).
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border(bottom: BorderSide(color: c.line)),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                      child: Segmented<bool>(
+                        values: const [false, true],
+                        labels: const ['يومي', 'الشهر'],
+                        selected: _monthView,
+                        onChanged: (v) => setState(() => _monthView = v),
+                      ),
+                    ),
+                  ),
+                  if (_monthView)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 140),
+                        child: CalendarView(
+                          onOpen: _openFromCalendar,
+                          onSelect: (d) =>
+                              ref.read(selectedDayProvider.notifier).set(d),
                         ),
-                        child: Row(
-                          children: [
-                            TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor: c.ink2,
-                                textStyle: T.label.copyWith(fontSize: 12.5),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              onPressed: () => context.push('/lists'),
-                              icon: const Icon(Icons.checklist, size: 18),
-                              label: const Text('قوائمي'),
-                            ),
-                            const Spacer(),
-                            // «كل الساعات» / «اطوِ الفاضي»: نتذكّر اختيارك.
-                            if (!_grid)
+                      ),
+                    )
+                  else ...[
+                    SliverToBoxAdapter(
+                      child: _DayNav(date: date, today: today),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _WeekStrip(
+                        selected: date,
+                        engine: engine,
+                        today: today,
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            border: Border(bottom: BorderSide(color: c.line)),
+                          ),
+                          child: Row(
+                            children: [
                               TextButton.icon(
                                 style: TextButton.styleFrom(
-                                  foregroundColor: fold ? c.ink2 : c.accent,
+                                  foregroundColor: c.ink2,
                                   textStyle: T.label.copyWith(fontSize: 12.5),
                                   visualDensity: VisualDensity.compact,
                                 ),
-                                onPressed: () {
-                                  setState(_openGaps.clear);
-                                  ref
-                                      .read(appDataProvider.notifier)
-                                      .setMeta(
-                                        hoursMetaKey,
-                                        fold ? 'all' : 'fold',
-                                      );
-                                },
-                                icon: Icon(
-                                  fold ? Icons.unfold_more : Icons.unfold_less,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  fold ? 'كل الساعات' : 'اطوِ الفاضي',
-                                ),
+                                onPressed: () => context.push('/lists'),
+                                icon: const Icon(Icons.checklist, size: 18),
+                                label: const Text('قوائمي'),
                               ),
-                            IconButton(
-                              tooltip: 'بحث',
-                              visualDensity: VisualDensity.compact,
-                              color: c.ink2,
-                              onPressed: () => openSearch(context),
-                              icon: const Icon(Icons.search, size: 20),
-                            ),
-                            IconButton(
-                              tooltip: _grid ? 'قائمة' : 'رتّب يومي',
-                              visualDensity: VisualDensity.compact,
-                              color: _grid ? c.accent : c.ink2,
-                              onPressed: () => setState(() => _grid = !_grid),
-                              icon: Icon(
-                                _grid
-                                    ? Icons.view_agenda_outlined
-                                    : Icons.grid_view,
-                                size: 20,
-                              ),
-                            ),
-                            if (!_grid)
-                              IconButton(
-                                tooltip: _filter == _Filter.all
-                                    ? 'المنجزة بس'
-                                    : 'الكل',
-                                visualDensity: VisualDensity.compact,
-                                color: _filter == _Filter.all
-                                    ? c.ink2
-                                    : c.accent,
-                                onPressed: () => setState(
-                                  () => _filter = _filter == _Filter.all
-                                      ? _Filter.done
-                                      : _Filter.all,
-                                ),
-                                icon: const Icon(Icons.filter_list, size: 20),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  ...[
-                    // الحالة الفعلية («نوم مؤقت · صحيت») وسطر «بعد كذا: …»
-                    // ثابتين فوق وأنت تنزل في اليوم.
-                    if (isToday)
-                      PinnedHeaderSliver(
-                        child: ColoredBox(
-                          color: c.page,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                SleepBanner(
-                                  fallback: FriendLine(
-                                    plan: plan,
-                                    now: now,
-                                    waiting: missed.length,
-                                    onReview: () =>
-                                        showMissedSheet(context, ref, date),
-                                    onOpen: (i) =>
-                                        showItemSheet(context, ref, i, date),
-                                    onEnded: (i) =>
-                                        showItemSheet(context, ref, i, date),
-                                    onDone: (i) => ref
-                                        .read(appDataProvider.notifier)
-                                        .markDone(date, i),
-                                    onLater: (i) => ref
-                                        .read(appDataProvider.notifier)
-                                        .moveOnce(date, i, now + 15),
-                                    onFree: (from, m) => showFreeTimeSheet(
-                                      context,
-                                      ref,
-                                      date,
-                                      from: from,
-                                      minutes: m,
-                                    ),
-                                  ),
-                                ),
-                                // بطاقة الموسم فوق؟ سطر يذكّر بها.
-                                ValueListenableBuilder<bool>(
-                                  valueListenable: _seasonHidden,
-                                  builder: (context, hidden, _) => !hidden
-                                      ? const SizedBox.shrink()
-                                      : SeasonPeek(
-                                          date: date,
-                                          plan: plan,
-                                          onOpen: () => _scroll.animateTo(
-                                            0,
-                                            duration: const Duration(
-                                              milliseconds: 350,
-                                            ),
-                                            curve: Curves.easeOut,
-                                          ),
+                              const Spacer(),
+                              // تحكم واحد: «عرض كل الساعات» / «طي الفترات».
+                              // الطي يطوي الفراغات وساعات النوم اللي فتحتها
+                              // بيدك، حتى لو كانت فوق خارج الشاشة.
+                              if (!_grid)
+                                Builder(
+                                  builder: (_) {
+                                    final expanded =
+                                        !fold ||
+                                        _openGaps.isNotEmpty ||
+                                        _nightOpen == true;
+                                    return TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: expanded
+                                            ? c.accent
+                                            : c.ink2,
+                                        textStyle: T.label.copyWith(
+                                          fontSize: 12.5,
                                         ),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _openGaps.clear();
+                                          _nightOpen = expanded ? false : null;
+                                        });
+                                        ref
+                                            .read(appDataProvider.notifier)
+                                            .setMeta(
+                                              hoursMetaKey,
+                                              expanded ? 'fold' : 'all',
+                                            );
+                                      },
+                                      icon: Icon(
+                                        expanded
+                                            ? Icons.unfold_less
+                                            : Icons.unfold_more,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        expanded
+                                            ? 'طي الفترات'
+                                            : 'عرض كل الساعات',
+                                      ),
+                                    );
+                                  },
                                 ),
-                              ],
-                            ),
+                              IconButton(
+                                tooltip: 'بحث',
+                                visualDensity: VisualDensity.compact,
+                                color: c.ink2,
+                                onPressed: () => openSearch(context),
+                                icon: const Icon(Icons.search, size: 20),
+                              ),
+                              IconButton(
+                                tooltip: _grid ? 'قائمة' : 'رتّب يومي',
+                                visualDensity: VisualDensity.compact,
+                                color: _grid ? c.accent : c.ink2,
+                                onPressed: () => setState(() => _grid = !_grid),
+                                icon: Icon(
+                                  _grid
+                                      ? Icons.view_agenda_outlined
+                                      : Icons.grid_view,
+                                  size: 20,
+                                ),
+                              ),
+                              if (!_grid)
+                                IconButton(
+                                  tooltip: _filter == _Filter.all
+                                      ? 'المنجزة بس'
+                                      : 'الكل',
+                                  visualDensity: VisualDensity.compact,
+                                  color: _filter == _Filter.all
+                                      ? c.ink2
+                                      : c.accent,
+                                  onPressed: () => setState(
+                                    () => _filter = _filter == _Filter.all
+                                        ? _Filter.done
+                                        : _Filter.all,
+                                  ),
+                                  icon: const Icon(Icons.filter_list, size: 20),
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // أول تجربة: التلميحات الثلاث وإذن التنبيهات.
-                            if (isToday) ...[
-                              const AnnounceCards(),
-                              const FirstTipsCard(),
-                              const NotifPermissionCard(),
-                            ],
-                            // «صباح الخير» أول شي في اليوم (لين الظهر).
-                            if (isToday) const WakeCard(),
-                            if (!date.isAfter(today)) ...[
-                              const SizedBox(height: 8),
-                              _HabitChips(date: date, plan: plan),
-                              if (plan.rails.isNotEmpty)
-                                RailStrip(
-                                  rails: plan.rails,
-                                  now: isToday ? now : null,
-                                  date: date,
-                                  broke: fastBrokeAt(ref, date),
-                                ),
-                            ],
-                            SeasonCards(date: date, plan: plan),
-                            WorkArriveCard(date: date, plan: plan),
-                            DueListsCard(date: date),
-                            LinkedListsBlock(date: date, work: false),
-                            // اليوم: «راجع» في سطر الرفيق. الأيام الماضية: الشريط.
-                            if (missed.isNotEmpty && !isToday) ...[
-                              const SizedBox(height: 8),
-                              MissedBar(
-                                count: missed.length,
-                                when: missedWhen(missed, plan),
-                                onOpen: () =>
-                                    showMissedSheet(context, ref, date),
-                              ),
-                            ],
-                            _Banners(date: date, plan: plan, today: today),
-                            if (isToday) QuitCheckInCard(date: today.prev),
-                            QuitCheckInCard(date: date),
-                            if (isToday &&
-                                contacts.enabled &&
-                                noPeople &&
-                                !inviteHidden)
-                              const _ContactsInvite(),
-                            if (isToday && quitInvite) const _QuitInvite(),
-                          ],
-                        ),
-                      ),
                     ),
-                    if (_grid)
+                    ...[
+                      // الحالة الفعلية («نوم مؤقت · صحيت») وسطر «بعد كذا: …»
+                      // ثابتين فوق وأنت تنزل في اليوم.
+                      // تتصفّح يوم ثاني: التاريخ و«العودة لليوم» ثابتين فوق.
+                      if (!isToday)
+                        PinnedHeaderSliver(
+                          child: _BackToTodayBar(
+                            date: date,
+                            onBack: _backToToday,
+                          ),
+                        ),
+                      if (isToday)
+                        PinnedHeaderSliver(
+                          child: ColoredBox(
+                            color: c.page,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  LateNightBanner(date: date, top: false),
+                                  SleepBanner(
+                                    fallback: FriendLine(
+                                      plan: plan,
+                                      now: now,
+                                      waiting: missed.length,
+                                      onReview: () =>
+                                          showMissedSheet(context, ref, date),
+                                      onOpen: (i) =>
+                                          showItemSheet(context, ref, i, date),
+                                      onEnded: (i) =>
+                                          showItemSheet(context, ref, i, date),
+                                      onDone: (i) => ref
+                                          .read(appDataProvider.notifier)
+                                          .markDone(date, i),
+                                      onLater: (i) => ref
+                                          .read(appDataProvider.notifier)
+                                          .moveOnce(date, i, now + 15),
+                                      onFree: (from, m) => showFreeTimeSheet(
+                                        context,
+                                        ref,
+                                        date,
+                                        from: from,
+                                        minutes: m,
+                                      ),
+                                    ),
+                                  ),
+                                  // بطاقة الموسم فوق؟ سطر يذكّر بها.
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable: _seasonHidden,
+                                    builder: (context, hidden, _) => !hidden
+                                        ? const SizedBox.shrink()
+                                        : SeasonPeek(
+                                            date: date,
+                                            plan: plan,
+                                            onOpen: () => _scroll.animateTo(
+                                              0,
+                                              duration: const Duration(
+                                                milliseconds: 350,
+                                              ),
+                                              curve: Curves.easeOut,
+                                            ),
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       SliverToBoxAdapter(
-                        child: HourGrid(date: date, plan: plan),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 16, 8),
-                        // كل الصفوف مبنية (مو كسولة) عشان نقدر نمرّر للحين وين ما كان.
-                        sliver: SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (_filter == _Filter.all) ...[
-                                NightSection(
-                                  plan: plan,
-                                  open: _nightOpen,
-                                  hereKey: _nightHereKey,
-                                  onToggle: () => setState(
-                                    () => _nightOpen =
-                                        !(_nightOpen ??
-                                            (isToday && now < plan.wake)),
-                                  ),
-                                ),
-                                const DayPart(night: false),
+                              // أول تجربة: التلميحات الثلاث وإذن التنبيهات.
+                              if (isToday) ...[
+                                const AnnounceCards(),
+                                const FirstTipsCard(),
+                                const NotifPermissionCard(),
                               ],
-                              ..._timeline(
-                                context,
-                                plan,
-                                date,
-                                today,
-                                settings,
+                              // «صباح الخير» أول شي في اليوم (لين الظهر).
+                              if (isToday) const WakeCard(),
+                              if (!date.isAfter(today)) ...[
+                                const SizedBox(height: 8),
+                                _HabitChips(date: date, plan: plan),
+                                if (plan.rails.isNotEmpty)
+                                  RailStrip(
+                                    rails: plan.rails,
+                                    now: isToday ? now : null,
+                                    date: date,
+                                    broke: fastBrokeAt(ref, date),
+                                  ),
+                              ],
+                              SeasonCards(date: date, plan: plan),
+                              WorkArriveCard(date: date, plan: plan),
+                              DueListsCard(date: date),
+                              LinkedListsBlock(date: date, work: false),
+                              // اليوم: «راجع» في سطر الرفيق. الأيام الماضية: الشريط.
+                              if (missed.isNotEmpty && !isToday) ...[
+                                const SizedBox(height: 8),
+                                MissedBar(
+                                  count: missed.length,
+                                  when: missedWhen(missed, plan),
+                                  onOpen: () =>
+                                      showMissedSheet(context, ref, date),
+                                ),
+                              ],
+                              _Banners(date: date, plan: plan, today: today),
+                              if (isToday) QuitCheckInCard(date: today.prev),
+                              QuitCheckInCard(date: date),
+                              if (isToday &&
+                                  contacts.enabled &&
+                                  noPeople &&
+                                  !inviteHidden)
+                                const _ContactsInvite(),
+                              if (isToday && quitInvite) const _QuitInvite(),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_grid)
+                        SliverToBoxAdapter(
+                          child: HourGrid(date: date, plan: plan),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 16, 8),
+                          // كل الصفوف مبنية (مو كسولة) عشان نقدر نمرّر للحين وين ما كان.
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_filter == _Filter.all) ...[
+                                  NightSection(
+                                    plan: plan,
+                                    open: _nightOpen,
+                                    hereKey: _nightHereKey,
+                                    onAdd: date.isBefore(today)
+                                        ? null
+                                        : (a, b, {sleep = false}) =>
+                                              _addInNight(date, a, b, sleep),
+                                    onToggle: () => setState(
+                                      () => _nightOpen =
+                                          !(_nightOpen ??
+                                              (isToday && now < plan.wake)),
+                                    ),
+                                  ),
+                                  const DayPart(night: false),
+                                ],
+                                ..._timeline(
+                                  context,
+                                  plan,
+                                  date,
+                                  today,
+                                  settings,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                          child: Column(
+                            children: [
+                              NightEntry(plan: plan),
+                              const SizedBox(height: 12),
+                              TextButton(
+                                onPressed: () => ref
+                                    .read(selectedDayProvider.notifier)
+                                    .set(date.next),
+                                child: Text(
+                                  'عرض اليوم التالي · ${fmtDayLong(date.next)}',
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-                        child: Column(
-                          children: [
-                            NightEntry(plan: plan),
-                            const SizedBox(height: 12),
-                            TextButton(
-                              onPressed: () => ref
-                                  .read(selectedDayProvider.notifier)
-                                  .set(date.next),
-                              child: Text(
-                                'عرض اليوم التالي · ${fmtDayLong(date.next)}',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    ],
                   ],
                 ],
               ),
@@ -1350,8 +1458,15 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       _ => start,
     };
 
+    // الفراغات الحقيقية من الجدول (مع القصيرة بين الأنشطة).
+    final free = freeGaps(plan, minLength: 15);
     List<Widget> gaps(int from, int to) => [
       for (final w in gapRows(
+        free: free
+            .where(
+              (g) => g.start >= from - 5 && g.start < to && g.start <= from + 5,
+            )
+            .firstOrNull,
         from: from,
         to: to,
         fold: fold,
@@ -1369,6 +1484,22 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 );
               }
             : null,
+        // أي فراغ حقيقي يتلمس: «أضف في هذا الوقت» باليوم والوقت جاهزين.
+        // فراغ فات (أو يوم فات): ما فيه «أضف هنا».
+        onAdd: date.isBefore(today) || (isToday && to - now < 10)
+            ? null
+            : (a, b) {
+                final at = isToday && a < now ? ((now + 4) ~/ 5) * 5 : a;
+                if (b - at < 10) return;
+                // مدة مقترحة تخلص قبل أقرب التزام (ساعة بالكثير)، وتقدر تعدّلها.
+                showAddSheet(
+                  context,
+                  ref,
+                  date,
+                  start: at,
+                  end: b - at > 60 ? at + 60 : b,
+                );
+              },
       ))
         _onRail(fast: fastAt(plan, from) != null, w),
     ];
@@ -1429,6 +1560,11 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         out.add(w);
       }
       if (!placed) placeHere();
+      // بعد آخر شي لين موعد النوم: فراغ المساء كمان يتلمس.
+      final bed = plan.bedtime.clamp(0, minutesPerDay);
+      if (cursor != null && bed - cursor! >= 15) {
+        out.addAll(gaps(cursor!, bed));
+      }
       return out;
     }
 
@@ -1838,7 +1974,9 @@ class _WeekStrip extends ConsumerWidget {
                     return Semantics(
                       button: true,
                       selected: on,
-                      label: fmtDayLong(d),
+                      label: d == today
+                          ? 'اليوم، ${fmtDayLong(d)}'
+                          : fmtDayLong(d),
                       excludeSemantics: true,
                       child: GestureDetector(
                         onTap: () => set(d),
@@ -1846,9 +1984,13 @@ class _WeekStrip extends ConsumerWidget {
                           duration: const Duration(milliseconds: 200),
                           height: 50,
                           margin: const EdgeInsets.symmetric(horizontal: 2),
+                          // المعروض: خلفية ممتلئة. اليوم الحالي: إطار.
                           decoration: BoxDecoration(
                             color: on ? c.accent : Colors.transparent,
                             borderRadius: BorderRadius.circular(R.md),
+                            border: d == today && !on
+                                ? Border.all(color: c.accent, width: 1.5)
+                                : null,
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -2004,6 +2146,8 @@ class _Banners extends ConsumerWidget {
         ),
       );
     }
+    // اليوم يطلع فوق ثابت (تحت سطر «الحين»)، الأيام الثانية هنا.
+    if (date != today) banners.add(LateNightBanner(date: date));
     if (date == today) {
       final y = ref.watch(dayPlanProvider(today.prev));
       final missed = y.items
@@ -2263,16 +2407,6 @@ class _DayNav extends ConsumerWidget {
               style: T.label.copyWith(color: c.ink2),
             ),
           ),
-          if (date != today)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: SmallButton(
-                label: 'اليوم',
-                icon: Icons.today_outlined,
-                primary: true,
-                onTap: () => set(today),
-              ),
-            ),
           IconButton(
             tooltip: 'اليوم التالي',
             visualDensity: VisualDensity.compact,
@@ -2496,4 +2630,133 @@ class _TopIcon extends StatelessWidget {
       child: SizedBox(width: 34, height: 40, child: Center(child: icon)),
     ),
   );
+}
+
+/// سهرة تعدّي وقت نومك: نومك المعروض يبقى كما هو، وتختار أنت «أخّر نوم
+/// الليلة». بعد الاختيار تقدر ترجّع نومك المخطط.
+class LateNightBanner extends ConsumerWidget {
+  const LateNightBanner({super.key, required this.date, this.top = true});
+  final Day date;
+
+  /// مسافة فوق مثل باقي التنبيهات (لا في الشريط الثابت).
+  final bool top;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final engine = ref.watch(engineProvider);
+    final late = engine.lateConflictOn(date);
+    final data = ref.read(appDataProvider.notifier);
+    Widget wrap(Widget w) =>
+        top ? w : Padding(padding: const EdgeInsets.only(bottom: 6), child: w);
+    if (late != null) {
+      return wrap(
+        _Banner(
+          icon: Icons.nights_stay_outlined,
+          title: nums(
+            '«${late.title}» تنتهي ${fmtTime(late.end % minutesPerDay)}، بعد وقت نومك',
+          ),
+          body: nums(
+            'نومك المخطط ${fmtTime(engine.bedtimeOn(date) % minutesPerDay)} يبقى كما هو. لو بتسهر، أخّر نوم الليلة.',
+          ),
+          action: 'أخّر نوم الليلة',
+          onTap: () => data.setOverride(
+            DayOverride(
+              date: date,
+              itemKey: lateNightKey,
+              start: ref.read(nowMinuteProvider),
+            ),
+          ),
+        ),
+      );
+    }
+    final opted = ref.watch(
+      appDataProvider.select(
+        (d) => d.overrides[recordKey(date, lateNightKey)] != null,
+      ),
+    );
+    final applied = opted ? engine.lateNightOn(date) : null;
+    if (applied == null) return const SizedBox.shrink();
+    return wrap(
+      _Banner(
+        icon: Icons.nights_stay_outlined,
+        title: nums(
+          'أخّرت نوم الليلة لـ${fmtTime(applied.bed % minutesPerDay)}',
+        ),
+        body: 'بعد «${applied.title}». تقدر ترجّع نومك المخطط.',
+        action: 'رجّع نومي',
+        onTap: () => data.clearOverride(date, lateNightKey),
+      ),
+    );
+  }
+}
+
+/// شريط ثابت وأنت تتصفّح يوم غير اليوم: التاريخ و«العودة لليوم».
+/// الزر ينبض مرة وحدة لما تبعد عن اليوم (إلا مع «تقليل الحركة»).
+class _BackToTodayBar extends StatefulWidget {
+  const _BackToTodayBar({required this.date, required this.onBack});
+  final Day date;
+  final VoidCallback onBack;
+  @override
+  State<_BackToTodayBar> createState() => _BackToTodayBarState();
+}
+
+class _BackToTodayBarState extends State<_BackToTodayBar>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  );
+  var _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!MediaQuery.of(context).disableAnimations) _pulse.forward();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final d = widget.date;
+    return ColoredBox(
+      color: c.page,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                nums('${arabicWeekdays[d.weekday]} ${fmtDayShort(d)}'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: T.label.copyWith(color: c.ink2),
+              ),
+            ),
+            AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, child) => Transform.scale(
+                // نبضة وحدة: يكبر شوي ويرجع.
+                scale: 1 + 0.08 * math.sin(math.pi * _pulse.value),
+                child: child,
+              ),
+              child: SmallButton(
+                label: 'العودة لليوم',
+                icon: Icons.today_outlined,
+                primary: true,
+                onTap: widget.onBack,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -11,6 +11,7 @@ import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/setting_row.dart';
 import '../../services/notifications.dart';
 import '../../state/providers.dart';
 import '../../core/app_sheet.dart';
@@ -641,7 +642,6 @@ class _MedEditorState extends State<MedEditor> {
   late int _courseDays = m.end == null ? 7 : m.end!.difference(m.start) + 1;
   final _nameKey = GlobalKey();
   final _nameFocus = FocusNode();
-  bool _moreFreq = false;
   AudioPlayer? _player;
 
   @override
@@ -655,6 +655,14 @@ class _MedEditorState extends State<MedEditor> {
   }
 
   void _set(Med n) => setState(() => m = n);
+
+  String _freqLabel(Med m) => switch (m.freq) {
+    MedFreq.days ||
+    MedFreq.weekly => '${m.freq.label} · ${weekdaysLabel(m.days)}',
+    MedFreq.monthly => nums('يوم ${m.monthDay} من كل شهر'),
+    MedFreq.everyN => nums('كل ${m.everyN} أيام'),
+    _ => m.freq.label,
+  };
 
   Future<void> _preview(MedTone t) async {
     final f = t.file;
@@ -721,8 +729,6 @@ class _MedEditorState extends State<MedEditor> {
           onSelected: (_) => tap(),
         );
 
-    final moreFreq =
-        _moreFreq || m.freq == MedFreq.monthly || m.freq == MedFreq.everyN;
     final needs = <Need>[
       if (_name.text.trim().isEmpty)
         Need(_nameKey, 'اسم الدواء', focus: _nameFocus),
@@ -799,66 +805,81 @@ class _MedEditorState extends State<MedEditor> {
                 : 'مثل: حبة وحدة',
           ),
         ),
-        const FieldLabel('كم مرة؟'),
-        OptionGrid(
-          columns: 3,
+        // «كم مرة؟» صف يعرض القيمة، واللمسة تفتح الاختيار (umar 2026-12-28).
+        SettingGroup(
           children: [
-            for (final f in MedFreq.values)
-              if (moreFreq || (f != MedFreq.monthly && f != MedFreq.everyN))
-                OptionTile(
-                  label: f.label,
-                  selected: m.freq == f,
-                  onTap: () {
-                    var n = m.copyWith(freq: f);
-                    if (f == MedFreq.weekly && m.days.length != 1) {
-                      n = n.copyWith(days: {widget.today.weekday});
-                    }
-                    if (f == MedFreq.monthly) {
-                      n = n.copyWith(monthDay: widget.today.day);
-                    }
-                    _set(n);
-                  },
-                ),
-            if (!moreFreq)
-              OptionTile(
-                label: 'غيره…',
-                selected: false,
-                onTap: () => setState(() => _moreFreq = true),
-              ),
+            SettingRow(
+              label: 'كم مرة؟',
+              value: _freqLabel(m),
+              onTap: () async {
+                final r = await editInSheet<Med>(
+                  context,
+                  title: 'كم مرة؟',
+                  initial: m,
+                  builder: (ctx, v, set) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OptionGrid(
+                        columns: 3,
+                        children: [
+                          for (final f in MedFreq.values)
+                            OptionTile(
+                              label: f.label,
+                              selected: v.freq == f,
+                              onTap: () {
+                                var n = v.copyWith(freq: f);
+                                if (f == MedFreq.weekly && v.days.length != 1) {
+                                  n = n.copyWith(days: {widget.today.weekday});
+                                }
+                                if (f == MedFreq.monthly) {
+                                  n = n.copyWith(monthDay: widget.today.day);
+                                }
+                                set(n);
+                              },
+                            ),
+                        ],
+                      ),
+                      if (v.freq == MedFreq.days ||
+                          v.freq == MedFreq.weekly) ...[
+                        const SizedBox(height: 10),
+                        WeekdayPicker(
+                          selected: v.days,
+                          onChanged: (d) {
+                            if (d.isEmpty) return;
+                            set(
+                              v.copyWith(
+                                days: v.freq == MedFreq.weekly && d.length > 1
+                                    ? (d.difference(v.days))
+                                    : d,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                      if (v.freq == MedFreq.monthly)
+                        _Stepper(
+                          label: 'يوم ${nums(v.monthDay)} من كل شهر',
+                          value: v.monthDay,
+                          min: 1,
+                          max: 31,
+                          onChanged: (x) => set(v.copyWith(monthDay: x)),
+                        ),
+                      if (v.freq == MedFreq.everyN)
+                        _Stepper(
+                          label: 'كل ${nums(v.everyN)} أيام',
+                          value: v.everyN,
+                          min: 2,
+                          max: 60,
+                          onChanged: (x) => set(v.copyWith(everyN: x)),
+                        ),
+                    ],
+                  ),
+                );
+                if (r != null) _set(r);
+              },
+            ),
           ],
         ),
-        if (m.freq == MedFreq.days || m.freq == MedFreq.weekly) ...[
-          const SizedBox(height: 10),
-          WeekdayPicker(
-            selected: m.days,
-            onChanged: (d) {
-              if (d.isEmpty) return;
-              _set(
-                m.copyWith(
-                  days: m.freq == MedFreq.weekly && d.length > 1
-                      ? (d.difference(m.days))
-                      : d,
-                ),
-              );
-            },
-          ),
-        ],
-        if (m.freq == MedFreq.monthly)
-          _Stepper(
-            label: 'يوم ${nums(m.monthDay)} من كل شهر',
-            value: m.monthDay,
-            min: 1,
-            max: 31,
-            onChanged: (v) => _set(m.copyWith(monthDay: v)),
-          ),
-        if (m.freq == MedFreq.everyN)
-          _Stepper(
-            label: 'كل ${nums(m.everyN)} أيام',
-            value: m.everyN,
-            min: 2,
-            max: 60,
-            onChanged: (v) => _set(m.copyWith(everyN: v)),
-          ),
         if (m.scheduled) ...[
           const FieldLabel('متى؟'),
           for (var k = 0; k < m.times.length; k++)

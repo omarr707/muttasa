@@ -9,9 +9,12 @@ import '../challenges/challenges_page.dart' show NewChallengePage;
 import '../../core/theme.dart';
 import '../../core/pickers.dart';
 import '../../core/widgets.dart';
+import '../../core/setting_row.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/outings_screen.dart' show OutingsPage;
+import '../home/groups.dart' show GroupFeature, groupsProvider;
+import '../home/sharing_page.dart' show openRequestForm;
 import '../lists/task_lists.dart' show createTaskList;
 import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
@@ -33,6 +36,7 @@ import 'occasion.dart' show openOccasionPage, lateNote, NoteBox;
 import '../../core/app_sheet.dart';
 
 enum _Extra {
+  request,
   list,
   fun,
   outings,
@@ -106,6 +110,13 @@ const _rows = [
     'زواج، تخرّج، مولود، زيارة، عزاء…',
     extra: _Extra.occasion,
   ),
+  // نفس نموذج «مشاركة»؛ يطلع لو عندك مجموعة فيها طلبات.
+  _Tile(
+    'طلب من مجموعتك',
+    Icons.checklist_rtl,
+    'جيب، ودّ، مرّ… لشخص أو لأي أحد',
+    extra: _Extra.request,
+  ),
   _Tile(
     'قائمة مهام',
     Icons.checklist,
@@ -152,7 +163,15 @@ const _rows = [
 ];
 
 /// «+ إضافة»: ثلاثة كبار، والباقي صفوف بوصف.
-Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
+/// «+»: وش تبغى تضيف. [start]/[end]: من لمسة على فراغ في يومي
+/// («أضف في هذا الوقت»): الحدث أو المهمة يبدأ بهالوقت، ويتعدّل.
+Future<void> showAddSheet(
+  BuildContext context,
+  WidgetRef ref,
+  Day date, {
+  int? start,
+  int? end,
+}) async {
   final picked = await showAppSheet<_Tile>(
     useRootNavigator: true,
     context: context,
@@ -162,7 +181,15 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
       final meta = ref.read(appDataProvider).meta;
       final hasCar = carOf(meta) != null;
       final setup = byUsage(meta, 'add', _setup, (t) => t.title);
-      final rows = byUsage(meta, 'add', _rows, (t) => t.title);
+      final canAsk = ref
+          .read(groupsProvider)
+          .snap
+          .groups
+          .any((g) => g.has(GroupFeature.request));
+      final rows = byUsage(meta, 'add', [
+        for (final t in _rows)
+          if (t.extra != _Extra.request || canAsk) t,
+      ], (t) => t.title);
       Widget big(_Tile t) => Expanded(
         child: Material(
           color: c.card,
@@ -228,14 +255,21 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'وش تبغى تضيف؟',
-                style: TextStyle(
+              Text(
+                start == null ? 'وش تبغى تضيف؟' : 'أضف في هذا الوقت',
+                style: const TextStyle(
                   fontFamily: fontDisplay,
                   fontWeight: FontWeight.w600,
                   fontSize: 17,
                 ),
               ),
+              if (start != null)
+                Text(
+                  nums(
+                    '${fmtDayLong(date)} · ${fmtRange(start, (end ?? start + 60) % minutesPerDay)}',
+                  ),
+                  style: T.meta.copyWith(color: c.muted),
+                ),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -312,6 +346,8 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
   final fun = picked.extra == _Extra.fun;
   final outings = picked.extra == _Extra.outings;
   switch (picked.extra) {
+    case _Extra.request:
+      return openRequestForm(context, ref);
     case _Extra.list:
       return createTaskList(context, ref);
     case _Extra.habit:
@@ -410,14 +446,23 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
-    builder: (ctx) => _AddForm(kind: kind, date: date),
+    builder: (ctx) => _AddForm(kind: kind, date: date, start: start, end: end),
   );
 }
 
 class _AddForm extends ConsumerStatefulWidget {
-  const _AddForm({required this.kind, required this.date});
+  const _AddForm({
+    required this.kind,
+    required this.date,
+    this.start,
+    this.end,
+  });
   final OneOffKind kind;
   final Day date;
+
+  /// من لمسة على فراغ: الوقت جاهز (ويتعدّل).
+  final int? start;
+  final int? end;
   @override
   ConsumerState<_AddForm> createState() => _AddFormState();
 }
@@ -483,6 +528,18 @@ class _AddFormState extends ConsumerState<_AddForm> {
     if (widget.kind == OneOffKind.period) _duration = 60;
     if (widget.kind == OneOffKind.event) _duration = 120;
     if (widget.kind == OneOffKind.contact) _duration = 15;
+    final s = widget.start;
+    if (s != null) {
+      _start = s % minutesPerDay;
+      _timed = true;
+      final e = widget.end;
+      if (e != null && e > s) {
+        final d = e - s;
+        if (_duration > d || widget.kind != OneOffKind.contact) {
+          _duration = d < 15 ? 15 : (d > 180 ? 60 : d);
+        }
+      }
+    }
   }
 
   @override
@@ -670,36 +727,79 @@ class _AddFormState extends ConsumerState<_AddForm> {
               padding: const EdgeInsets.only(top: 8),
               child: NoteBox(n, icon: Icons.nights_stay_outlined),
             ),
-        if (isReminder || _timed)
-          const SizedBox.shrink()
-        else ...[
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final w in const [
-                Window.any,
-                Window.morning,
-                Window.afternoon,
-                Window.night,
-              ])
-                chip(w.label, w == _window, () => setState(() => _window = w)),
+        // صفوف تعرض القيمة، واللمسة تفتح الاختيار (umar 2026-12-28).
+        SettingGroup(
+          children: [
+            if (!isReminder && !_timed) ...[
+              SettingRow(
+                label: 'الوقت',
+                value: _window.label,
+                hint: 'التطبيق يختار وقت فاضي مناسب داخلها',
+                onTap: () async {
+                  final w = await pickOne<Window>(
+                    context,
+                    title: 'أي فترة؟',
+                    subtitle: 'التطبيق يختار وقت فاضي مناسب داخلها',
+                    values: const [
+                      Window.any,
+                      Window.morning,
+                      Window.afternoon,
+                      Window.night,
+                    ],
+                    label: (w) => w.label,
+                    selected: _window,
+                  );
+                  if (w != null) setState(() => _window = w);
+                },
+              ),
+              SettingRow(
+                label: 'المدة',
+                value: fmtDuration(_duration),
+                onTap: () async {
+                  final d = await pickDurationRow(
+                    context,
+                    initial: _duration,
+                    title: 'كم تاخذ؟',
+                    options: const [15, 30, 45, 60, 120],
+                  );
+                  if (d != null) setState(() => _duration = d);
+                },
+              ),
             ],
-          ),
-          const SizedBox(height: 12),
-          const FieldLabel('كم تاخذ؟'),
-          DurationPicker(
-            value: _duration,
-            options: const [15, 30, 45, 60, 120],
-            onChanged: (d) => setState(() => _duration = d),
-          ),
-        ],
-        if (!isHabit && !isContact && _parent == null)
-          RepeatField(
-            label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
-            value: _repeat,
-            onChanged: (r) => setState(() => _repeat = r),
-          ),
+            if (!isHabit && !isContact && _parent == null)
+              SettingRow(
+                label: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+                value: _repeat.label,
+                onTap: () async {
+                  final r = await pickOne<Repeat>(
+                    context,
+                    title: widget.kind == OneOffKind.task ? 'تتكرر؟' : 'يتكرر؟',
+                    values: Repeat.values,
+                    label: (r) => r.label,
+                    selected: _repeat,
+                  );
+                  if (r != null) setState(() => _repeat = r);
+                },
+              ),
+            if (widget.kind != OneOffKind.reminder &&
+                widget.kind != OneOffKind.contact &&
+                _date.isAfter(ref.read(todayProvider)))
+              SettingRow(
+                label: 'ذكّرني قبلها',
+                value: beforeLabel(_before),
+                onTap: () async {
+                  final v = await pickOne<int>(
+                    context,
+                    title: 'ذكّرني قبلها',
+                    values: beforeOptions,
+                    label: beforeLabel,
+                    selected: _before,
+                  );
+                  if (v != null) setState(() => _before = v);
+                },
+              ),
+          ],
+        ),
         if (parents.isNotEmpty || widget.kind == OneOffKind.event)
           MoreOptions(
             summary: widget.kind == OneOffKind.event
@@ -763,15 +863,6 @@ class _AddFormState extends ConsumerState<_AddForm> {
             onChanged: (m) => setState(() => _alert = m),
           ),
         ],
-        if (widget.kind != OneOffKind.reminder &&
-            widget.kind != OneOffKind.contact &&
-            _date.isAfter(ref.read(todayProvider))) ...[
-          const FieldLabel('ذكّرني قبلها'),
-          RemindBeforeField(
-            value: _before,
-            onChanged: (v) => setState(() => _before = v),
-          ),
-        ],
       ],
     );
   }
@@ -803,12 +894,28 @@ class _AddFormState extends ConsumerState<_AddForm> {
             _ => 'اتصل بـ${p!.name}',
           }
         : _title.text.trim();
+    // جلسة أو مهمة بدون وقت لليوم: أول فراغ من الحين، مو وقت فات.
+    int? at = timed ? _start : null;
+    final today = ref.read(todayProvider);
+    if (!timed &&
+        _date == today &&
+        (isHabit || widget.kind == OneOffKind.task)) {
+      at = firstFreeAfter(
+        ref.read(dayPlanProvider(today)),
+        _duration,
+        ref.read(nowMinuteProvider),
+      );
+      if (at == null && isHabit) {
+        toast(context, 'ما بقى وقت فاضي يكفيها اليوم. اختر وقت أو يوم ثاني');
+        return;
+      }
+    }
     final o = OneOff(
       id: newId(),
       kind: widget.kind,
       title: title,
       date: _date,
-      start: timed ? _start : null,
+      start: at,
       duration: _duration,
       window: _window,
       habitKey: _habit?.key,

@@ -18,14 +18,14 @@ class UndoSnap {
     final c = ProviderScope.containerOf(context, listen: false);
     final d = c.read(appDataProvider);
     return UndoSnap._(c, Map.of(d.meta), Map.of(d.logs), {
-      for (final o in d.oneOffs) o.id,
+      for (final o in d.oneOffs) o.id: o,
     });
   }
 
   final ProviderContainer _c;
   final Map<String, String> _meta;
   final Map<String, ItemLog> _logs;
-  final Set<String> _oneOffs;
+  final Map<String, OneOff> _oneOffs;
 
   /// التحديات اللي تمّ يومها بعد هاللقطة.
   List<String> challengeNews() {
@@ -72,7 +72,12 @@ class UndoSnap {
       if (!now.logs.containsKey(e.key)) await ctrl.restoreLog(e.value);
     }
     for (final o in now.oneOffs) {
-      if (!_oneOffs.contains(o.id)) await ctrl.deleteOneOff(o.id);
+      if (!_oneOffs.containsKey(o.id)) await ctrl.deleteOneOff(o.id);
+    }
+    // جلسة انشالت مع تسجيلها ترجع معه.
+    final left = {for (final o in now.oneOffs) o.id};
+    for (final o in _oneOffs.values) {
+      if (!left.contains(o.id)) await ctrl.addOneOff(o);
     }
   }
 }

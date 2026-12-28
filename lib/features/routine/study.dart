@@ -9,6 +9,7 @@ import '../../core/pickers.dart';
 import '../../core/theme.dart';
 import '../../core/undo.dart';
 import '../../core/widgets.dart';
+import '../../core/setting_row.dart';
 import '../../data/repository.dart' show AppData;
 import '../../state/providers.dart';
 import '../day/amount_log.dart' show logUnitKey;
@@ -586,11 +587,22 @@ class _StudySetupPageState extends ConsumerState<StudySetupPage> {
             selected: (w) => w == _window,
             onSelected: (w) => setState(() => _window = w),
           ),
-        const FieldLabel('مدة الجلسة'),
-        DurationPicker(
-          value: _duration,
-          options: const [30, 45, 60, 90, 120],
-          onChanged: (v) => setState(() => _duration = v),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'مدة الجلسة',
+              value: fmtDuration(_duration),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  initial: _duration,
+                  title: 'مدة الجلسة',
+                  options: const [30, 45, 60, 90, 120],
+                );
+                if (v != null) setState(() => _duration = v);
+              },
+            ),
+          ],
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

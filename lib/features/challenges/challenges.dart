@@ -29,14 +29,17 @@ enum ChallengeMetric {
 /// وحدة الكمية.
 enum ChallengeUnit {
   minutes('دقيقة', 'د'),
-  pages('صفحة', 'صفحة'),
+  pages('صفحة', 'صفحة', 'صفحات'),
   liters('لتر', 'لتر'),
   hours('ساعة', 'س'),
-  prayers('صلاة', 'صلاة');
+  prayers('صلاة', 'صلاة', 'صلوات');
 
-  const ChallengeUnit(this.word, this.short);
+  const ChallengeUnit(this.word, this.short, [this.few]);
   final String word;
   final String short;
+
+  /// الجمع من 3 لين 10 (صلوات، صفحات)، لو له.
+  final String? few;
 }
 
 /// مصدر التحدي: نشاط تسجّله في التطبيق.
@@ -127,9 +130,9 @@ class Challenge {
   /// وصف الهدف: «20 د مشي كل يوم» / «كل يوم».
   String get goalText {
     final per = metric == ChallengeMetric.amount && target != null
-        ? '${_numText(target!)} ${unit?.short ?? ''} في اليوم'
+        ? '${unit?.few != null && target == target!.roundToDouble() ? countOf(target!.toInt(), unit!.short, unit!.few!) : '${_numText(target!)} ${unit?.short ?? ''}'} في اليوم'
         : 'كل يوم';
-    final g = goal >= days ? '' : ' · $goal من $days يوم';
+    final g = goal >= days ? '' : ' · $goal من ${daysCount(days)}';
     return nums('$per$g');
   }
 
@@ -285,6 +288,13 @@ const fastSource = ChallengeSource(
   title: 'الصيام المتقطع',
   icon: 'period',
 );
+
+/// من التحديات المعروفة، أو عادة كتبها المستخدم بنفسه؟ (عادته تطلع باسمها
+/// زي ما كتبه، فنعرضها لحالها عشان يعرف إن الكل بيشوف الاسم).
+bool isOwnSource(ChallengeSource s) =>
+    !_known.containsKey(s.id) &&
+    !s.id.startsWith('adhkar:') &&
+    !const {'water', 'sleep', 'prayer', 'fast'}.contains(s.id);
 
 /// فئات وعادات ما تصير تحدي.
 const _noChallenge = {
@@ -450,6 +460,15 @@ Map<Day, num> _dayAmounts(LogSeries s, ChallengeUnit? unit) {
     out[p.date] = (out[p.date] ?? 0) + v;
   }
   return out;
+}
+
+/// كم مسجّل من نشاط [src] في يوم [d]. null = ولا شي. «تمّ» بدون رقم مع
+/// وحدة = 0 (تمّ، بس ما نعرف كم).
+num? amountOnDay(AppData data, String src, ChallengeUnit? unit, Day d) {
+  final s = allSeries(data).where((s) => s.id == src).firstOrNull;
+  if (s == null) return null;
+  final v = _dayAmounts(s, unit)[d];
+  return v == double.infinity ? 0 : v;
 }
 
 ChallengeProgress progressOf(

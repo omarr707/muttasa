@@ -4,6 +4,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/icons.dart';
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -34,6 +35,10 @@ String amountText(num v, ChallengeUnit u) {
       ? (v * 10).round() / 10
       : v.round();
   final t = n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+  final few = u.few;
+  if (few != null && n == n.roundToDouble()) {
+    return nums(countOf(n.toInt(), u.short, few));
+  }
   return nums('$t ${u.short}');
 }
 
@@ -207,8 +212,8 @@ class _Ideas extends ConsumerWidget {
                   label: Text(
                     nums(
                       n == null
-                          ? '${s.title} · $d يوم'
-                          : '${s.title} ${amountText(n, s.unit!)} · $d يوم',
+                          ? '${s.title} · ${daysCount(d)}'
+                          : '${s.title} ${amountText(n, s.unit!)} · ${daysCount(d)}',
                     ),
                   ),
                   onPressed: () async {
@@ -367,7 +372,7 @@ class _DoneCard extends ConsumerWidget {
                 Text(
                   nums(
                     won
-                        ? 'فزت · ${progress.met} من ${ch.days} يوم'
+                        ? 'فزت · ${progress.met} من ${daysCount(ch.days)}'
                         : '${progress.met} من ${ch.goal} · قرّبت، المرة الجاية',
                   ),
                   style: T.meta.copyWith(color: won ? c.good : c.muted),
@@ -494,86 +499,96 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
               ),
           ],
         ),
-        if (src != null && src.unit != null && !src.amountOnly) ...[
-          const FieldLabel('كيف ينحسب اليوم؟'),
-          Segmented<bool>(
-            values: const [false, true],
-            labels: ['سويتها؟', 'بكمية (${src.unit!.word})'],
-            selected: _amount,
-            onChanged: (v) => setState(() {
-              _amount = v;
-              _target ??= src.targets[src.targets.length ~/ 2];
-            }),
-          ),
-        ],
-        if (src != null && src.unit != null && _amount) ...[
-          FieldLabel(
-            src.unit == ChallengeUnit.prayers
-                ? 'كم صلاة في وقتها؟'
-                : 'كم في اليوم؟',
-          ),
-          OptionGrid(
-            columns: 4,
-            children: [
-              for (final n in src.targets)
-                OptionTile(
-                  label: amountText(n, src.unit!),
-                  selected: n == _target,
-                  onTap: () => setState(() => _target = n),
-                ),
-            ],
-          ),
-        ],
-        const FieldLabel('كم يوم؟'),
-        OptionGrid(
-          columns: 4,
+        // الباقي صفوف بقيمتها الحالية، واللمسة تفتح الاختيار.
+        SettingGroup(
           children: [
-            for (final d in const [7, 14, 21, 30])
-              OptionTile(
-                label: nums('$d يوم'),
-                selected: d == _days,
-                onTap: () => setState(() => _days = d),
-              ),
-          ],
-        ),
-        const FieldLabel('تسمح لنفسك تفوّت؟'),
-        OptionGrid(
-          columns: offs.length,
-          children: [
-            for (final o in offs)
-              OptionTile(
-                label: switch (o) {
-                  0 => 'ولا يوم',
-                  1 => 'يوم واحد',
-                  2 => 'يومين',
-                  _ => nums('$o أيام'),
+            if (src?.unit != null)
+              SettingRow(
+                label: 'هدف اليوم',
+                value: _amount && _target != null
+                    ? amountText(_target!, src!.unit!)
+                    : 'سويتها وبس',
+                onTap: () async {
+                  final v = await pickOne<num>(
+                    context,
+                    title: src!.unit == ChallengeUnit.prayers
+                        ? 'كم صلاة في وقتها؟'
+                        : 'كم في اليوم؟',
+                    // 0 = بدون كمية، «سويتها» تكفي.
+                    values: [if (!src.amountOnly) 0, ...src.targets],
+                    label: (n) =>
+                        n == 0 ? 'سويتها وبس' : amountText(n, src.unit!),
+                    selected: _amount ? _target : 0,
+                  );
+                  if (v == null) return;
+                  setState(() {
+                    _amount = v != 0;
+                    if (v != 0) _target = v;
+                  });
                 },
-                selected: o == _off,
-                onTap: () => setState(() => _off = o),
               ),
-          ],
-        ),
-        if (widget.onShare != null && src != null) ...[
-          const FieldLabel('كيف نلعبها؟'),
-          if (src.coopOnly)
-            Text(
-              '${src.title}: نتشجّع سوا بس، بدون ترتيب ولا فائز.',
-              style: T.meta.copyWith(color: c.muted),
-            )
-          else
-            Segmented<bool>(
-              values: const [false, true],
-              labels: const ['نتشجّع سوا', 'نتنافس'],
-              selected: _compete,
-              onChanged: (v) => setState(() => _compete = v),
+            SettingRow(
+              label: 'المدة',
+              value: daysCount(_days),
+              onTap: () async {
+                final v = await pickOne<int>(
+                  context,
+                  title: 'كم يوم؟',
+                  values: const [7, 14, 21, 30],
+                  label: (d) => nums(daysCount(d)),
+                  selected: _days,
+                );
+                if (v != null) setState(() => _days = v);
+              },
             ),
-        ],
-        const FieldLabel('متى نبدأ؟'),
-        Segmented<bool>(
-          values: const [false, true],
-          labels: const ['اليوم', 'بكرة'],
-          selected: _tomorrow,
-          onChanged: (v) => setState(() => _tomorrow = v),
+            if (offs.length > 1)
+              SettingRow(
+                label: 'تسمح لنفسك تفوّت؟',
+                value: _offLabel(_off),
+                onTap: () async {
+                  final v = await pickOne<int>(
+                    context,
+                    title: 'تسمح لنفسك تفوّت؟',
+                    values: offs,
+                    label: _offLabel,
+                    selected: _off,
+                  );
+                  if (v != null) setState(() => _off = v);
+                },
+              ),
+            if (widget.onShare != null && src != null)
+              SettingRow(
+                label: 'كيف نلعبها؟',
+                value: _compete && !src.coopOnly ? 'نتنافس' : 'نتشجّع سوا',
+                hint: src.coopOnly ? 'بدون ترتيب ولا فائز' : null,
+                onTap: src.coopOnly
+                    ? null
+                    : () async {
+                        final v = await pickOne<bool>(
+                          context,
+                          title: 'كيف نلعبها؟',
+                          values: const [false, true],
+                          label: (v) => v ? 'نتنافس' : 'نتشجّع سوا',
+                          selected: _compete,
+                        );
+                        if (v != null) setState(() => _compete = v);
+                      },
+              ),
+            SettingRow(
+              label: 'البداية',
+              value: _tomorrow ? 'بكرة' : 'اليوم',
+              onTap: () async {
+                final v = await pickOne<bool>(
+                  context,
+                  title: 'متى نبدأ؟',
+                  values: const [false, true],
+                  label: (v) => v ? 'بكرة' : 'اليوم',
+                  selected: _tomorrow,
+                );
+                if (v != null) setState(() => _tomorrow = v);
+              },
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         if (src != null)
@@ -584,12 +599,21 @@ class _NewChallengePageState extends ConsumerState<NewChallengePage> {
     );
   }
 
+  static String _offLabel(int o) => switch (o) {
+    0 => 'ولا يوم',
+    1 => 'يوم واحد',
+    2 => 'يومين',
+    _ => nums('$o أيام'),
+  };
+
   String _summary(ChallengeSource s) {
     final per = _amount && _target != null && s.unit != null
         ? '${amountText(_target!, s.unit!)} ${s.title} في اليوم'
         : '${s.title} كل يوم';
-    final g = _off == 0 ? 'كل الأيام' : '${_days - _off} من $_days يوم';
-    return nums('$per، لمدة $_days يوم. تفوز لو كمّلت $g.');
+    final g = _off == 0
+        ? 'كل الأيام'
+        : '${_days - _off} من ${daysCount(_days)}';
+    return nums('$per، لمدة ${daysCount(_days)}. تفوز لو كمّلت $g.');
   }
 }
 
@@ -646,7 +670,9 @@ class ChallengeDetailPage extends ConsumerWidget {
                         Text(
                           over
                               ? (p.won
-                                    ? nums('فزت! ${p.met} يوم من ${ch.days}')
+                                    ? nums(
+                                        'فزت! ${p.met} من ${daysCount(ch.days)}',
+                                      )
                                     : nums(
                                         'خلص بـ${p.met} من ${ch.goal}. ما عليه، نعيده.',
                                       ))

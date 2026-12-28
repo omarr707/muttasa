@@ -176,6 +176,8 @@ class _MuttasaAppState extends ConsumerState<MuttasaApp>
       ref.read(groupsProvider.notifier).flushShop();
     }
     if (state == AppLifecycleState.resumed) {
+      // اللي ما انرسل للمجموعات (انقطع النت أو انقفل التطبيق) يكمل.
+      ref.read(groupsProvider.notifier).resume();
       if (widget.notifications) _takeLaunchTap();
       _onOpen();
       _checkSaver();

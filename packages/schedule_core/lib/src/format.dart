@@ -10,6 +10,17 @@ bool femaleUser = false;
 /// نفس الجملة بصيغة الذكر أو الأنثى: g('سجّلت', 'سجّلتي').
 String g(String male, String female) => femaleUser ? female : male;
 
+/// العدد مع المعدود بالعربي: 1 يوم، 2 يومين، 3-10 أيام، 11+ يوم.
+/// [two] اختياري (لو ما يناسب «يومين»، نكتب «2 صفحة»).
+String countOf(int n, String one, String few, {String? two}) => switch (n) {
+  2 when two != null => two,
+  >= 3 && <= 10 => '$n $few',
+  _ => '$n $one',
+};
+
+/// الأيام: «7 أيام»، «يومين»، «21 يوم».
+String daysCount(int n) => countOf(n, 'يوم', 'أيام', two: 'يومين');
+
 const _arabicIndic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
 /// يحوّل كل الأرقام اللاتينية في النص حسب الإعداد الحالي.

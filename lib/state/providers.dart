@@ -967,7 +967,15 @@ class AppController extends Notifier<AppData> {
 
   Future<void> addOneOff(OneOff o) async {
     await _repo.upsertOneOff(o);
-    state = state.copyWith(oneOffs: [...state.oneOffs, o]);
+    // نفس الرقم مرتين = نفس الحدث (القاعدة تحفظه مرة وحدة، والذاكرة كانت
+    // تضيفه كل مرة فيطلع مكرر في يومي لين تقفل التطبيق).
+    state = state.copyWith(
+      oneOffs: [
+        for (final x in state.oneOffs)
+          if (x.id != o.id) x,
+        o,
+      ],
+    );
   }
 
   /// تعديل حدث لمرة وحدة (مثل إنهاء «صار شي» بوقته الحقيقي).

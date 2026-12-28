@@ -259,6 +259,12 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
   final range = rangeContextOf(data);
   // 1) سجلات عناصر اليوم.
   final groups = <String, List<ItemLog>>{};
+  // «جلسة إضافية» لعادة: تنحسب في سجل العادة نفسها (والتحدي معها).
+  final sessions = {
+    for (final o in data.oneOffs)
+      if (o.kind == OneOffKind.habitSession && o.habitKey != null)
+        o.itemKey: o.habitKey!,
+  };
   for (final l in data.logs.values) {
     if (l.status != ItemStatus.done && l.status != ItemStatus.skipped) {
       continue;
@@ -271,6 +277,7 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
         data.meta.containsKey('study.rev.${id.substring(5)}')) {
       id = 'habit:study';
     }
+    id = sessions[id] ?? id;
     (groups[id] ??= []).add(l);
   }
   for (final e in groups.entries) {

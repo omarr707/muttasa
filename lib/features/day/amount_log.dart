@@ -19,8 +19,8 @@ enum AmountKind {
   /// اللغة/الدورة: كم دقيقة.
   minutes('كم دقيقة؟', 'دقيقة'),
 
-  /// المشي: المسافة (value2 بعُشر الكيلو) والمدة (value بالدقائق).
-  walk('كم مشيت؟', 'كم');
+  /// المشي: المدة (value بالدقائق).
+  walk('كم مشيت؟', 'دقيقة');
 
   const AmountKind(this.ask, this.unit);
   final String ask;

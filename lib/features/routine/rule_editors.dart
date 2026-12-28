@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/icons.dart';
 import '../meds/meds.dart' show MedsScreen;
 import 'sport_plan.dart' show SportSetupPage;
@@ -175,32 +176,78 @@ class _WorkEditorState extends State<_WorkEditor> {
         ),
       ),
       children: [
-        const FieldLabel('نوع الدوام'),
-        ChoiceChips<bool>(
-          values: const [false, true],
-          label: (v) => v ? 'مرن' : 'ثابت',
-          selected: (v) => v == _flexible,
-          onSelected: (v) => setState(() => _flexible = v),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'نوع الدوام',
+              value: _flexible ? 'مرن' : 'ثابت',
+              hint: _flexible ? 'توصل بين وقتين وتكمل ساعاتك' : null,
+              onTap: () async {
+                final v = await pickOne<bool>(
+                  context,
+                  title: 'نوع الدوام',
+                  subtitle: 'الثابت له وقت بداية ونهاية، والمرن توصل بين وقتين',
+                  values: const [false, true],
+                  label: (v) => v ? 'مرن' : 'ثابت',
+                  selected: _flexible,
+                );
+                if (v != null) setState(() => _flexible = v);
+              },
+            ),
+            if (!_flexible)
+              SettingRow(
+                label: 'النمط',
+                value: _pattern.label,
+                onTap: () async {
+                  final v = await pickOne<WorkPattern>(
+                    context,
+                    title: 'النمط',
+                    values: WorkPattern.values,
+                    label: (p) => p.label,
+                    selected: _pattern,
+                  );
+                  if (v != null) _applyPattern(v);
+                },
+              ),
+            SettingRow(
+              label: 'أيام الدوام',
+              value: weekdaysLabel(_days.keys.toSet()),
+              onTap: () async {
+                final v = await pickWeekdays(
+                  context,
+                  initial: _days.keys.toSet(),
+                  title: 'أيام الدوام',
+                );
+                if (v != null) {
+                  setState(
+                    () => _days = {for (final d in v) d: _days[d] ?? _base},
+                  );
+                }
+              },
+            ),
+            if (!_flexible)
+              SettingRow(
+                label: 'لو تأخرت',
+                value: _follow ? 'الخروج يتبع وصولك' : 'الخروج ثابت',
+                hint: _follow
+                    ? 'لو وصلت متأخر، تطلع متأخر بنفس الفرق'
+                    : 'تطلع على وقتك مهما وصلت',
+                onTap: () async {
+                  final v = await pickOne<bool>(
+                    context,
+                    title: 'لو تأخرت أو بكّرت',
+                    subtitle:
+                        'تكمل ساعاتك من وقت ما تضغط «داومت»، أو تطلع على وقتك',
+                    values: const [true, false],
+                    label: (v) => v ? 'الخروج يتبع وصولي' : 'الخروج ثابت',
+                    selected: _follow,
+                  );
+                  if (v != null) setState(() => _follow = v);
+                },
+              ),
+          ],
         ),
         if (_flexible) ..._flexFields(c) else ..._fixedFields(c),
-        if (!_flexible) ...[
-          const FieldLabel('لو تأخرت أو بكّرت'),
-          ChoiceChips<bool>(
-            values: const [true, false],
-            label: (v) => v ? 'الخروج يتبع وقت وصولك' : 'الخروج ثابت',
-            selected: (v) => v == _follow,
-            onSelected: (v) => setState(() => _follow = v),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              _follow
-                  ? 'تكمل ساعاتك من وقت ما تضغط «داومت». لو وصلت متأخر، تطلع متأخر بنفس الفرق.'
-                  : 'تطلع على وقتك مهما وصلت.',
-              style: TextStyle(color: c.muted, fontSize: 12),
-            ),
-          ),
-        ],
         ..._commuteFields(c),
       ],
     );
@@ -209,60 +256,112 @@ class _WorkEditorState extends State<_WorkEditor> {
   static const _commuteMinutes = [10, 15, 20, 30, 45, 60];
 
   List<Widget> _commuteFields(MColors c) => [
-    const FieldLabel('كيف تروح؟'),
-    ChoiceChips<CommuteMode>(
-      values: const [
-        CommuteMode.drive,
-        CommuteMode.ride,
-        CommuteMode.walk,
-        CommuteMode.none,
+    SettingGroup(
+      children: [
+        SettingRow(
+          label: 'كيف تروح؟',
+          value: _commute.label,
+          onTap: () async {
+            final m = await pickOne<CommuteMode>(
+              context,
+              title: 'كيف تروح؟',
+              values: const [
+                CommuteMode.drive,
+                CommuteMode.ride,
+                CommuteMode.walk,
+                CommuteMode.none,
+              ],
+              label: (m) => m.label,
+              selected: _commute,
+            );
+            if (m == null) return;
+            setState(() {
+              _commute = m;
+              if (m != CommuteMode.none) {
+                if (_commuteTo == 0) _commuteTo = 20;
+                if (_commuteBack == 0) _commuteBack = _commuteTo;
+              }
+            });
+          },
+        ),
+        if (_commute != CommuteMode.none) ...[
+          SettingRow(
+            label: 'الطريق للدوام',
+            value: fmtDuration(_commuteTo),
+            onTap: () async {
+              final m = await pickDurationRow(
+                context,
+                initial: _commuteTo,
+                title: 'كم ياخذ الطريق للدوام؟',
+                options: _commuteMinutes,
+              );
+              if (m == null) return;
+              setState(() {
+                if (_commuteBack == _commuteTo) _commuteBack = m;
+                _commuteTo = m;
+              });
+            },
+          ),
+          SettingRow(
+            label: 'والرجعة',
+            value: fmtDuration(_commuteBack),
+            onTap: () async {
+              final m = await pickDurationRow(
+                context,
+                initial: _commuteBack,
+                title: 'كم تاخذ الرجعة؟',
+                options: _commuteMinutes,
+              );
+              if (m != null) setState(() => _commuteBack = m);
+            },
+          ),
+        ],
       ],
-      label: (m) => m.label,
-      selected: (m) => m == _commute,
-      onSelected: (m) => setState(() {
-        _commute = m;
-        if (m != CommuteMode.none) {
-          if (_commuteTo == 0) _commuteTo = 20;
-          if (_commuteBack == 0) _commuteBack = _commuteTo;
-        }
-      }),
     ),
-    if (_commute != CommuteMode.none) ...[
-      const FieldLabel('كم ياخذ الطريق للدوام؟'),
-      DurationPicker(
-        value: _commuteTo,
-        options: _commuteMinutes,
-        maxMinutes: 4 * 60,
-        onChanged: (m) => setState(() {
-          if (_commuteBack == _commuteTo) _commuteBack = m;
-          _commuteTo = m;
-        }),
-      ),
-      const FieldLabel('والرجعة؟'),
-      DurationPicker(
-        value: _commuteBack,
-        options: _commuteMinutes,
-        maxMinutes: 4 * 60,
-        onChanged: (m) => setState(() => _commuteBack = m),
-      ),
+    if (_commute != CommuteMode.none)
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(
-          'نحجز الطريق قبل الدوام وبعده، وننبهك «اطلع الحين» على الوقت. '
-          'وعليه اقتراح واحد يناسب طريقتك.',
+          'نحجز الطريق قبل الدوام وبعده، وننبهك «اطلع الحين» على الوقت.',
           style: TextStyle(color: c.muted, fontSize: 12),
         ),
       ),
-    ],
   ];
 
   List<Widget> _flexFields(MColors c) => [
-    const FieldLabel('ساعات الدوام باليوم'),
-    ChoiceChips<int>(
-      values: const [360, 420, 480, 540, 600],
-      label: (m) => nums('${m ~/ 60}'),
-      selected: (m) => m == _flexMinutes,
-      onSelected: (m) => setState(() => _flexMinutes = m),
+    SettingGroup(
+      children: [
+        SettingRow(
+          label: 'ساعات الدوام',
+          value: nums('${_flexMinutes ~/ 60} ساعات باليوم'),
+          onTap: () async {
+            final m = await pickOne<int>(
+              context,
+              title: 'ساعات الدوام باليوم',
+              values: const [360, 420, 480, 540, 600],
+              label: (m) => nums('${m ~/ 60} ساعات'),
+              selected: _flexMinutes,
+            );
+            if (m != null) setState(() => _flexMinutes = m);
+          },
+        ),
+        SettingRow(
+          label: 'الاستراحة',
+          value: _flexBreak == 0 ? 'بدون' : fmtDuration(_flexBreak),
+          hint: 'ما تنحسب من الساعات',
+          onTap: () async {
+            final m = await pickOne<int>(
+              context,
+              title: 'الاستراحة',
+              subtitle: 'الاستراحة ما تنحسب من الساعات',
+              values: const [0, 15, 30, 60],
+              label: (m) => m == 0 ? 'بدون' : fmtDuration(m),
+              selected: _flexBreak,
+            );
+            if (m != null) setState(() => _flexBreak = m);
+          },
+        ),
+      ],
     ),
     const FieldLabel('توصل عادةً بين'),
     TimeRangeField(
@@ -273,26 +372,6 @@ class _WorkEditorState extends State<_WorkEditor> {
         _arriveFrom = s;
         _arriveTo = e;
       }),
-    ),
-    const FieldLabel('الاستراحة'),
-    ChoiceChips<int>(
-      values: const [0, 15, 30, 60],
-      label: (m) => m == 0 ? 'بدون' : fmtDuration(m),
-      selected: (m) => m == _flexBreak,
-      onSelected: (m) => setState(() => _flexBreak = m),
-    ),
-    Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Text(
-        'الاستراحة ما تنحسب من الساعات.',
-        style: TextStyle(color: c.muted, fontSize: 12),
-      ),
-    ),
-    const FieldLabel('أيام الدوام'),
-    WeekdayPicker(
-      selected: _days.keys.toSet(),
-      onChanged: (s) =>
-          setState(() => _days = {for (final d in s) d: _days[d] ?? _base}),
     ),
     Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -305,19 +384,6 @@ class _WorkEditorState extends State<_WorkEditor> {
   ];
 
   List<Widget> _fixedFields(MColors c) => [
-    const FieldLabel('النمط'),
-    ChoiceChips<WorkPattern>(
-      values: WorkPattern.values,
-      label: (p) => p.label,
-      selected: (p) => p == _pattern,
-      onSelected: _applyPattern,
-    ),
-    const FieldLabel('أيام الدوام'),
-    WeekdayPicker(
-      selected: _days.keys.toSet(),
-      onChanged: (s) =>
-          setState(() => _days = {for (final d in s) d: _days[d] ?? _base}),
-    ),
     SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: const Text('نفس الوقت لكل الأيام'),
@@ -329,9 +395,9 @@ class _WorkEditorState extends State<_WorkEditor> {
     ),
     if (_same) ...[
       TimeRangeField(
+        compact: true,
         start: _base.start,
         end: _base.end,
-        durations: const [240, 360, 420, 480, 540, 600, 720],
         onChanged: (s, e) => setState(
           () => _base = WorkPeriod(
             s,
@@ -458,41 +524,59 @@ class _KidEditorState extends State<_KidEditor> {
       ),
       const FieldLabel('المدرسة أو المكان (اختياري)'),
       TextField(controller: _place),
-      const FieldLabel('الأيام'),
-      WeekdayPicker(
-        selected: _days,
-        onChanged: (s) => setState(() => _days = s),
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('التوصيل'),
-        value: _drop != null,
-        onChanged: (v) => setState(() => _drop = v ? 6 * 60 + 45 : null),
-      ),
-      if (_drop != null)
-        TimeField(
-          label: 'وقت التوصيل',
-          value: _drop!,
-          onChanged: (v) => setState(() => _drop = v),
-        ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('الاستلام'),
-        value: _pick != null,
-        onChanged: (v) => setState(() => _pick = v ? 13 * 60 : null),
-      ),
-      if (_pick != null)
-        TimeField(
-          label: 'وقت الاستلام',
-          value: _pick!,
-          onChanged: (v) => setState(() => _pick = v),
-        ),
-      const FieldLabel('مدة المشوار'),
-      DurationPicker(
-        value: _trip,
-        options: const [10, 15, 20, 30, 45, 60],
-        maxMinutes: 3 * 60,
-        onChanged: (v) => setState(() => _trip = v),
+      const SizedBox(height: 12),
+      SettingGroup(
+        children: [
+          SettingRow(
+            label: 'الأيام',
+            value: weekdaysLabel(_days),
+            onTap: () async {
+              final v = await pickWeekdays(context, initial: _days);
+              if (v != null) setState(() => _days = v);
+            },
+          ),
+          SettingRow(
+            label: 'التوصيل',
+            value: _drop == null ? 'بدون' : fmtTime(_drop!),
+            onTap: () async {
+              final v = await pickOptionalTime(
+                context,
+                title: 'التوصيل',
+                onLabel: 'أوصّله',
+                initial: _drop,
+                fallback: 6 * 60 + 45,
+              );
+              if (v != null) setState(() => _drop = v.t);
+            },
+          ),
+          SettingRow(
+            label: 'الاستلام',
+            value: _pick == null ? 'بدون' : fmtTime(_pick!),
+            onTap: () async {
+              final v = await pickOptionalTime(
+                context,
+                title: 'الاستلام',
+                onLabel: 'أستلمه',
+                initial: _pick,
+                fallback: 13 * 60,
+              );
+              if (v != null) setState(() => _pick = v.t);
+            },
+          ),
+          SettingRow(
+            label: 'مدة المشوار',
+            value: fmtDuration(_trip),
+            onTap: () async {
+              final v = await pickDurationRow(
+                context,
+                title: 'مدة المشوار',
+                initial: _trip,
+                options: const [10, 15, 20, 30, 45, 60],
+              );
+              if (v != null) setState(() => _trip = v);
+            },
+          ),
+        ],
       ),
     ],
   );
@@ -568,20 +652,33 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
       ),
       children: [
-        const FieldLabel('النوع'),
-        ChoiceChips<CommitmentType>(
-          values: CommitmentType.values,
-          label: (t) => t.label,
-          selected: (t) => t == _type,
-          onSelected: (t) => setState(() {
-            final wasDefault =
-                _title.text.trim().isEmpty ||
-                CommitmentType.values.any(
-                  (x) => x.defaultTitle == _title.text.trim(),
+        const SizedBox(height: 4),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'النوع',
+              value: _type.label,
+              onTap: () async {
+                final t = await pickOne<CommitmentType>(
+                  context,
+                  title: 'النوع',
+                  values: CommitmentType.values,
+                  label: (t) => t.label,
+                  selected: _type,
                 );
-            _type = t;
-            if (wasDefault) _title.text = t.defaultTitle;
-          }),
+                if (t == null) return;
+                setState(() {
+                  final wasDefault =
+                      _title.text.trim().isEmpty ||
+                      CommitmentType.values.any(
+                        (x) => x.defaultTitle == _title.text.trim(),
+                      );
+                  _type = t;
+                  if (wasDefault) _title.text = t.defaultTitle;
+                });
+              },
+            ),
+          ],
         ),
         const FieldLabel('الاسم'),
         TextField(
@@ -598,10 +695,18 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
         const FieldLabel('المكان أو الرابط (اختياري)'),
         TextField(controller: _place),
-        const FieldLabel('الأيام'),
-        WeekdayPicker(
-          selected: _days,
-          onChanged: (s) => setState(() => _days = s),
+        const SizedBox(height: 12),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'الأيام',
+              value: weekdaysLabel(_days),
+              onTap: () async {
+                final v = await pickWeekdays(context, initial: _days);
+                if (v != null) setState(() => _days = v);
+              },
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         SwitchListTile(
@@ -806,6 +911,104 @@ class _FlexEditorState extends State<_FlexEditor> {
   Window _w(int i) =>
       _windows.isEmpty ? Window.any : _windows[i.clamp(0, _windows.length - 1)];
 
+  String _recLabel() => switch (_rec) {
+    _RecType.daily => 'كل يوم',
+    _RecType.weekdays =>
+      _days.length == 7
+          ? 'كل يوم'
+          : [
+              for (final d in weekOrder)
+                if (_days.contains(d)) arabicWeekdays[d]!,
+            ].join('، '),
+    _RecType.perWeek => nums('$_n ${_n == 1 ? 'مرة' : 'مرات'} بالأسبوع'),
+    _RecType.everyWeeks =>
+      '${_everyLabel(_everyN)} · ${arabicWeekdays[_everyWd]}',
+  };
+
+  static String _everyLabel(int n) => switch (n) {
+    1 => 'كل أسبوع',
+    2 => 'كل أسبوعين',
+    4 => 'كل شهر',
+    8 => 'كل شهرين',
+    13 => 'كل 3 شهور',
+    _ => nums('كل $n أسابيع'),
+  };
+
+  /// ورقة التكرار: «أيام محددة» بس تكشف الأيام، و«عدد بالأسبوع» تكشف العدد.
+  Future<void> _pickRec() async {
+    final v = await editInSheet<(_RecType, Set<int>, int, int, int)>(
+      context,
+      title: 'التكرار',
+      initial: (_rec, _days, _n, _everyN, _everyWd),
+      canSave: (v) => v.$1 != _RecType.weekdays || v.$2.isNotEmpty,
+      builder: (ctx, v, set) {
+        final c = ctx.c;
+        final (rec, days, n, every, wd) = v;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ChoiceChips<_RecType>(
+              values: _RecType.values,
+              label: (r) => switch (r) {
+                _RecType.daily => 'كل يوم',
+                _RecType.weekdays => 'أيام محددة',
+                _RecType.perWeek => 'عدد مرات بالأسبوع',
+                _RecType.everyWeeks => 'كل كم أسبوع',
+              },
+              selected: (r) => r == rec,
+              onSelected: (r) => set((r, days, n, every, wd)),
+            ),
+            if (rec == _RecType.weekdays) ...[
+              const FieldLabel('الأيام'),
+              WeekdayPicker(
+                selected: days,
+                onChanged: (s) => set((rec, s, n, every, wd)),
+              ),
+            ],
+            if (rec == _RecType.perWeek) ...[
+              const FieldLabel('كم مرة بالأسبوع؟'),
+              ChoiceChips<int>(
+                values: const [1, 2, 3, 4, 5, 6],
+                label: (k) => nums('$k'),
+                selected: (k) => k == n,
+                onSelected: (k) => set((rec, days, k, every, wd)),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'نوزّعها على الأسبوع ونختار الأيام اللي فيها مكان.',
+                style: TextStyle(color: c.muted, fontSize: 12),
+              ),
+            ],
+            if (rec == _RecType.everyWeeks) ...[
+              const FieldLabel('كل كم؟'),
+              ChoiceChips<int>(
+                values: const [1, 2, 3, 4, 6, 8, 13],
+                label: _everyLabel,
+                selected: (k) => k == every,
+                onSelected: (k) => set((rec, days, n, k, wd)),
+              ),
+              const FieldLabel('في يوم'),
+              ChoiceChips<int>(
+                values: weekOrder,
+                label: (d) => arabicWeekdays[d]!,
+                selected: (d) => d == wd,
+                onSelected: (d) => set((rec, days, n, every, d)),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+    if (v == null) return;
+    setState(() {
+      _rec = v.$1;
+      _days = v.$2;
+      _n = v.$3;
+      _everyN = v.$4;
+      _everyWd = v.$5;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -876,61 +1079,51 @@ class _FlexEditorState extends State<_FlexEditor> {
           autofocus: _title.text.isEmpty,
           onChanged: (_) => setState(() {}),
         ),
-        const FieldLabel('التكرار'),
-        ChoiceChips<_RecType>(
-          values: _RecType.values,
-          label: (r) => switch (r) {
-            _RecType.daily => 'كل يوم',
-            _RecType.weekdays => 'أيام محددة',
-            _RecType.perWeek => 'عدد بالأسبوع',
-            _RecType.everyWeeks => 'كل كم أسبوع',
-          },
-          selected: (r) => r == _rec,
-          onSelected: (r) => setState(() => _rec = r),
+        // صفوف تعرض القيمة، واللمسة تفتح ورقة الاختيار (umar 2026-12-28).
+        SettingGroup(
+          children: [
+            SettingRow(label: 'التكرار', value: _recLabel(), onTap: _pickRec),
+            SettingRow(
+              label: 'المدة',
+              value: fmtDuration(_duration),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  initial: _duration,
+                  title: 'مدة الجلسة',
+                );
+                if (v != null) setState(() => _duration = v);
+              },
+            ),
+            for (var i = 0; i < _perDay; i++)
+              Builder(
+                builder: (_) {
+                  final when = WhenChoice(
+                    window: _w(i),
+                    exact: i == 0 ? _preferred : null,
+                  );
+                  return SettingRow(
+                    label: _perDay == 1 ? 'الوقت' : 'وقت الجلسة ${i + 1}',
+                    value: when.label,
+                    hint: when.hint,
+                    onTap: () async {
+                      final v = await pickWhen(context, initial: when);
+                      if (v == null) return;
+                      setState(() {
+                        while (_windows.length <= i) {
+                          _windows.add(
+                            _windows.isEmpty ? Window.any : _windows.last,
+                          );
+                        }
+                        _windows[i] = v.isExact ? Window.any : v.window;
+                        if (i == 0) _preferred = v.exact;
+                      });
+                    },
+                  );
+                },
+              ),
+          ],
         ),
-        if (_rec == _RecType.weekdays) ...[
-          const SizedBox(height: 8),
-          WeekdayPicker(
-            selected: _days,
-            onChanged: (s) => setState(() => _days = s),
-          ),
-        ],
-        if (_rec == _RecType.perWeek) ...[
-          const SizedBox(height: 8),
-          ChoiceChips<int>(
-            values: const [1, 2, 3, 4, 5, 6],
-            label: (n) => '$n',
-            selected: (n) => n == _n,
-            onSelected: (n) => setState(() => _n = n),
-          ),
-          Text(
-            'نوزّعها على الأسبوع ونختار الأيام اللي فيها مكان.',
-            style: TextStyle(color: c.muted, fontSize: 12),
-          ),
-        ],
-        if (_rec == _RecType.everyWeeks) ...[
-          const SizedBox(height: 8),
-          ChoiceChips<int>(
-            values: const [1, 2, 3, 4, 6, 8, 13],
-            label: (n) => switch (n) {
-              1 => 'كل أسبوع',
-              2 => 'كل أسبوعين',
-              4 => 'كل شهر',
-              8 => 'كل شهرين',
-              13 => 'كل 3 شهور',
-              _ => nums('كل $n أسابيع'),
-            },
-            selected: (n) => n == _everyN,
-            onSelected: (n) => setState(() => _everyN = n),
-          ),
-          const FieldLabel('في يوم'),
-          ChoiceChips<int>(
-            values: weekOrder,
-            label: (d) => arabicWeekdays[d]!,
-            selected: (d) => d == _everyWd,
-            onSelected: (d) => setState(() => _everyWd = d),
-          ),
-        ],
         if (_isHobby) ...[
           const FieldLabel('مشروعك الصغير (اختياري)'),
           TextField(
@@ -940,28 +1133,8 @@ class _FlexEditorState extends State<_FlexEditor> {
             ),
           ),
         ],
-        const FieldLabel('مدة الجلسة'),
-        DurationPicker(
-          value: _duration,
-          options: const [15, 30, 45, 60, 90],
-          onChanged: (v) => setState(() => _duration = v),
-        ),
-        for (var i = 0; i < _perDay; i++) ...[
-          FieldLabel(_perDay == 1 ? 'الفترة المفضلة' : 'فترة الجلسة ${i + 1}'),
-          ChoiceChips<Window>(
-            values: Window.values,
-            label: (w) => w.label,
-            selected: (w) => w == _w(i),
-            onSelected: (w) => setState(() {
-              while (_windows.length <= i) {
-                _windows.add(_windows.isEmpty ? Window.any : _windows.last);
-              }
-              _windows[i] = w;
-            }),
-          ),
-        ],
         MoreOptions(
-          summary: 'السعر، الأيقونة، عدد الجلسات، الوقت المفضل، التسجيل',
+          summary: 'السعر، الأيقونة، عدد الجلسات، التسجيل',
           children: [
             if (!isMeal && !isQuran) ...[
               const FieldLabel('السعر للمرة (اختياري)'),
@@ -1004,23 +1177,6 @@ class _FlexEditorState extends State<_FlexEditor> {
                 onSelected: (n) => setState(() => _perDay = n),
               ),
             ],
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('وقت مفضل'),
-              subtitle: Text(
-                _preferred == null
-                    ? 'نختار أول وقت فاضي داخل الفترة'
-                    : 'نبدأ البحث من ${fmtTime(_preferred!)}',
-              ),
-              value: _preferred != null,
-              onChanged: (v) => setState(() => _preferred = v ? 17 * 60 : null),
-            ),
-            if (_preferred != null)
-              TimeField(
-                label: 'الوقت المفضل',
-                value: _preferred!,
-                onChanged: (v) => setState(() => _preferred = v),
-              ),
             if (!isMeal) ...[
               const FieldLabel('طريقة التسجيل'),
               ChoiceChips<TrackMode>(
@@ -1282,6 +1438,9 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
     );
   }
 
+  static String _trackLabel(TrackMode t) =>
+      t == TrackMode.confirm ? 'تأكيد سريع' : 'تُحسب ما لم أستثنها';
+
   static const _labels = {
     'fajr': ('سنة الفجر', 'ركعتان قبل الصلاة'),
     'dhuhr': ('سنة الظهر', 'أربع قبلها وركعتان بعدها، وسنة الجمعة يوم الجمعة'),
@@ -1374,41 +1533,142 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
             label: const Text('المواقيت وطريقة الحساب'),
           ),
         ),
-        const FieldLabel('بين الأذان والإقامة'),
-        Text(
-          'كتلة الصلاة في جدولك = الأذان + الانتظار + مدة الصلاة. الافتراضي حسب بلدك، وتقدر تغيّره.',
-          style: TextStyle(color: c.ink2, fontSize: 12.5),
-        ),
         const SizedBox(height: 4),
-        for (final (k, label) in _five)
-          Row(
-            children: [
-              Expanded(child: Text(label, style: T.body)),
-              _stepper(
-                _iqama[k] ?? iqamaDefault(k, country),
-                (v) => setState(() => _iqama[k] = v),
-              ),
-            ],
-          ),
-        Row(
+        SettingGroup(
           children: [
-            const Expanded(child: Text('مدة الصلاة نفسها', style: T.body)),
-            _stepper(
-              _prayerMin,
-              (v) => setState(() => _prayerMin = v),
-              min: 5,
-              max: 30,
+            SettingRow(
+              label: 'بين الأذان والإقامة',
+              value: _iqama.isEmpty ? 'حسب بلدك' : 'مخصص',
+              hint: 'الكتلة في جدولك = الأذان + الانتظار + الصلاة',
+              onTap: () async {
+                final v = await editInSheet<Map<String, int>>(
+                  context,
+                  title: 'بين الأذان والإقامة',
+                  subtitle: 'الافتراضي حسب بلدك، وتقدر تغيّره',
+                  initial: {
+                    for (final (k, _) in _five)
+                      k: _iqama[k] ?? iqamaDefault(k, country),
+                  },
+                  builder: (ctx, m, put) => Column(
+                    children: [
+                      for (final (k, label) in _five)
+                        Row(
+                          children: [
+                            Expanded(child: Text(label, style: T.body)),
+                            _stepper(m[k]!, (x) => put({...m, k: x})),
+                          ],
+                        ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          onPressed: () => put({
+                            for (final (k, _) in _five)
+                              k: iqamaDefault(k, country),
+                          }),
+                          child: const Text('رجّع الافتراضي'),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                if (v == null) return;
+                setState(() {
+                  _iqama
+                    ..clear()
+                    ..addAll({
+                      for (final e in v.entries)
+                        if (e.value != iqamaDefault(e.key, country))
+                          e.key: e.value,
+                    });
+                });
+              },
             ),
-          ],
-        ),
-        Row(
-          children: [
-            const Expanded(child: Text('الجمعة (خطبة وصلاة)', style: T.body)),
-            _stepper(
-              _fridayMin,
-              (v) => setState(() => _fridayMin = v),
-              min: 20,
-              max: 90,
+            SettingRow(
+              label: 'مدة الصلاة نفسها',
+              value: fmtDuration(_prayerMin),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  title: 'مدة الصلاة نفسها',
+                  initial: _prayerMin,
+                  options: const [5, 10, 15, 20, 30],
+                );
+                if (v != null) setState(() => _prayerMin = v);
+              },
+            ),
+            SettingRow(
+              label: 'الجمعة (خطبة وصلاة)',
+              value: fmtDuration(_fridayMin),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  title: 'الجمعة (خطبة وصلاة)',
+                  initial: _fridayMin,
+                  options: const [30, 45, 60, 75, 90],
+                );
+                if (v != null) setState(() => _fridayMin = v);
+              },
+            ),
+            SettingRow(
+              label: 'السنن الرواتب',
+              value: _sunnah.isEmpty
+                  ? 'متوقفة'
+                  : nums('${_sunnah.length} من ${_all.length}'),
+              hint: 'بنود داخل بطاقة الصلاة، خارج نسبة الإنجاز',
+              onTap: () async {
+                final v = await editInSheet<Set<String>>(
+                  context,
+                  title: 'السنن الرواتب',
+                  subtitle:
+                      'تظهر داخل بطاقة الصلاة نفسها، ولا تدخل في نسبة الإنجاز',
+                  initial: {..._sunnah},
+                  builder: (ctx, set, put) => Column(
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('فعّل السنن الرواتب'),
+                        value: set.isNotEmpty,
+                        onChanged: (on) => put(
+                          on ? _all.where((k) => k != 'witr').toSet() : {},
+                        ),
+                      ),
+                      if (set.isNotEmpty)
+                        for (final k in _all)
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(_labels[k]!.$1),
+                            subtitle: Text(_labels[k]!.$2),
+                            value: set.contains(k),
+                            onChanged: (x) => put(
+                              x == true ? {...set, k} : ({...set}..remove(k)),
+                            ),
+                          ),
+                    ],
+                  ),
+                );
+                if (v == null) return;
+                setState(() {
+                  _sunnah
+                    ..clear()
+                    ..addAll(v);
+                });
+              },
+            ),
+            SettingRow(
+              label: 'طريقة التسجيل',
+              value: _trackLabel(_track),
+              onTap: () async {
+                final t = await pickOne<TrackMode>(
+                  context,
+                  title: 'طريقة التسجيل',
+                  values: const [TrackMode.confirm, TrackMode.autocount],
+                  label: _trackLabel,
+                  selected: _track,
+                );
+                if (t != null) setState(() => _track = t);
+              },
             ),
           ],
         ),
@@ -1418,55 +1678,8 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
           value: _holdNext,
           onChanged: (v) => setState(() => _holdNext = v),
         ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: () => setState(() {
-              _iqama.clear();
-              _prayerMin = 10;
-              _fridayMin = 45;
-            }),
-            child: const Text('رجّع الافتراضي'),
-          ),
-        ),
-        const FieldLabel('السنن الرواتب'),
-        Text(
-          'تظهر داخل بطاقة الصلاة نفسها كبنود فرعية تأكدها منها، ولا تدخل في نسبة الإنجاز.',
-          style: TextStyle(color: c.ink2, fontSize: 12.5),
-        ),
-        const SizedBox(height: 6),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('فعّل السنن الرواتب'),
-          value: _sunnah.isNotEmpty,
-          onChanged: (v) => setState(() {
-            _sunnah.clear();
-            if (v) _sunnah.addAll(_all.where((k) => k != 'witr'));
-          }),
-        ),
-        if (_sunnah.isNotEmpty)
-          for (final k in _all)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(_labels[k]!.$1),
-              subtitle: Text(_labels[k]!.$2),
-              value: _sunnah.contains(k),
-              onChanged: (v) => setState(
-                () => v == true ? _sunnah.add(k) : _sunnah.remove(k),
-              ),
-            ),
         const FieldLabel('وين تصلي عادة؟ (اختياري)'),
         TextField(controller: _place),
-        const FieldLabel('طريقة التسجيل'),
-        ChoiceChips<TrackMode>(
-          values: const [TrackMode.confirm, TrackMode.autocount],
-          label: (t) =>
-              t == TrackMode.confirm ? 'تأكيد سريع' : 'تُحسب ما لم أستثنها',
-          selected: (t) => t == _track,
-          onSelected: (t) => setState(() => _track = t),
-        ),
       ],
     );
   }

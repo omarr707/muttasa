@@ -7,6 +7,7 @@ import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/usage.dart';
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/reveal.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -185,17 +186,19 @@ String? occFastNote(ScheduleEngine engine, Day d, int start) {
   if (f == null) return null;
   final m = start % minutesPerDay;
   if (m >= f.firstMeal && m < f.lastMeal) return null;
-  return 'وقتها داخل صيامك المتقطع (تاكل من ${fmtTime(f.firstMeal)} '
-      'لين ${fmtTime(f.lastMeal % minutesPerDay)}). لو بتاكل فيها، '
-      'هذا اليوم ينحسب لك يوم بدون صيام، أو قدّم وجبتك قبلها.';
+  // حفظ المناسبة ما يغيّر صيامك: ينكسر بس لو سجّلت أكل فيها.
+  return 'المناسبة خارج نافذة الأكل (تاكل من ${fmtTime(f.firstMeal)} '
+      'لين ${fmtTime(f.lastMeal % minutesPerDay)}). حفظها ما يكسر صيامك، '
+      'ولو أكلت فيها وسجّلته ينحسب اليوم بدون صيام.';
 }
 
 /// سهرة: الشي يخلص بعد موعد نومك، فنقول وش بيصير للنوم والصحيان.
 String? lateNote(ScheduleEngine engine, int start, int duration) {
   final end = start + duration;
   if (start < 12 * 60 || end <= engine.bedtime) return null;
-  return 'تخلص ${fmtTime(end % minutesPerDay)}، بعد موعد نومك. '
-      'نأخّر نومك لبعدها${end >= minutesPerDay ? '، وبكرة نأخّر صحيانك بنفس مدة نومك (قبل دوامك)' : ''}.';
+  return 'تنتهي ${fmtTime(end % minutesPerDay)}، بعد وقت نومك المخطط '
+      '(${fmtTime(engine.bedtime % minutesPerDay)}). نومك يبقى كما هو، '
+      'ويطلع لك في يومي تنبيه تعارض فيه «أخّر نوم الليلة».';
 }
 
 /// بطاقة مناسبة في يومي (مو «تجهّز» ولا «هنّئ»).
@@ -427,11 +430,6 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
           const SizedBox(height: 8),
           NoteBox(note),
         ],
-        RepeatField(
-          label: 'تتكرر؟',
-          value: _repeat,
-          onChanged: (r) => setState(() => _repeat = r),
-        ),
         const FieldLabel('وين؟ (اختياري)'),
         TextField(
           controller: _place,
@@ -449,20 +447,71 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
             value: _before,
             onChanged: (v) => setState(() => _before = v),
           ),
-        const FieldLabel('وقت التجهّز'),
-        OptionGrid(
-          columns: 4,
+        // صفوف تعرض القيمة الحالية، واللمسة تفتح الاختيار (umar 2026-12-28).
+        SettingGroup(
           children: [
-            for (final m in _prepOptions)
-              OptionTile(
-                label: switch (m) {
-                  0 => 'لا',
-                  60 => 'قبل ساعة',
-                  120 => 'قبل ساعتين',
-                  _ => nums('قبل ${m ~/ 60} س'),
+            SettingRow(
+              label: 'تتكرر؟',
+              value: _repeat.label,
+              onTap: () async {
+                final r = await pickOne<Repeat>(
+                  context,
+                  title: 'تتكرر؟',
+                  values: Repeat.values,
+                  label: (r) => r.label,
+                  selected: _repeat,
+                );
+                if (r != null) setState(() => _repeat = r);
+              },
+            ),
+            SettingRow(
+              label: 'وقت التجهّز',
+              value: _prepLabel(_prepBefore),
+              onTap: () async {
+                final m = await pickOne<int>(
+                  context,
+                  title: 'وقت التجهّز',
+                  subtitle: 'نذكّرك تتجهّز قبل المناسبة',
+                  values: _prepOptions,
+                  label: _prepLabel,
+                  selected: _prepBefore,
+                );
+                if (m != null) setState(() => _prepBefore = m);
+              },
+            ),
+            if (t != null && t.prep.isNotEmpty)
+              SettingRow(
+                label: 'وش تجهّز؟',
+                value: _prep.isEmpty ? 'ولا شي' : _prep.join('، '),
+                onTap: () async {
+                  final v = await editInSheet<Set<String>>(
+                    context,
+                    title: 'وش تجهّز؟',
+                    subtitle: 'اختر واحد أو أكثر',
+                    initial: {..._prep},
+                    builder: (ctx, v, set) => OptionGrid(
+                      columns: 2,
+                      children: [
+                        for (final (p, buy) in t.prep)
+                          OptionTile(
+                            label: p,
+                            icon: buy ? Icons.shopping_cart_outlined : null,
+                            selected: v.contains(p),
+                            onTap: () => set(
+                              v.contains(p) ? ({...v}..remove(p)) : {...v, p},
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                  if (v != null) {
+                    setState(
+                      () => _prep
+                        ..clear()
+                        ..addAll(v),
+                    );
+                  }
                 },
-                selected: _prepBefore == m,
-                onTap: () => setState(() => _prepBefore = m),
               ),
           ],
         ),
@@ -474,21 +523,6 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
           onChanged: (m) => setState(() => _alert = m),
         ),
         if (t != null && t.prep.isNotEmpty) ...[
-          const FieldLabel('وش تجهّز؟'),
-          OptionGrid(
-            columns: 2,
-            children: [
-              for (final (p, buy) in t.prep)
-                OptionTile(
-                  label: p,
-                  icon: buy ? Icons.shopping_cart_outlined : null,
-                  selected: _prep.contains(p),
-                  onTap: () => setState(
-                    () => _prep.contains(p) ? _prep.remove(p) : _prep.add(p),
-                  ),
-                ),
-            ],
-          ),
           if (buyable.isNotEmpty && widget.edit == null)
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
@@ -522,6 +556,13 @@ class _OccasionPageState extends ConsumerState<OccasionPage> {
       ],
     );
   }
+
+  static String _prepLabel(int m) => switch (m) {
+    0 => 'لا',
+    60 => 'قبل ساعة',
+    120 => 'قبل ساعتين',
+    _ => nums('قبل ${m ~/ 60} ساعات'),
+  };
 
   Map<String, dynamic> _payload() => {
     't': _type!.key,
