@@ -756,7 +756,12 @@ class _RequestCard extends ConsumerWidget {
                     label: 'عليّ',
                     icon: Icons.front_hand_outlined,
                     primary: true,
-                    onTap: () => ctrl.claim(item),
+                    onTap: () async {
+                      final other = await ctrl.claim(item);
+                      if (other != null && context.mounted) {
+                        toast(context, 'سبقك $other، صار عليه');
+                      }
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1397,66 +1402,47 @@ String pendingLine(SharedItem i, GroupsSnapshot s, bool showGroup) {
   return showGroup && g != null ? '${g.name} · $what' : what;
 }
 
-/// يفتح المجموعة والبطاقة نفسها (من «بانتظار ردّك» أو الإشعار أو الرابط).
+/// تبويب «مشاركة»: مفتاح متصفّحه، عشان نفتح المجموعة فيه من أي مكان.
+final shareNavKey = GlobalKey<NavigatorState>(debugLabel: 'share');
+
+/// طريق واحد لبطاقة المجموعة: من الإشعار، ورابط الواتساب، والنشر،
+/// و«بانتظار ردّك»، والتقويم. يختار تبويب «مشاركة»، يفتح المجموعة
+/// (أو يرجع لها لو مفتوحة)، وينزل عند البطاقة ويلمّعها.
 Future<void> openSharedItem(
   BuildContext context,
   WidgetRef ref,
   String groupId,
   String? itemId,
 ) async {
-  final nav = Navigator.of(context);
-  final onGroup = ModalRoute.of(context)?.settings.name == 'group:$groupId';
-  if (!onGroup) {
-    unawaited(
-      nav.push(
-        MaterialPageRoute<void>(
-          settings: RouteSettings(name: 'group:$groupId'),
-          builder: (_) => GroupPage(groupId: groupId),
-        ),
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+  final router = GoRouter.maybeOf(context);
+  final local = Navigator.maybeOf(context);
+  if (router != null) {
+    router.go('/share');
+    await WidgetsBinding.instance.endOfFrame;
   }
-  if (itemId == null || !nav.context.mounted) return;
-  final ctx = nav.context;
-  await showAppSheet<void>(
-    context: ctx,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    builder: (_) => _ItemSheet(groupId: groupId, itemId: itemId),
-  );
+  final nav = shareNavKey.currentState ?? local;
+  if (nav == null) return;
+  var onGroup = false;
+  nav.popUntil((r) {
+    if (r.settings.name == 'group:$groupId') {
+      onGroup = true;
+      return true;
+    }
+    return r.isFirst;
+  });
+  if (onGroup) {
+    if (itemId != null) focusSharedItem(groupId, itemId);
+    return;
+  }
+  unawaited(nav.push(groupRoute(groupId, focusItem: itemId)));
 }
 
-/// البطاقة لحالها في نافذة (تتحدّث مع الحالة).
-class _ItemSheet extends ConsumerWidget {
-  const _ItemSheet({required this.groupId, required this.itemId});
-  final String groupId;
-  final String itemId;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final st = ref.watch(groupsProvider);
-    final g = st.snap.group(groupId);
-    final i = st.snap.items.where((x) => x.id == itemId).firstOrNull;
-    final me = ref.watch(groupsRemoteProvider)?.myId;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-        child: g == null || i == null
-            ? const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('البطاقة ما عادت موجودة', style: T.body),
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  cardFor(i, g, st.snap, me),
-                  _Reactions(item: i, snap: st.snap, me: me),
-                ],
-              ),
-      ),
+/// صفحة المجموعة باسمها (عشان نرجع لها بدل ما نفتحها مرتين).
+Route<void> groupRoute(String groupId, {String? focusItem}) =>
+    MaterialPageRoute<void>(
+      settings: RouteSettings(name: 'group:$groupId'),
+      builder: (_) => GroupPage(groupId: groupId, focusItem: focusItem),
     );
-  }
-}
 
 /// البطاقة حسب نوعها (في المجموعة وفي النافذة).
 Widget cardFor(SharedItem i, Group g, GroupsSnapshot snap, String? me) =>

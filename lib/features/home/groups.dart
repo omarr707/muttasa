@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../services/cloud/cloud.dart';
 import '../../state/providers.dart';
@@ -352,6 +355,14 @@ abstract class GroupsRemote {
     SharedKind kind,
     List<Map<String, Object?>> ps,
   ) async => [for (final p in ps) ?await addItem(groupId, kind, p)];
+
+  /// بطاقات برقم يولّده الجهاز: لو انرسلت قبل والرد ضاع، الإعادة ما
+  /// تكررها. يرجّع الأرقام اللي انضافت فعلًا هالمرة (عشان الإشعار).
+  Future<List<String>> putItems(
+    String groupId,
+    SharedKind kind,
+    List<(String, Map<String, Object?>)> ps,
+  ) async => [for (final (_, p) in ps) ?await addItem(groupId, kind, p)];
   Future<void> setDone(String itemId, bool done);
   Future<void> deleteItem(String itemId);
   Future<void> respond(
@@ -575,6 +586,30 @@ class SupabaseGroups extends GroupsRemote {
   }
 
   @override
+  Future<List<String>> putItems(
+    String groupId,
+    SharedKind kind,
+    List<(String, Map<String, Object?>)> ps,
+  ) async {
+    if (ps.isEmpty) return const [];
+    // ON CONFLICT DO NOTHING: المكرر ما ينضاف ولا يرجع (فما ينعاد إشعاره).
+    final rows = await _c
+        .from('shared_items')
+        .upsert([
+          for (final (id, p) in ps)
+            {
+              'id': id,
+              'group_id': groupId,
+              'kind': kind.name,
+              'payload': p,
+              'created_by': myId,
+            },
+        ], ignoreDuplicates: true)
+        .select('id');
+    return [for (final r in rows) r['id'] as String];
+  }
+
+  @override
   Future<void> setDone(String itemId, bool done) => _c
       .from('shared_items')
       .update({
@@ -739,11 +774,117 @@ class GroupsState {
     this.loading = false,
     this.loaded = false,
     this.error,
+    this.sending = const {},
   });
   final GroupsSnapshot snap;
   final bool loading;
   final bool loaded;
   final String? error;
+
+  /// بطاقات ما وصلت السيرفر للحين: ◷ ترسل، أو ! ما وصلت.
+  final Map<String, SendState> sending;
+
+  GroupsState copyWith({
+    GroupsSnapshot? snap,
+    bool? loading,
+    bool? loaded,
+    String? error,
+    bool clearError = false,
+    Map<String, SendState>? sending,
+  }) => GroupsState(
+    snap: snap ?? this.snap,
+    loading: loading ?? this.loading,
+    loaded: loaded ?? this.loaded,
+    error: clearError ? null : (error ?? this.error),
+    sending: sending ?? this.sending,
+  );
+}
+
+/// حالة الإرسال: ◷ بالطريق، ! ما وصل (فيه «إعادة المحاولة»).
+/// ✓ = ما عاد في الطابور (انحفظ في السيرفر). ما فيه ✓✓: ما عندنا
+/// إيصال استلام من الأجهزة الثانية.
+enum SendState { pending, failed }
+
+/// عملية تنتظر السيرفر. تنحفظ في الجهاز (meta grp.outbox) فتكمل لو
+/// انقفل التطبيق. كل عملية تتكرر بأمان: البطاقة برقم من الجهاز،
+/// والتأشير والرد يكتبون نفس القيمة.
+class OutOp {
+  OutOp({
+    required this.op,
+    required this.item,
+    required this.at,
+    this.groupId,
+    this.kind,
+    this.payload,
+    this.done,
+    this.status,
+    this.value,
+    this.notify = false,
+    this.failed = false,
+    this.tries = 0,
+  });
+
+  /// add · done · respond
+  final String op;
+  final String item;
+  final DateTime at;
+  final String? groupId;
+  final SharedKind? kind;
+  final Map<String, Object?>? payload;
+  final bool? done;
+  final String? status;
+  final Map<String, Object?>? value;
+  final bool notify;
+  bool failed;
+  int tries;
+
+  Map<String, Object?> toJson() => {
+    'op': op,
+    'i': item,
+    'at': at.toUtc().toIso8601String(),
+    'g': ?groupId,
+    'k': ?kind?.name,
+    'p': ?payload,
+    'd': ?done,
+    's': ?status,
+    'v': ?value,
+    if (notify) 'n': true,
+    if (failed) 'f': true,
+    if (tries > 0) 't': tries,
+  };
+
+  static OutOp? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final m = j.cast<String, Object?>();
+    final op = m['op'] as String?;
+    final item = m['i'] as String?;
+    if (op == null || item == null) return null;
+    return OutOp(
+      op: op,
+      item: item,
+      at: DateTime.tryParse('${m['at']}')?.toLocal() ?? DateTime.now(),
+      groupId: m['g'] as String?,
+      kind: SharedKind.values.asNameMap()[m['k']],
+      payload: (m['p'] as Map?)?.cast<String, Object?>(),
+      done: m['d'] as bool?,
+      status: m['s'] as String?,
+      value: (m['v'] as Map?)?.cast<String, Object?>(),
+      notify: m['n'] == true,
+      failed: m['f'] == true,
+      tries: (m['t'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// مفتاح الطابور في الجهاز.
+const groupOutboxKey = 'grp.outbox';
+
+/// كم أخذ: الظهور على الشاشة، والحفظ في السيرفر (بالملّي ثانية).
+class SendTiming {
+  SendTiming(this.start);
+  final DateTime start;
+  int? uiMs;
+  int? serverMs;
 }
 
 /// مفتاح ربط المناسبة المشتركة بحدث في يومك.
@@ -777,6 +918,52 @@ String? rotaTurn(SharedItem i, Day d) {
   return who[n % who.length];
 }
 
+/// بصمة جدول الأدوار: نفس المهمة والأيام والوقت والمدة والترتيب.
+String rotaSignature(SharedItem i) {
+  final p = i.payload;
+  final days = [
+    for (final x in (p['days'] as List?) ?? const []) (x as num).toInt(),
+  ]..sort();
+  return [
+    '${p['title'] ?? ''}'.trim(),
+    days.join(','),
+    '${p['start']}',
+    '${p['dur']}',
+    ((p['who'] as List?) ?? const []).join(','),
+  ].join('|');
+}
+
+/// الجداول المكررة: الأقدم من كل نسخة بس هو اللي يدخل يومك.
+/// يرجّع رقم الأصل لكل نسخة مكررة.
+Map<String, String> rotaDuplicates(Iterable<SharedItem> items) {
+  final rotas = [
+    for (final i in items)
+      if (i.kind == SharedKind.rota) i,
+  ]..sort((a, b) {
+      final t = a.at.compareTo(b.at);
+      return t != 0 ? t : a.id.compareTo(b.id);
+    });
+  final first = <String, String>{};
+  final dup = <String, String>{};
+  for (final i in rotas) {
+    final k = '${i.groupId}|${rotaSignature(i)}';
+    final orig = first[k];
+    if (orig == null) {
+      first[k] = i.id;
+    } else {
+      dup[i.id] = orig;
+    }
+  }
+  return dup;
+}
+
+/// البطاقة اللي نوصل لها في صفحة مجموعتها (بعد النشر، أو من الإشعار
+/// والرابط): (المجموعة، البطاقة، رقم يتغيّر كل طلب).
+final groupFocus = ValueNotifier<(String, String, int)?>(null);
+var _focusN = 0;
+void focusSharedItem(String groupId, String itemId) =>
+    groupFocus.value = (groupId, itemId, ++_focusN);
+
 /// اختيارات صوت واحد: {os: [..]} للمتعدد، أو {o: رقم}.
 Set<int> pollChoices(Map<String, Object?>? v) {
   final os = v?['os'];
@@ -805,6 +992,7 @@ class GroupsController extends Notifier<GroupsState> {
         stop();
       });
     }
+    ref.onDispose(() => _retry?.cancel());
     return const GroupsState();
   }
 
@@ -812,10 +1000,15 @@ class GroupsController extends Notifier<GroupsState> {
 
   GroupsRemote? get _r => ref.read(groupsRemoteProvider);
 
+  /// آخر نسخة من السيرفر (قبل ما نركّب عليها اللي بالطريق).
+  GroupsSnapshot _raw = const GroupsSnapshot();
+
   Future<void> refresh() async {
     final r = _r;
     if (r == null) return;
-    state = GroupsState(snap: state.snap, loading: true, loaded: state.loaded);
+    _loadOutbox();
+    state = state.copyWith(loading: true, clearError: true);
+    final started = DateTime.now();
     try {
       final raw = await r.fetch();
       // اللي حجبته ما تطلع بطاقاته.
@@ -831,16 +1024,300 @@ class GroupsController extends Notifier<GroupsState> {
               reactions: raw.reactions,
               blocked: raw.blocked,
             );
-      state = GroupsState(snap: snap, loaded: true);
+      _raw = snap;
+      // اللي انرسل قبل هالجلب صار في نسخة السيرفر.
+      _sent.removeWhere((o) => !(_sentAt[o] ?? started).isAfter(started));
+      _sentAt.removeWhere((o, _) => !_sent.contains(o));
+      state = GroupsState(
+        snap: _overlay(snap),
+        loaded: true,
+        sending: _sendingMap(),
+      );
       // المزامنة مع يومك بعد ما تطلع البطاقات، بدون ما ننتظرها: الإضافة
       // كانت تعلّق ثواني لين يخلص كل هذا.
       unawaited(_afterFetch(snap));
+      unawaited(_flush());
     } catch (e) {
-      state = GroupsState(
-        snap: state.snap,
-        loaded: state.loaded,
+      state = state.copyWith(
+        loading: false,
         error: 'ما قدرنا نوصل. تأكد من النت وجرّب مرة ثانية.',
       );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // الطابور: اللي تنشره يطلع على طول، وينرسل ورا الكواليس.
+  // -------------------------------------------------------------------------
+
+  final List<OutOp> _outbox = [];
+
+  /// انرسلت وتنتظر أول جلب بعدها (عشان ما تختفي البطاقة لحظة).
+  final List<OutOp> _sent = [];
+  final Map<OutOp, DateTime> _sentAt = {};
+  bool _outboxLoaded = false;
+  Future<void>? _flushing;
+  Timer? _retry;
+
+  /// كم أخذ كل إرسال (للقياس: الظهور مقابل الحفظ).
+  final Map<String, SendTiming> timings = {};
+
+  void _loadOutbox() {
+    if (_outboxLoaded) return;
+    _outboxLoaded = true;
+    final s = ref.read(appDataProvider).meta[groupOutboxKey];
+    if (s == null || s.isEmpty) return;
+    try {
+      for (final j in jsonDecode(s) as List) {
+        final o = OutOp.fromJson(j);
+        if (o != null) _outbox.add(o);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveOutbox() async {
+    final ctrl = ref.read(appDataProvider.notifier);
+    if (_outbox.isEmpty) {
+      await ctrl.deleteMeta(groupOutboxKey);
+    } else {
+      await ctrl.setMeta(
+        groupOutboxKey,
+        jsonEncode([for (final o in _outbox) o.toJson()]),
+      );
+    }
+  }
+
+  Map<String, SendState> _sendingMap() => {
+    for (final o in _outbox)
+      o.item: o.failed ? SendState.failed : SendState.pending,
+  };
+
+  /// نسخة السيرفر + اللي بالطريق (بالترتيب).
+  GroupsSnapshot _overlay(GroupsSnapshot raw) {
+    final ops = [..._sent, ..._outbox];
+    if (ops.isEmpty) return raw;
+    final me = myId ?? 'me';
+    final items = [...raw.items];
+    final responses = [...raw.responses];
+    for (final o in ops) {
+      switch (o.op) {
+        case 'add':
+          if (items.any((i) => i.id == o.item)) continue;
+          items.insert(
+            0,
+            SharedItem(
+              id: o.item,
+              groupId: o.groupId!,
+              kind: o.kind!,
+              payload: o.payload ?? const {},
+              by: me,
+              at: o.at,
+            ),
+          );
+        case 'done':
+          final k = items.indexWhere((i) => i.id == o.item);
+          if (k < 0) continue;
+          final i = items[k];
+          items[k] = SharedItem(
+            id: i.id,
+            groupId: i.groupId,
+            kind: i.kind,
+            payload: i.payload,
+            by: i.by,
+            at: i.at,
+            doneBy: o.done! ? me : null,
+            doneAt: o.done! ? o.at : null,
+          );
+        case 'respond':
+          final k = responses.indexWhere(
+            (r) => r.itemId == o.item && r.userId == me,
+          );
+          final r = SharedResponse(
+            itemId: o.item,
+            userId: me,
+            status: o.status!,
+            value: o.value,
+            at: k < 0 ? o.at : responses[k].at ?? o.at,
+          );
+          k < 0 ? responses.add(r) : responses[k] = r;
+      }
+    }
+    return GroupsSnapshot(
+      groups: raw.groups,
+      items: items,
+      responses: responses,
+      reactions: raw.reactions,
+      blocked: raw.blocked,
+    );
+  }
+
+  void _publish() {
+    state = state.copyWith(snap: _overlay(_raw), sending: _sendingMap());
+  }
+
+  /// يدخل العملية: تطلع على الشاشة الحين، وتنحفظ في الجهاز، وتنرسل.
+  void _enqueue(OutOp o) {
+    _loadOutbox();
+    if (_raw.groups.isEmpty && state.snap.groups.isNotEmpty) _raw = state.snap;
+    final t = timings.putIfAbsent(o.item, () => SendTiming(o.at));
+    _outbox.add(o);
+    _publish();
+    // زمن الظهور: لين ترتسم أول شاشة فيها البطاقة.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      t.uiMs ??= DateTime.now().difference(t.start).inMilliseconds;
+    });
+    SchedulerBinding.instance.scheduleFrame();
+    unawaited(_saveOutbox());
+    unawaited(_flush());
+  }
+
+  /// «إعادة المحاولة» على بطاقة ما وصلت.
+  Future<void> retry(String itemId) async {
+    for (final o in _outbox) {
+      if (o.item == itemId) {
+        o.failed = false;
+        o.tries = 0;
+      }
+    }
+    _publish();
+    await _flush();
+  }
+
+  /// تشيل بطاقة ما وصلت (ما راحت لأحد).
+  Future<void> discard(String itemId) async {
+    _outbox.removeWhere((o) => o.item == itemId);
+    _publish();
+    await _saveOutbox();
+  }
+
+  /// للاختبارات: ينتظر الطابور لين يفضى (أو يوقف على فشل).
+  @visibleForTesting
+  Future<void> flushed() async {
+    while (_flushing != null) {
+      await _flushing;
+    }
+  }
+
+  @visibleForTesting
+  List<OutOp> get outbox => List.unmodifiable(_outbox);
+
+  Future<void> _flush() async {
+    if (_flushing != null) return _flushing;
+    final done = Completer<void>();
+    _flushing = done.future;
+    var sentAny = false;
+    try {
+      while (true) {
+        final r = _r;
+        if (r == null) break;
+        // أول عملية ما فشلت، وما تعتمد على بطاقة لسا ما وصلت.
+        final waiting = {
+          for (final o in _outbox)
+            if (o.op == 'add' && o.failed) o.item,
+        };
+        final o = _outbox
+            .where(
+              (o) =>
+                  !o.failed && (o.op == 'add' || !waiting.contains(o.item)),
+            )
+            .firstOrNull;
+        if (o == null) break;
+        try {
+          await _send(r, o);
+          _outbox.remove(o);
+          _sent.add(o);
+          _sentAt[o] = DateTime.now();
+          final t = timings[o.item];
+          if (t != null) {
+            t.serverMs = DateTime.now().difference(t.start).inMilliseconds;
+            debugPrint(
+              'group send ${o.op} ${o.item}: ui ${t.uiMs}ms, '
+              'server ${t.serverMs}ms',
+            );
+          }
+          sentAny = true;
+        } catch (e) {
+          o.tries++;
+          o.failed = true;
+        }
+        _publish();
+        await _saveOutbox();
+      }
+    } finally {
+      _flushing = null;
+      done.complete();
+    }
+    if (_outbox.any((o) => o.failed)) {
+      _scheduleRetry();
+    } else {
+      _retry?.cancel();
+    }
+    if (sentAny) unawaited(refresh());
+  }
+
+  /// يعيد المحاولة لحاله: 5 ث، 20 ث، دقيقة، ثم كل 5 دقايق.
+  void _scheduleRetry() {
+    _retry?.cancel();
+    final n = _outbox.map((o) => o.tries).fold(0, (a, b) => a > b ? a : b);
+    final wait = switch (n) {
+      <= 1 => const Duration(seconds: 5),
+      2 => const Duration(seconds: 20),
+      3 => const Duration(minutes: 1),
+      _ => const Duration(minutes: 5),
+    };
+    _retry = Timer(wait, () {
+      for (final o in _outbox) {
+        o.failed = false;
+      }
+      unawaited(_flush());
+    });
+  }
+
+  /// التطبيق رجع قدّام: نكمل اللي ما انرسل على طول.
+  void resume() {
+    _loadOutbox();
+    if (_outbox.isEmpty) return;
+    for (final o in _outbox) {
+      o.failed = false;
+    }
+    unawaited(_flush());
+  }
+
+  Future<void> _send(GroupsRemote r, OutOp o) async {
+    switch (o.op) {
+      case 'add':
+        // كذا غرض ورا بعض لنفس المجموعة (المقاضي): طلب واحد.
+        final batch = [
+          for (final x in _outbox)
+            if (x.op == 'add' &&
+                !x.failed &&
+                x.groupId == o.groupId &&
+                x.kind == o.kind &&
+                x.notify == o.notify)
+              x,
+        ];
+        final added = await r.putItems(o.groupId!, o.kind!, [
+          for (final x in batch) (x.item, x.payload ?? const {}),
+        ]);
+        // الباقي من الدفعة انرسل معها.
+        for (final x in batch) {
+          if (identical(x, o)) continue;
+          _outbox.remove(x);
+          _sent.add(x);
+          _sentAt[x] = DateTime.now();
+          final t = timings[x.item];
+          if (t != null) {
+            t.serverMs = DateTime.now().difference(t.start).inMilliseconds;
+          }
+        }
+        if (o.notify) {
+          for (final id in added) {
+            unawaited(r.notify(id, 'new'));
+          }
+        }
+      case 'done':
+        await r.setDone(o.item, o.done!);
+      case 'respond':
+        await r.respond(o.item, o.status!, o.value);
     }
   }
 
@@ -893,11 +1370,7 @@ class GroupsController extends Notifier<GroupsState> {
       await refresh();
       return v;
     } catch (e) {
-      state = GroupsState(
-        snap: state.snap,
-        loaded: state.loaded,
-        error: _err(e),
-      );
+      state = state.copyWith(loading: false, error: _err(e));
       return null;
     }
   }
@@ -918,13 +1391,30 @@ class GroupsController extends Notifier<GroupsState> {
   Future<String?> join(String code, String me) => _run((r) => r.join(code, me));
   Future<void> leave(String groupId) => _run((r) => r.leave(groupId));
 
-  /// يضيف بطاقة ويرسل إشعارها للي يهمهم (السيرفر يقرر).
-  Future<String?> add(String groupId, SharedKind k, Map<String, Object?> p) =>
-      _run<String?>((r) async {
-        final id = await r.addItem(groupId, k, p);
-        if (id != null && _notifyOnAdd(k, p)) unawaited(r.notify(id, 'new'));
-        return id;
-      });
+  /// يضيف بطاقة: تطلع عندك على طول، وتنرسل ورا الكواليس (ولو انقفل
+  /// التطبيق تكمل بعدين). الإشعار للي يهمهم بعد ما توصل.
+  Future<String?> add(
+    String groupId,
+    SharedKind k,
+    Map<String, Object?> p,
+  ) async {
+    if (_r == null) return null;
+    final id = const Uuid().v4();
+    _enqueue(
+      OutOp(
+        op: 'add',
+        item: id,
+        at: DateTime.now(),
+        groupId: groupId,
+        kind: k,
+        payload: p,
+        notify: _notifyOnAdd(k, p),
+      ),
+    );
+    // النشر يرجعك لنفس المجموعة وتنزل عند البطاقة الجديدة.
+    if (k != SharedKind.cheer) focusSharedItem(groupId, id);
+    return id;
+  }
 
   /// الإشعار للدعوة والاقتراح والتصويت، والطلب الموجّه لشخص. الباقي صامت.
   bool _notifyOnAdd(SharedKind k, Map<String, Object?> p) => switch (k) {
@@ -935,24 +1425,15 @@ class GroupsController extends Notifier<GroupsState> {
 
   /// كذا غرض مرة وحدة (المقاضي والطلبات)، وتحديث واحد بعدها.
   /// [to]: طلب موجّه لشخص (يوصله إشعار)، وإلا للكل.
-  Future<void> addTexts(
+  Future<List<String>> addTexts(
     String groupId,
     SharedKind k,
     List<String> texts, {
     String? to,
-  }) async {
-    final p = <String, Object?>{'to': ?to};
-    await _run((r) async {
-      final ids = await r.addItems(groupId, k, [
-        for (final t in texts) {'text': t, ...p},
-      ]);
-      if (_notifyOnAdd(k, p)) {
-        for (final id in ids) {
-          unawaited(r.notify(id, 'new'));
-        }
-      }
-    });
-  }
+  }) async => [
+    for (final t in texts)
+      ?await add(groupId, k, {'text': t, 'to': ?to}),
+  ];
 
   /// الأقسام: لو السيرفر ما فيه العمود للحين، نكمل بالافتراضي بدون خطأ.
   Future<void> setFeatures(
@@ -1003,8 +1484,10 @@ class GroupsController extends Notifier<GroupsState> {
     if (mine != null) await joinChallenge(mine);
   }
 
+  /// «تمّ» أو تأشير غرض: يتغيّر على طول، وينرسل ورا الكواليس.
   Future<void> setDone(SharedItem i, bool done) async {
-    await _run((r) => r.setDone(i.id, done));
+    if (_r == null) return;
+    _enqueue(OutOp(op: 'done', item: i.id, at: DateTime.now(), done: done));
     if (i.kind == SharedKind.shop) _shopTick(i, done);
   }
 
@@ -1026,11 +1509,23 @@ class GroupsController extends Notifier<GroupsState> {
   }
 
   Future<void> delete(SharedItem i) => _run((r) => r.deleteItem(i.id));
+  /// ردّك (حضور، صوت، «عليّ»…): يطلع على طول، وينرسل ورا الكواليس.
   Future<void> respond(
     SharedItem i,
     String status, [
     Map<String, Object?>? value,
-  ]) => _run((r) => r.respond(i.id, status, value));
+  ]) async {
+    if (_r == null) return;
+    _enqueue(
+      OutOp(
+        op: 'respond',
+        item: i.id,
+        at: DateTime.now(),
+        status: status,
+        value: value,
+      ),
+    );
+  }
 
   /// «بحضر»: يدخل يومك حدث بنفس الوقت (ويتذكّر نسخة الموعد). «أعتذر»: ينشال.
   Future<void> rsvp(SharedItem i, bool going) async {
@@ -1190,16 +1685,36 @@ class GroupsController extends Notifier<GroupsState> {
     return out;
   }
 
-  /// الطلب: مين قال «عليّ».
-  String? claimerOf(SharedItem i, [GroupsSnapshot? snap]) =>
-      (snap ?? state.snap)
-          .answers(i.id)
-          .where((r) => r.status == 'claim')
-          .firstOrNull
-          ?.userId;
+  /// الطلب: مين قال «عليّ». لو قالوها اثنين بنفس اللحظة، الأسبق عند
+  /// السيرفر (وقت السيرفر نفسه للكل) هو صاحبه، فالجهازين يشوفون نفس الشخص.
+  String? claimerOf(SharedItem i, [GroupsSnapshot? snap]) {
+    final cs = (snap ?? state.snap)
+        .answers(i.id)
+        .where((r) => r.status == 'claim')
+        .toList();
+    if (cs.isEmpty) return null;
+    cs.sort((a, b) {
+      final ta = a.at, tb = b.at;
+      if (ta != null && tb != null && ta != tb) return ta.compareTo(tb);
+      if (ta == null && tb != null) return 1;
+      if (tb == null && ta != null) return -1;
+      return a.userId.compareTo(b.userId);
+    });
+    return cs.first.userId;
+  }
 
-  Future<void> claim(SharedItem i) async {
+  /// «عليّ»: يطلع لك على طول، وبعد ما يأكّد السيرفر نشوف مين سبق.
+  /// يرجّع اسم اللي سبقك (وردّك يتشال)، أو null لو صار عليك.
+  Future<String?> claim(SharedItem i) async {
     await respond(i, 'claim');
+    await flushed();
+    if (_outbox.any((o) => o.item == i.id)) return null;
+    await refresh();
+    final fresh = state.snap.items.where((x) => x.id == i.id).firstOrNull;
+    final who = fresh == null ? null : claimerOf(fresh);
+    if (who == null || who == myId) return null;
+    await respond(i, 'left');
+    return state.snap.group(i.groupId)?.nameOf(who) ?? 'أحد ثاني';
   }
 
   /// «رجّعه للمجموعة».
@@ -1278,9 +1793,12 @@ class GroupsController extends Notifier<GroupsState> {
     if (me == null) return;
     final ctrl = ref.read(appDataProvider.notifier);
     final today = ref.read(todayProvider);
+    // جدول انحفظ أكثر من مرة (ضغطات ورا بعض): الأصل بس يدخل يومك،
+    // فيطلع دورك مرة وحدة وتذكير واحد.
+    final dups = rotaDuplicates(snap.items);
     final rotas = [
       for (final i in snap.items)
-        if (i.kind == SharedKind.rota) i,
+        if (i.kind == SharedKind.rota && !dups.containsKey(i.id)) i,
     ];
     final live = {for (final i in rotas) i.id};
     final meta = ref.read(appDataProvider).meta;

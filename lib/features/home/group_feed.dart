@@ -211,7 +211,7 @@ class _GroupRow extends ConsumerWidget {
           )
         : nums(previewOf(last!, group, me));
     return InkWell(
-      onTap: () => pushPage(context, GroupPage(groupId: group.id)),
+      onTap: () => Navigator.of(context).push(groupRoute(group.id)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
@@ -359,8 +359,11 @@ class _NewGroupBody extends StatelessWidget {
 
 /// داخل المجموعة: البطاقات بالوقت مثل المحادثة، و«+» تحت.
 class GroupPage extends ConsumerStatefulWidget {
-  const GroupPage({super.key, required this.groupId});
+  const GroupPage({super.key, required this.groupId, this.focusItem});
   final String groupId;
+
+  /// تفتح على هالبطاقة (من الإشعار أو الرابط أو بعد النشر).
+  final String? focusItem;
   @override
   ConsumerState<GroupPage> createState() => _GroupPageState();
 }
@@ -373,10 +376,89 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     DateTime.now().toUtc().toIso8601String(),
   );
 
+  final _scroll = ScrollController();
+  final _keys = <String, GlobalKey>{};
+  String? _flash;
+  Timer? _flashOff;
+
   @override
   void initState() {
     super.initState();
     Future.microtask(_markSeen);
+    groupFocus.addListener(_onFocus);
+    final f = widget.focusItem;
+    if (f != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focus(f));
+    }
+  }
+
+  @override
+  void dispose() {
+    groupFocus.removeListener(_onFocus);
+    _flashOff?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onFocus() {
+    final f = groupFocus.value;
+    if (f == null || f.$1 != widget.groupId) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus(f.$2));
+  }
+
+  /// ينزل للبطاقة ويلمّعها. التعليق يوصلك لبطاقته، وأي غرض مقاضي
+  /// لبطاقة المقاضي.
+  Future<void> _focus(String id) async {
+    if (!mounted) return;
+    final snap = ref.read(groupsProvider).snap;
+    final group = snap.group(widget.groupId);
+    var it = snap.items.where((x) => x.id == id).firstOrNull;
+    if (group == null || it == null) return;
+    if (it.kind == SharedKind.comment) {
+      final on = it.payload['on'];
+      it = snap.items.where((x) => x.id == on).firstOrNull ?? it;
+    }
+    final entries = _feed(snap, group);
+    var target = it.id;
+    if (it.kind == SharedKind.shop) {
+      target =
+          entries
+              .where((e) => e.$2.kind == SharedKind.shop)
+              .firstOrNull
+              ?.$2
+              .id ??
+          target;
+    }
+    if (!entries.any((e) => e.$2.id == target)) return;
+    if (!_scroll.hasClients) return;
+    // القائمة مقلوبة: الأحدث تحت (0)، والأقدم فوق.
+    if (entries.last.$2.id == target) _scroll.jumpTo(0);
+    for (var k = 0; k < 40 && mounted; k++) {
+      final ctx = _keys[target]?.currentContext;
+      if (ctx != null && ctx.mounted) {
+        await Scrollable.ensureVisible(
+          ctx,
+          alignment: .3,
+          duration: const Duration(milliseconds: 250),
+        );
+        break;
+      }
+      final pos = _scroll.position;
+      if (pos.pixels >= pos.maxScrollExtent) break;
+      _scroll.jumpTo(
+        (pos.pixels + pos.viewportDimension * .8).clamp(
+          0,
+          pos.maxScrollExtent,
+        ),
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    setState(() => _flash = target);
+    _flashOff?.cancel();
+    _flashOff = Timer(const Duration(milliseconds: 1800), () {
+      if (mounted) setState(() => _flash = null);
+    });
   }
 
   @override
@@ -483,6 +565,7 @@ class _GroupPageState extends ConsumerState<GroupPage> {
                       ],
                     )
                   : ListView.builder(
+                      controller: _scroll,
                       reverse: true,
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                       itemCount: entries.length,
@@ -499,9 +582,11 @@ class _GroupPageState extends ConsumerState<GroupPage> {
                           children: [
                             if (newDay) _DayChip(day: day, today: today),
                             _Bubble(
+                              key: _keys.putIfAbsent(e.$2.id, GlobalKey.new),
                               item: e.$2,
                               group: group,
                               mine: e.$2.by == me,
+                              highlight: _flash == e.$2.id,
                               comments: _commentsOf(snap, e.$2),
                               child: cardFor(e.$2, group, snap, me),
                             ),
@@ -609,13 +694,51 @@ class _DayChip extends StatelessWidget {
 
 /// غلاف البطاقة: اسم اللي أضافها، والبطاقة، وتعليقاتها، و«علّق».
 /// بطاقاتك على الطرف الثاني مثل الواتساب.
+/// علامة الإرسال على بطاقتك: ◷ بالطريق، ✓ انحفظت في السيرفر،
+/// ! ما وصلت. لمسة على العلامة تبيّن كم أخذ (الظهور والحفظ).
+/// ما فيه ✓✓: ما عندنا إيصال إن جهاز الثاني استلمها.
+class SendMark extends ConsumerWidget {
+  const SendMark({super.key, required this.state, required this.itemId});
+  final SendState? state;
+  final String itemId;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final (icon, color, tip) = switch (state) {
+      SendState.pending => (Icons.schedule, c.muted, 'يرسل…'),
+      SendState.failed => (Icons.error_outline, c.coral, 'ما وصلت'),
+      null => (Icons.check, c.good, 'انحفظت عند المجموعة'),
+    };
+    return Semantics(
+      label: tip,
+      child: InkWell(
+        onTap: () {
+          final t = ref.read(groupsProvider.notifier).timings[itemId];
+          toast(
+            context,
+            t == null
+                ? tip
+                : nums(
+                    '$tip · ظهرت بعد ${t.uiMs ?? '—'} م.ث'
+                    '${t.serverMs == null ? '' : ' · انحفظت بعد ${t.serverMs} م.ث'}',
+                  ),
+          );
+        },
+        child: Icon(icon, size: 13, color: color),
+      ),
+    );
+  }
+}
+
 class _Bubble extends ConsumerWidget {
   const _Bubble({
+    super.key,
     required this.item,
     required this.group,
     required this.mine,
     required this.comments,
     required this.child,
+    this.highlight = false,
   });
   final SharedItem item;
   final Group group;
@@ -623,10 +746,28 @@ class _Bubble extends ConsumerWidget {
   final List<SharedItem> comments;
   final Widget child;
 
+  /// البطاقة اللي فتحتها (من النشر أو الإشعار أو الرابط): تلمع لحظة.
+  final bool highlight;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
     final today = ref.watch(todayProvider);
+    final st = ref.watch(groupsProvider);
+    // حالة الإرسال: المقاضي بطاقة وحدة لكل الأغراض.
+    final ids = item.kind == SharedKind.shop
+        ? [
+            for (final x in st.snap.items)
+              if (x.groupId == item.groupId && x.kind == SharedKind.shop) x.id,
+          ]
+        : [item.id];
+    final send = ids.map((i) => st.sending[i]).fold<SendState?>(
+      null,
+      (a, b) => a == SendState.failed || b == SendState.failed
+          ? SendState.failed
+          : (a ?? b),
+    );
+    final failedId = ids.where((i) => st.sending[i] == SendState.failed);
     return Align(
       alignment: mine
           ? AlignmentDirectional.centerEnd
@@ -645,19 +786,67 @@ class _Bubble extends ConsumerWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text(
-                  '${mine ? 'أنت' : group.nameOf(item.by)} · ${agoLabel(item.at, today)}',
-                  style: T.micro.copyWith(
-                    color: mine ? c.muted : c.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${mine ? 'أنت' : group.nameOf(item.by)} · ${agoLabel(item.at, today)}',
+                      style: T.micro.copyWith(
+                        color: mine ? c.muted : c.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (mine) ...[
+                      const SizedBox(width: 6),
+                      SendMark(state: send, itemId: item.id),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: 4),
               GestureDetector(
                 onLongPress: () => showCardMenu(context, ref, item, group),
-                child: child,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(R.lg + 2),
+                    border: Border.all(
+                      color: highlight ? c.accent : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child: child,
+                ),
               ),
+              if (send == SendState.failed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'ما وصلت للمجموعة',
+                        style: T.micro.copyWith(color: c.coral),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: c.accent,
+                        ),
+                        onPressed: () {
+                          for (final id in failedId) {
+                            unawaited(
+                              ref.read(groupsProvider.notifier).retry(id),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: const Text('إعادة المحاولة'),
+                      ),
+                    ],
+                  ),
+                ),
               _Reactions(
                 item: item,
                 snap: ref.watch(groupsProvider).snap,
@@ -680,6 +869,17 @@ class _Bubble extends ConsumerWidget {
                           ),
                         ),
                         TextSpan(text: cm.text),
+                        if (st.sending[cm.id] != null)
+                          TextSpan(
+                            text: st.sending[cm.id] == SendState.failed
+                                ? '  ! ما وصل'
+                                : '  ◷',
+                            style: T.micro.copyWith(
+                              color: st.sending[cm.id] == SendState.failed
+                                  ? c.coral
+                                  : c.muted,
+                            ),
+                          ),
                       ],
                     ),
                     style: T.meta.copyWith(color: c.ink2),
@@ -744,7 +944,7 @@ Future<void> _askComment(
   if (context.mounted) {
     toast(
       context,
-      id == null ? 'ما وصل تعليقك. جرّب مرة ثانية.' : 'وصل تعليقك',
+      id == null ? 'ما انضاف تعليقك. سجّل دخولك وجرّب.' : 'انضاف تعليقك',
     );
   }
 }
@@ -1413,6 +1613,25 @@ class _RotaCard extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           Text('${item.payload['title'] ?? ''}', style: T.cardTitle),
+          if (rotaDuplicates(
+            ref.watch(groupsProvider).snap.items,
+          ).containsKey(item.id)) ...[
+            const SizedBox(height: 6),
+            NoteLine(
+              'نسخة مكررة من جدول قبله. ما تدخل يومك مرة ثانية.',
+              color: c.amber,
+            ),
+            if (item.by == me)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () =>
+                      ref.read(groupsProvider.notifier).delete(item),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('احذف النسخة المكررة'),
+                ),
+              ),
+          ],
           const SizedBox(height: 6),
           for (final (d, who) in next)
             Padding(
@@ -1736,17 +1955,53 @@ class _RotaFormState extends ConsumerState<_RotaForm> {
   }
 
   Future<void> _save() async {
-    await ref
+    final p = <String, Object?>{
+      'title': _title.text.trim(),
+      'days': _days.toList()..sort(),
+      'start': _start,
+      'dur': _dur,
+      'who': _who,
+      'from': ref.read(todayProvider).key,
+    };
+    // نفس الجدول موجود؟ نسأل قبل ما ينحفظ مرة ثانية.
+    final probe = SharedItem(
+      id: '',
+      groupId: widget.group.id,
+      kind: SharedKind.rota,
+      payload: p,
+      by: '',
+      at: DateTime.now(),
+    );
+    final same = ref
+        .read(groupsProvider)
+        .snap
+        .of(widget.group.id, SharedKind.rota)
+        .any((i) => rotaSignature(i) == rotaSignature(probe));
+    if (same) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: const Text(
+            'فيه جدول بنفس المهمة والأيام والوقت والترتيب. تضيفه مرة ثانية؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('لا، الموجود يكفي'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('أضفه'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final id = await ref
         .read(groupsProvider.notifier)
-        .add(widget.group.id, SharedKind.rota, {
-          'title': _title.text.trim(),
-          'days': _days.toList()..sort(),
-          'start': _start,
-          'dur': _dur,
-          'who': _who,
-          'from': ref.read(todayProvider).key,
-        });
-    if (mounted) Navigator.pop(context);
+        .add(widget.group.id, SharedKind.rota, p);
+    if (mounted) Navigator.pop(context, id);
   }
 }
 

@@ -3024,7 +3024,7 @@ class FakeGroups extends GroupsRemote {
     items: [
       for (final (n, (k, p)) in added.indexed)
         SharedItem(
-          id: 'new-$n-${p['text']}-000000',
+          id: addedIds[n] ?? 'new-$n-${p['text']}-000000',
           groupId: 'g1',
           kind: k,
           payload: p,
@@ -3108,6 +3108,26 @@ class FakeGroups extends GroupsRemote {
   ) async {
     added.add((kind, p));
     return 'new-${added.length - 1}-${p['text']}-000000';
+  }
+
+  /// أرقام البطاقات من الجهاز (الطابور): نفس الرقم يرجع من السيرفر.
+  final addedIds = <int, String>{};
+  var failSends = false;
+  @override
+  Future<List<String>> putItems(
+    String groupId,
+    SharedKind kind,
+    List<(String, Map<String, Object?>)> ps,
+  ) async {
+    if (failSends) throw Exception('offline');
+    final out = <String>[];
+    for (final (id, p) in ps) {
+      if (addedIds.containsValue(id)) continue;
+      addedIds[added.length] = id;
+      added.add((kind, p));
+      out.add(id);
+    }
+    return out;
   }
 
   @override

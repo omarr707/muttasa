@@ -7,7 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'features/bag/bag_screen.dart';
 import 'features/day/day_screen.dart';
 import 'features/home/groups.dart' show groupsProvider, groupsRemoteProvider;
-import 'features/home/sharing_page.dart' show SharingPage, unreadOf;
+import 'features/home/sharing_page.dart'
+    show SharingPage, shareNavKey, unreadOf;
 import 'package:schedule_core/schedule_core.dart' show nums;
 import 'features/lists/task_lists.dart';
 import 'features/night/night_page.dart';
@@ -81,6 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           // «مشاركة» بين روتيني وتقدّمي (umar 2026-12-25).
           StatefulShellBranch(
+            navigatorKey: shareNavKey,
             routes: [
               GoRoute(path: '/share', builder: (_, _) => const SharingPage()),
             ],

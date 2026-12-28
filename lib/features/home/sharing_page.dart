@@ -221,7 +221,7 @@ class _GroupSetupPageState extends ConsumerState<GroupSetupPage> {
   final _nameKey = GlobalKey();
   final _featKey = GlobalKey();
   final _meKey = GlobalKey();
-  var _busy = false;
+  String? _err;
 
   bool get _editing => widget.group != null;
 
@@ -233,7 +233,7 @@ class _GroupSetupPageState extends ConsumerState<GroupSetupPage> {
   }
 
   Future<void> _save() async {
-    setState(() => _busy = true);
+    setState(() => _err = null);
     final ctrl = ref.read(groupsProvider.notifier);
     final t = widget.group?.template ?? widget.template ?? GroupTemplate.custom;
     final name = _name.text.trim();
@@ -249,13 +249,20 @@ class _GroupSetupPageState extends ConsumerState<GroupSetupPage> {
         .setMeta(groupNameKey, _me.text.trim());
     final id = await ctrl.create(t.kind, name, _me.text.trim());
     if (id == null) {
-      if (mounted) setState(() => _busy = false);
+      // قبل كان الزر يبقى رمادي بدون سبب: الحين يطلع السبب جنبه.
+      if (mounted) {
+        setState(
+          () => _err =
+              ref.read(groupsProvider).error ??
+              'ما انشأت المجموعة. تأكد من النت وجرّب مرة ثانية.',
+        );
+      }
       return;
     }
     await ctrl.setFeatures(id, _on, t);
     if (!mounted) return;
     Navigator.pop(context);
-    pushPage(context, GroupPage(groupId: id));
+    unawaited(Navigator.of(context).push(groupRoute(id)));
     await showInvite(context, ref, id);
   }
 
@@ -278,7 +285,8 @@ class _GroupSetupPageState extends ConsumerState<GroupSetupPage> {
         if (!_editing && _me.text.trim().isEmpty) Need(_meKey, 'اسمك'),
         if (_on.isEmpty) Need(_featKey, 'وش تتشاركون'),
       ],
-      onSave: ok && !_busy ? _save : null,
+      onSave: ok ? _save : null,
+      note: _err,
       children: [
         FieldLabel('اسم المجموعة', key: _nameKey),
         TextField(
@@ -912,8 +920,8 @@ class _QuickAddState extends ConsumerState<_QuickAdd> {
         _shop
             ? 'انضاف $n ${n == 1 ? 'غرض' : 'أغراض'} للقائمة'
             : _to == null
-            ? 'وصل الطلب للمجموعة'
-            : 'وصل الطلب لـ${widget.group.nameOf(_to!)}',
+            ? 'انضاف الطلب للمجموعة'
+            : 'انضاف الطلب لـ${widget.group.nameOf(_to!)}',
       ),
     );
   }

@@ -53,11 +53,15 @@ class SaveBar extends StatefulWidget {
     this.needs = const [],
     this.icon,
     this.busyLabel,
+    this.note,
   });
   final String label;
   final SaveAction? onSave;
   final List<Need> needs;
   final IconData? icon;
+
+  /// سطر فوق الزر: ليش ما انحفظ (مثل خطأ من السيرفر أو حد الخطة).
+  final String? note;
 
   /// وش يكتب وقت الإرسال (افتراضيًا «لحظة…»).
   final String? busyLabel;
@@ -140,6 +144,22 @@ class _SaveBarState extends State<SaveBar> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.note != null && !_busy)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 16, color: c.amber),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        widget.note!,
+                        style: T.micro.copyWith(color: c.amber),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (need != null && needs.length > 1)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -335,6 +355,7 @@ class FormPage extends StatelessWidget {
     required this.onSave,
     this.needs = const [],
     this.actions,
+    this.note,
   });
   final String title;
   final List<Widget> children;
@@ -342,6 +363,7 @@ class FormPage extends StatelessWidget {
   final SaveAction? onSave;
   final List<Need> needs;
   final List<Widget>? actions;
+  final String? note;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -355,7 +377,12 @@ class FormPage extends StatelessWidget {
               children: children,
             ),
           ),
-          SaveBar(label: saveLabel, onSave: onSave, needs: needs),
+          SaveBar(
+            label: saveLabel,
+            onSave: onSave,
+            needs: needs,
+            note: note,
+          ),
         ],
       ),
     ),
