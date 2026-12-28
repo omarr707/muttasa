@@ -420,9 +420,7 @@ class _GroupChallengePageState extends ConsumerState<GroupChallengePage> {
                                   .where((b) => v.metOf(b) > v.metOf(a))
                                   .length,
                     sub: v.coop && !v.over
-                        ? (v.todayOf(a)
-                              ? 'كمّل هدف اليوم'
-                              : 'لسا ما كمّل اليوم')
+                        ? (v.todayOf(a) ? 'هدف اليوم تمّ' : 'هدف اليوم باقي')
                         : nums('${v.metOf(a)} من ${daysCount(ch.goal)}'),
                     done: v.todayOf(a),
                     cheered: _cheered.contains(a.userId),

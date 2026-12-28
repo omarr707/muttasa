@@ -171,14 +171,10 @@ class _HabitsViewState extends ConsumerState<HabitsView> {
                             Expanded(
                               child: Text(h.cfg.title, style: T.cardTitle),
                             ),
-                            Flexible(
-                              child: Text(
-                                h.way == LogWay.amount
-                                    ? '${h.now} · زِد'
-                                    : h.now,
-                                textAlign: TextAlign.end,
-                                style: T.meta.copyWith(color: c.muted),
-                              ),
+                            Text(
+                              h.way == LogWay.amount ? '${h.now} · زِد' : h.now,
+                              textAlign: TextAlign.end,
+                              style: T.meta.copyWith(color: c.muted),
                             ),
                           ],
                         ),
@@ -338,7 +334,7 @@ class _WeekRow extends ConsumerWidget {
             left <= 0
                 ? 'وصلت هدف الأسبوع.'
                 : nums(
-                    'باقي ${countOf(left, 'مرة', 'مرات', two: 'مرتين')} لهدف الأسبوع.',
+                    'باقي ${left == 1 ? 'مرة وحدة' : countOf(left, 'مرة', 'مرات', two: 'مرتين')} لهدف الأسبوع.',
                   ),
             style: T.body.copyWith(color: c.ink2),
           ),

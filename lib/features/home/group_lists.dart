@@ -55,6 +55,8 @@ class GroupList {
   /// «3 باقية من 9».
   String get status => left.isEmpty
       ? (bought.isEmpty ? 'فاضية' : 'انشرت كلها')
+      : total == 1
+      ? 'غرض واحد'
       : bought.isEmpty
       ? nums(countOf(total, 'غرض', 'أغراض', two: 'غرضين'))
       : nums('${left.length} باقية من $total');
@@ -146,6 +148,7 @@ String riyals(num v) => nums('${_n(v)} ر.س');
     p == null ? none++ : sum += p * q;
   }
   if (none == 0) return ('المجموع', riyals(sum));
+  if (none == rows.length) return ('المجموع', 'ما فيه أسعار للحين');
   final miss = none == 1
       ? 'غرض بلا سعر'
       : '${countOf(none, 'غرض', 'أغراض', two: 'غرضين')} بلا سعر';
@@ -199,8 +202,10 @@ class _ListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final l = list;
-    final names = [for (final i in l.left.take(3)) i.text].join('، ');
-    final more = l.left.length - 3;
+    // «و1 غيرها» ما لها معنى: نكتب الرابع باسمه.
+    final show = l.left.length == 4 ? 4 : 3;
+    final names = [for (final i in l.left.take(show)) i.text].join('، ');
+    final more = l.left.length - show;
     return MCard(
       onTap: () => openGroupList(context, l.groupId, l.id),
       child: Column(
@@ -865,181 +870,193 @@ class _GroupListPageState extends ConsumerState<GroupListPage> {
     final saved = ref.watch(appDataProvider.select((d) => d.meta[key]));
     final priced = saved == null ? l.priced : saved == 'priced';
     final me = _ctrl.myId;
-    return Scaffold(
-      appBar: AppBar(
-        title: _TitleSub(l.name, l.status),
-        actions: [
-          if (l.header != null && l.id != mainListId)
-            PopupMenuButton<String>(
-              tooltip: 'خيارات القائمة',
-              onSelected: (v) => v == 'name'
-                  ? _rename(l)
-                  : confirmDeleteList(context, ref, l, pop: true),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'name', child: Text('غيّر الاسم')),
-                PopupMenuItem(value: 'delete', child: Text('احذف القائمة')),
-              ],
-            ),
-        ],
-      ),
-      bottomNavigationBar: _BottomBar(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (priced && l.total > 0) ...[
-              _TotalLine(rows: _rowsOf(l.all)),
-              const SizedBox(height: 8),
-            ],
-            PillButton(
-              label: 'خلّصت التسوّق',
-              icon: Icons.shopping_bag_outlined,
-              soft: true,
-              expand: true,
-              onPressed: () => l.bought.isEmpty
-                  ? toast(context, 'أشّر على اللي اشتريته أول.')
-                  : showFinishTrip(context, ref, l, priced: priced),
-            ),
-          ],
-        ),
-      ),
-      body: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-        children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SharedBadge(group: g),
-          ),
-          const SizedBox(height: 10),
-          Segmented<bool>(
-            values: const [false, true],
-            labels: const ['قائمة سريعة', 'جدول أسعار'],
-            selected: priced,
-            // طريقة العرض لك أنت؛ الأغراض نفسها.
-            onChanged: (v) => ref
-                .read(appDataProvider.notifier)
-                .setMeta(key, v ? 'priced' : 'quick'),
-          ),
-          const SizedBox(height: 10),
-          _AddLine(hint: 'أضف غرض…', onAdd: _add),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: c.accent,
-                padding: EdgeInsets.zero,
-                textStyle: T.label.copyWith(fontSize: 13),
-              ),
-              onPressed: () => setState(() => _tiles = !_tiles),
-              child: Text(
-                _tiles ? 'أخفِ الاقتراحات' : 'اقتراحات من اللي تشترونه دايمًا',
-              ),
-            ),
-          ),
-          if (_tiles)
-            _ShopTiles(
-              usual: usualShop(st.snap, widget.groupId),
-              has: (t) => l.left.any((i) => i.text == t),
-              onAdd: _add,
-              onRemove: (t) {
-                for (final i in l.left) {
-                  if (i.text == t) unawaited(_ctrl.delete(i));
-                }
-              },
-            ),
-          SectionTitle(nums('الباقي (${l.left.length})')),
-          if (l.left.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Text(
-                l.bought.isEmpty
-                    ? 'القائمة فاضية. اكتب أول غرض فوق.'
-                    : 'كل الأغراض انشرت',
-                textAlign: TextAlign.center,
-                style: T.body.copyWith(color: c.muted),
-              ),
-            )
-          else
-            MCard(
-              padding: const EdgeInsets.fromLTRB(4, 2, 10, 2),
-              child: Column(
-                children: [
-                  if (priced) const _TableHead(lead: 44),
-                  for (final i in l.left)
-                    Dismissible(
-                      key: ValueKey(i.id),
-                      direction: DismissDirection.endToStart,
-                      background: Container(
-                        alignment: AlignmentDirectional.centerEnd,
-                        padding: const EdgeInsetsDirectional.only(end: 16),
-                        child: Icon(Icons.delete_outline, color: c.muted),
-                      ),
-                      onDismissed: (_) => _delete(i),
-                      child: Reveal(
-                        active: _flash == i.id,
-                        child: priced ? _tableRow(i, st) : _quickRow(i, st),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          if (l.bought.isNotEmpty) ...[
-            InkWell(
-              onTap: () => setState(() => _showDone = !_showDone),
-              child: SectionTitle(
-                nums('اشتروها اليوم (${l.bought.length})'),
-                trailing: Text(
-                  _showDone ? 'إخفاء' : 'عرض',
-                  style: T.label.copyWith(color: c.accent),
-                ),
-              ),
-            ),
-            if (_showDone)
-              MCard(
-                padding: const EdgeInsets.fromLTRB(4, 2, 14, 2),
-                child: Column(
-                  children: [
-                    for (final i in l.bought)
-                      InkWell(
-                        onTap: () => _tick(i),
-                        child: Row(
-                          children: [
-                            _TickBox(item: i, onTap: () => _tick(i)),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    i.text,
-                                    style: T.body.copyWith(
-                                      color: c.muted,
-                                      decoration: TextDecoration.lineThrough,
-                                    ),
-                                  ),
-                                  Text(
-                                    i.doneBy == me
-                                        ? 'اشتريته أنت'
-                                        : 'اشتراه ${g.nameOf(i.doneBy)}',
-                                    style: T.micro.copyWith(color: c.muted),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (i.lineTotal != null)
-                              Text(
-                                nums(_n(i.lineTotal!)),
-                                style: T.meta.copyWith(color: c.muted),
-                              ),
-                          ],
-                        ),
-                      ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tight = box.maxHeight < 400;
+        return Scaffold(
+          appBar: AppBar(
+            title: _TitleSub(l.name, l.status),
+            actions: [
+              if (l.header != null && l.id != mainListId)
+                PopupMenuButton<String>(
+                  tooltip: 'خيارات القائمة',
+                  onSelected: (v) => v == 'name'
+                      ? _rename(l)
+                      : confirmDeleteList(context, ref, l, pop: true),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'name', child: Text('غيّر الاسم')),
+                    PopupMenuItem(value: 'delete', child: Text('احذف القائمة')),
                   ],
                 ),
+            ],
+          ),
+          // جوال صغير والكيبورد مفتوح: المكان للأغراض، والشريط يرجع بعده.
+          bottomNavigationBar: tight
+              ? null
+              : _BottomBar(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (priced && l.total > 0) ...[
+                        _TotalLine(rows: _rowsOf(l.all)),
+                        const SizedBox(height: 8),
+                      ],
+                      PillButton(
+                        label: 'خلّصت التسوّق',
+                        icon: Icons.shopping_bag_outlined,
+                        soft: true,
+                        expand: true,
+                        onPressed: () => l.bought.isEmpty
+                            ? toast(context, 'أشّر على اللي اشتريته أول.')
+                            : showFinishTrip(context, ref, l, priced: priced),
+                      ),
+                    ],
+                  ),
+                ),
+          body: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SharedBadge(group: g),
               ),
-          ],
-        ],
-      ),
+              const SizedBox(height: 10),
+              Segmented<bool>(
+                values: const [false, true],
+                labels: const ['قائمة سريعة', 'جدول أسعار'],
+                selected: priced,
+                // طريقة العرض لك أنت؛ الأغراض نفسها.
+                onChanged: (v) => ref
+                    .read(appDataProvider.notifier)
+                    .setMeta(key, v ? 'priced' : 'quick'),
+              ),
+              const SizedBox(height: 10),
+              _AddLine(hint: 'أضف غرض…', onAdd: _add),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.accent,
+                    padding: EdgeInsets.zero,
+                    textStyle: T.label.copyWith(fontSize: 13),
+                  ),
+                  onPressed: () => setState(() => _tiles = !_tiles),
+                  child: Text(
+                    _tiles
+                        ? 'أخفِ الاقتراحات'
+                        : 'اقتراحات من اللي تشترونه دايمًا',
+                  ),
+                ),
+              ),
+              if (_tiles)
+                _ShopTiles(
+                  usual: usualShop(st.snap, widget.groupId),
+                  has: (t) => l.left.any((i) => i.text == t),
+                  onAdd: _add,
+                  onRemove: (t) {
+                    for (final i in l.left) {
+                      if (i.text == t) unawaited(_ctrl.delete(i));
+                    }
+                  },
+                ),
+              SectionTitle(nums('الباقي (${l.left.length})')),
+              if (l.left.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Text(
+                    l.bought.isEmpty
+                        ? 'القائمة فاضية. اكتب أول غرض فوق.'
+                        : 'كل الأغراض انشرت',
+                    textAlign: TextAlign.center,
+                    style: T.body.copyWith(color: c.muted),
+                  ),
+                )
+              else
+                MCard(
+                  padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
+                  child: Column(
+                    children: [
+                      if (priced) const _TableHead(lead: 44),
+                      for (final i in l.left)
+                        Dismissible(
+                          key: ValueKey(i.id),
+                          direction: DismissDirection.endToStart,
+                          background: Container(
+                            alignment: AlignmentDirectional.centerEnd,
+                            padding: const EdgeInsetsDirectional.only(end: 16),
+                            child: Icon(Icons.delete_outline, color: c.muted),
+                          ),
+                          onDismissed: (_) => _delete(i),
+                          child: Reveal(
+                            active: _flash == i.id,
+                            child: priced ? _tableRow(i, st) : _quickRow(i, st),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (l.bought.isNotEmpty) ...[
+                InkWell(
+                  onTap: () => setState(() => _showDone = !_showDone),
+                  child: SectionTitle(
+                    nums('اشتروها اليوم (${l.bought.length})'),
+                    trailing: Text(
+                      _showDone ? 'إخفاء' : 'عرض',
+                      style: T.label.copyWith(color: c.accent),
+                    ),
+                  ),
+                ),
+                if (_showDone)
+                  MCard(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+                    child: Column(
+                      children: [
+                        for (final i in l.bought)
+                          InkWell(
+                            onTap: () => _tick(i),
+                            child: Row(
+                              children: [
+                                _TickBox(item: i, onTap: () => _tick(i)),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        i.text,
+                                        style: T.body.copyWith(
+                                          color: c.muted,
+                                          decoration:
+                                              TextDecoration.lineThrough,
+                                        ),
+                                      ),
+                                      Text(
+                                        i.doneBy == me
+                                            ? 'اشتريته أنت'
+                                            : 'اشتُري · ${g.nameOf(i.doneBy)}',
+                                        style: T.micro.copyWith(color: c.muted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (i.lineTotal != null)
+                                  Text(
+                                    nums(_n(i.lineTotal!)),
+                                    style: T.meta.copyWith(color: c.muted),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1801,7 +1818,7 @@ class _NewListPageState extends ConsumerState<NewListPage> {
                   ),
                   const SizedBox(height: 10),
                   MCard(
-                    padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
+                    padding: const EdgeInsets.fromLTRB(4, 2, 14, 2),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [

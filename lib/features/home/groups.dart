@@ -1940,7 +1940,7 @@ class GroupsController extends Notifier<GroupsState> {
     }
   }
 
-  /// أنجزت طلب من «يومي»؟ يوصل المجموعة على طول، بدون ما تفتحها.
+  /// أنجزت طلب من «يومي» أو سجّلت لتحدي؟ يوصل المجموعة على طول، بدون ما تفتحها.
   void _onDayLog() {
     final hit = ref
         .read(appDataProvider)
@@ -1948,6 +1948,8 @@ class GroupsController extends Notifier<GroupsState> {
         .keys
         .any((k) => k.startsWith(groupRequestPrefix));
     if (hit) unawaited(_syncRequests(state.snap));
+    // وتقدّمك في التحدي يوصلهم بنفس اللحظة.
+    unawaited(_pushChallenges(state.snap));
   }
 
   /// جدول الأدوار: دورك خلال الأسبوع الجاي يدخل يومك حدث، واللي مو دورك ينشال.

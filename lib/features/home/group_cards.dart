@@ -1294,7 +1294,7 @@ String pendingLine(SharedItem i, GroupsSnapshot s, bool showGroup) {
     SharedKind.event when i.isProposal && i.confirmedOpt == null =>
       'صوّت على موعد «${i.text}»',
     SharedKind.event => '«${i.text}»: أكّد حضورك',
-    SharedKind.request => '$who يبيك: ${i.text}',
+    SharedKind.request => 'من $who لك: ${i.text}',
     SharedKind.poll => 'صوّت: ${i.payload['q'] ?? ''}',
     _ => i.text,
   };

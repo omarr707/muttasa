@@ -61,13 +61,13 @@ String requestSub(
   Day today,
 ) {
   if (i.done) {
-    final who = i.doneBy == me ? 'أنجزته أنت' : 'أنجزه ${g.nameOf(i.doneBy)}';
+    final who = i.doneBy == me ? 'أنجزته أنت' : 'تمّ عند ${g.nameOf(i.doneBy)}';
     return '$who · ${agoLabel(i.doneAt ?? i.at, today)}';
   }
   final from = i.by == me
       ? 'طلبك'
       : ctrl.targetOf(i, s) == me
-      ? '${g.nameOf(i.by)} يبيك أنت'
+      ? 'من ${g.nameOf(i.by)}، لك أنت'
       : 'من ${g.nameOf(i.by)}';
   return [from, ?requestWhen(i, today)].join(' · ');
 }
@@ -92,7 +92,7 @@ Future<void> takeRequest(
   );
   final other = await wait;
   if (other != null && context.mounted) {
-    toast(context, '$other سبقك بلحظة. «${i.text}» صار عليه.');
+    toast(context, '«${i.text}» صار على $other قبلك بلحظة.');
   }
 }
 
@@ -335,6 +335,8 @@ class _RequestsCard extends ConsumerWidget {
               Text(
                 open.isEmpty
                     ? 'ما فيه شي مفتوح'
+                    : open.length == 1
+                    ? 'طلب واحد مفتوح'
                     : nums(
                         countOf(
                           open.length,
@@ -956,7 +958,15 @@ class _BottomBar extends StatelessWidget {
         color: c.page,
         border: Border(top: BorderSide(color: c.line)),
       ),
-      child: SafeArea(top: false, child: child),
+      // العمود يخلي الشريط بطول الزر بس.
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [child],
+        ),
+      ),
     );
   }
 }

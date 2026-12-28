@@ -12,6 +12,8 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/contacts_screens.dart' show PersonEditPage;
 import '../settings/outings_screen.dart' show OutingsPage;
+import '../home/groups.dart' show GroupFeature, groupsProvider;
+import '../home/sharing_page.dart' show openRequestForm;
 import '../lists/task_lists.dart' show createTaskList;
 import '../routine/preview.dart' show saveWithPreview;
 import '../routine/rule_editors.dart' show editRuleConfig, FastListenPage;
@@ -33,6 +35,7 @@ import 'occasion.dart' show openOccasionPage, lateNote, NoteBox;
 import '../../core/app_sheet.dart';
 
 enum _Extra {
+  request,
   list,
   fun,
   outings,
@@ -106,6 +109,13 @@ const _rows = [
     'زواج، تخرّج، مولود، زيارة، عزاء…',
     extra: _Extra.occasion,
   ),
+  // نفس نموذج «مشاركة»؛ يطلع لو عندك مجموعة فيها طلبات.
+  _Tile(
+    'طلب من مجموعتك',
+    Icons.checklist_rtl,
+    'جيب، ودّ، مرّ… لشخص أو لأي أحد',
+    extra: _Extra.request,
+  ),
   _Tile(
     'قائمة مهام',
     Icons.checklist,
@@ -170,7 +180,15 @@ Future<void> showAddSheet(
       final meta = ref.read(appDataProvider).meta;
       final hasCar = carOf(meta) != null;
       final setup = byUsage(meta, 'add', _setup, (t) => t.title);
-      final rows = byUsage(meta, 'add', _rows, (t) => t.title);
+      final canAsk = ref
+          .read(groupsProvider)
+          .snap
+          .groups
+          .any((g) => g.has(GroupFeature.request));
+      final rows = byUsage(meta, 'add', [
+        for (final t in _rows)
+          if (t.extra != _Extra.request || canAsk) t,
+      ], (t) => t.title);
       Widget big(_Tile t) => Expanded(
         child: Material(
           color: c.card,
@@ -327,6 +345,8 @@ Future<void> showAddSheet(
   final fun = picked.extra == _Extra.fun;
   final outings = picked.extra == _Extra.outings;
   switch (picked.extra) {
+    case _Extra.request:
+      return openRequestForm(context, ref);
     case _Extra.list:
       return createTaskList(context, ref);
     case _Extra.habit:
