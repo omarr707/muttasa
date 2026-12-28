@@ -765,6 +765,7 @@ Future<void> showCardMenu(
                 ],
               ),
               const Divider(),
+              row('comment', Icons.mode_comment_outlined, 'علّق'),
               row('invite', Icons.person_add_alt, 'ادعُ أحد لهالبطاقة'),
               if (mine &&
                   item.kind == SharedKind.event &&
@@ -798,6 +799,8 @@ Future<void> showCardMenu(
     return;
   }
   switch (pick) {
+    case 'comment':
+      await _askComment(context, ref, item);
     case 'invite':
       await showInvite(context, ref, group.id, itemId: item.id);
     case 'time':
@@ -1383,24 +1386,10 @@ Route<void> groupRoute(String groupId, {String? focusItem}) =>
       builder: (_) => GroupPage(groupId: groupId, focusItem: focusItem),
     );
 
-/// البطاقة حسب نوعها (في المجموعة وفي النافذة).
+/// البطاقة الكاملة في نافذة التفاصيل. القائمة والتحدي لهم صفحتهم.
 Widget cardFor(SharedItem i, Group g, GroupsSnapshot snap, String? me) =>
     switch (i.kind) {
       SharedKind.event => _EventCard(item: i, group: g, snap: snap, me: me),
-      SharedKind.challenge => _ChallengeCard(
-        item: i,
-        group: g,
-        snap: snap,
-        me: me,
-      ),
-      SharedKind.shop => _ListCard(
-        list: groupListById(
-          snap,
-          g.id,
-          listIdOf(i, snap),
-          Day.fromDateTime(DateTime.now()),
-        )!,
-      ),
       SharedKind.poll => _PollCard(item: i, group: g, snap: snap, me: me),
       SharedKind.rota => _RotaCard(item: i, group: g, me: me),
       SharedKind.request => _RequestCard(item: i, group: g, snap: snap, me: me),

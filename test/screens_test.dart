@@ -2490,13 +2490,19 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await see(find.text('مطعم'));
+    // «صوّت» على البطاقة يفتح تفاصيلها.
+    await see(find.text('صوّت'));
+    await tester.tap(find.text('صوّت'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_poll_details');
     await tester.tap(find.text('مطعم'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('سكّر'));
     await tester.pumpAndSettle();
     expect(fake.responses['i7-poll-0000000'], 'vote');
     expect(fake.values['i7-poll-0000000'], {'o': 1});
     // المناسبة: «بحضر» من الاختصار فوق تدخل يومي.
-    await tester.tap(find.textContaining('بانتظار ردّك'));
+    await tester.tap(find.textContaining('بانتظار ردّك ·').first);
     await tester.pumpAndSettle();
     await shot(tester, 'share_waiting');
     await tester.tap(find.text('بحضر').first);
@@ -2509,8 +2515,7 @@ void main() {
     expect(find.textContaining('بانتظار ردّك'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    // الطلب في بطاقة وحدة: «عليّ» ثم «أنجزته».
-    await see(find.text('عرض كل الطلبات'));
+    // الطلب من بطاقته: «عليّ» ثم «أنجزته».
     expect(find.text('جيب الحليب'), findsOneWidget);
     await see(find.text('عليّ'));
     await tester.tap(find.text('عليّ'));
@@ -2545,10 +2550,16 @@ void main() {
     await tester.tap(find.byType(BackButton).last);
     await tester.pumpAndSettle();
     // تعليق على بطاقة المناسبة، والقديم باقي تحتها.
-    await see(find.textContaining('بنجي الساعة 1'));
+    await see(find.text('غدا عند الوالدة'));
+    await tester.tap(find.text('غدا عند الوالدة'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('بنجي الساعة 1'), findsOneWidget);
+    await shot(tester, 'v6_event_details');
+    await tester.tap(find.byTooltip('سكّر'));
+    await tester.pumpAndSettle();
     // تحدي سوا: انضم من البطاقة نفسها، ثم صفحته.
-    await see(find.text('انضم للتحدي'));
-    await tester.tap(find.text('انضم للتحدي'));
+    await see(find.text('انضم'));
+    await tester.tap(find.text('انضم'));
     await tester.pumpAndSettle();
     data = ProviderScope.containerOf(ctx).read(appDataProvider);
     final mine = challengesOf(data.meta).single;
@@ -3078,6 +3089,9 @@ void main() {
     expect(find.textContaining('بانتظار ردّك'), findsWidgets);
     await tester.tap(find.text('الشباب').first);
     await tester.pumpAndSettle();
+    expect(find.text('بانتظار ردّك · صوّت على الموعد'), findsOneWidget);
+    await tester.tap(find.text('صوّت'));
+    await tester.pumpAndSettle();
     expect(find.text('اقتراح طلعة'), findsOneWidget);
     expect(find.text('ما يناسبني أي موعد'), findsOneWidget);
     // أختار الموعد الأول، والإضافة التلقائية تبدأ مقفولة.
@@ -3564,7 +3578,7 @@ void main() {
   testWidgets('v5: الطلبات من المجموعة لصفحتها ليومي', (tester) async {
     final fake = v5Groups();
     final c = await openV5(tester, fake);
-    expect(find.text('4 طلبات مفتوحة'), findsOneWidget);
+    expect(find.text('الطلبات المفتوحة · 4'), findsOneWidget);
     await shot(tester, 'v5_group');
     // الموجّه لي من الاختصار فوق.
     await tester.tap(find.text('بانتظار ردّك · 1'));
@@ -3579,8 +3593,7 @@ void main() {
         .oneOffs
         .where((o) => o.title == 'ودّ سارة النادي');
     expect(one.length, 1);
-    await reach(tester, find.text('عرض كل الطلبات'));
-    await tester.tap(find.text('عرض كل الطلبات'));
+    await tester.tap(find.textContaining('الطلبات المفتوحة'));
     await tester.pumpAndSettle();
     await shot(tester, 'v5_requests');
     await tester.tap(find.textContaining('عليّ (1)'));
@@ -3607,7 +3620,7 @@ void main() {
       'to': 'n',
       'date': const Day(2026, 11, 26).key,
     });
-    // رجع للمجموعة والطلب أول واحد في البطاقة.
+    // رجع للمجموعة والطلب ببطاقته.
     expect(find.text('جيب خبز'), findsOneWidget);
     await shot(tester, 'v5_request_done');
     await calm(tester);
@@ -3670,10 +3683,10 @@ void main() {
     final c = await openV5(tester, fake);
     await reach(tester, find.text('تحدي المشي'));
     // الأقدم فوق: القراءة أول، والمشي بعدها.
-    await tester.tap(find.text('انضم للتحدي').last);
+    await tester.tap(find.text('انضم').last);
     await tester.pumpAndSettle();
     await shot(tester, 'v5_challenge_card');
-    await tester.tap(find.text('سجّل مشيك'));
+    await tester.tap(find.text('سجّل'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('10'));
     await tester.pumpAndSettle();
@@ -3684,7 +3697,7 @@ void main() {
     await shot(tester, 'v5_logged');
     await calm(tester);
     // الثانية تزيد على نفس السجل، وما تنشئ جلسة ثانية.
-    await tester.tap(find.text('سجّل مشيك'));
+    await tester.tap(find.text('سجّل'));
     await tester.pumpAndSettle();
     expect(find.text('مسجّل لك 10 دقايق اليوم'), findsOneWidget);
     await tester.tap(find.text('سجّل').last);
@@ -3723,33 +3736,133 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('عاداتي'));
     await tester.pumpAndSettle();
-    expect(find.text('30 دقيقة اليوم · زِد'), findsOneWidget);
+    expect(find.text('تمّت · 30 دقيقة'), findsOneWidget);
     await shot(tester, 'v5_habits_today');
+    // تصحيح: الرقم بدل المسجّل، مو زيادة عليه.
+    num? walk(Day d) => amountOnDay(
+      c.read(appDataProvider),
+      'habit:walk',
+      ChallengeUnit.minutes,
+      d,
+    );
+    await reach(tester, find.text('عدّل').first);
+    final row = find.ancestor(
+      of: find.text('تمّت · 30 دقيقة'),
+      matching: find.byType(Row),
+    );
+    await tester.tap(
+      find.descendant(of: row.first, matching: find.text('عدّل')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('20'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('احفظ'));
+    await tester.pumpAndSettle();
+    expect(walk(today), 20);
+    expect(find.text('تمّت · 20 دقيقة'), findsOneWidget);
+    await calm(tester);
     await tester.tap(find.text('الأسبوع'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('المشي').first);
     await tester.pumpAndSettle();
     await shot(tester, 'v5_habits_week');
-    // «أضف جلسة للجدول» تخطيط: ما تنحسب.
-    await tester.ensureVisible(find.text('أضف جلسة للجدول'));
+    // يوم مكتمل: يفتح سجله.
+    Finder cell(String w) => find.bySemanticsLabel(RegExp('^$w: '));
+    final sem = tester.ensureSemantics();
+    await tester.tap(cell('اليوم').at(1));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('أضف جلسة للجدول'));
+    expect(find.text('المشي · تمّت · 20 دقيقة'), findsOneWidget);
+    await shot(tester, 'v6_habit_record');
+    await tester.tap(find.text('احذف التسجيل'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('بكرة').last);
+    expect(walk(today), isNull);
+    await tester.tap(find.text('تراجع').last);
     await tester.pumpAndSettle();
-    await shot(tester, 'v5_plan_session');
-    await tester.tap(find.text('أضفها للجدول'));
+    expect(walk(today), 20);
+    await calm(tester);
+    // يوم سابق فاضي: «سجّل لهذا اليوم» بتاريخه.
+    final past = today.add(-1);
+    await tester.tap(cell(arabicWeekdays[past.weekday]!).at(1));
+    await tester.pumpAndSettle();
+    expect(find.text('سجّل لهذا اليوم'), findsOneWidget);
+    await shot(tester, 'v6_habit_past');
+    await tester.tap(find.text('سجّل المدة').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سجّل').last);
+    await tester.pumpAndSettle();
+    expect(walk(past), 30);
+    expect(walk(today), 20);
+    await calm(tester);
+    // «خطّط لجلسة»: وقت فاضي من يومي، وما تنحسب لين تنسجّل.
+    await tester.tap(find.text('القراءة').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_habit_open');
+    await tester.tap(find.text('خطّط لجلسة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_habit_plan');
+    await tester.tap(find.textContaining('فاضي لين').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('تنحسب لما تسجّلها'), findsOneWidget);
-    expect(
-      amountOnDay(
-        c.read(appDataProvider),
-        'habit:walk',
-        ChallengeUnit.minutes,
-        today.add(1),
-      ),
-      isNull,
+    await shot(tester, 'v6_habit_planned');
+    await calm(tester);
+    await tester.tap(find.byTooltip('خيارات العادة').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_habit_menu');
+    sem.dispose();
+    await calm(tester);
+  });
+
+  testWidgets('v6: جلسة مجدولة من الأسبوع، داكن وجوال صغير', (tester) async {
+    final fake = v5Groups();
+    final c = await openV5(
+      tester,
+      fake,
+      small: true,
+      textScale: 1.2,
+      brightness: Brightness.dark,
     );
+    await reach(tester, find.text('تحدي المشي'));
+    await tester.tap(find.text('تحدي المشي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('التعليقات'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_dark_comments');
+    await tester.tap(find.byTooltip('سكّر'));
+    await tester.pumpAndSettle();
+    await openHabits(tester);
+    await tester.tap(find.text('الأسبوع'));
+    await tester.pumpAndSettle();
+    final sem = tester.ensureSemantics();
+    final planned = find.bySemanticsLabel(RegExp(r'^اليوم: مجدول'));
+    await tester.ensureVisible(planned.first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_dark_week');
+    final n = planned.evaluate().length;
+    await tester.tap(planned.first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_dark_session');
+    await tester.tap(find.text('شيلها من الجدول'));
+    await tester.pumpAndSettle();
+    expect(planned.evaluate().length, n - 1);
+    await tester.tap(find.text('تراجع').last);
+    await tester.pumpAndSettle();
+    expect(planned.evaluate().length, n);
+    await calm(tester);
+    // تسجيل يوم سابق ما يرجّع ورد اليوم لورا.
+    final before = c.read(appDataProvider).meta['quran.lastPage'];
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^الأربعاء: بلا')).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سجّل الصفحات').last);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_dark_past_log');
+    await tester.tap(find.text('سجّل').last);
+    await tester.pumpAndSettle();
+    final after = c.read(appDataProvider).meta['quran.lastPage'];
+    expect(
+      int.parse(after ?? '0'),
+      greaterThanOrEqualTo(int.parse(before ?? '0')),
+    );
+    sem.dispose();
     await calm(tester);
   });
 
@@ -3772,7 +3885,7 @@ void main() {
     );
     final before = unread();
     expect(before, greaterThan(0));
-    await tester.tap(find.textContaining('جديدة').last);
+    await tester.tap(find.text('بطاقتين جديدتين'));
     await tester.pumpAndSettle();
     expect(unread(), lessThan(before));
     // آخر شي: كله مقروء، و«بانتظار ردّك» باقي.
@@ -3871,11 +3984,16 @@ void main() {
     expect(fake.added.length, n + 4);
     expect(fake.added[n].$2['src'], 'm1');
     expect(find.text('مقاضي الشهر').hitTestable(), findsOneWidget);
+    await shot(tester, 'v6_shared');
+    await calm(tester);
+    await tester.tap(find.text('مقاضي الشهر'));
+    await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.text('رز بسمتي').last).dy,
       lessThan(tester.getTopLeft(find.text('سكر').last).dy),
     );
-    await shot(tester, 'v6_shared');
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
     await calm(tester);
     // مرة ثانية: تفتح بطاقتها وما تتكرر.
     await tester.tap(find.text('أضف للمجموعة'));

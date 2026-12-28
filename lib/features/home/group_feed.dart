@@ -371,8 +371,6 @@ class _GroupPageState extends ConsumerState<GroupPage> {
   final _keys = <String, GlobalKey>{};
   String? _flash;
 
-  /// الطلب اللي نشرته أو فتحته: يطلع أول واحد في بطاقة الطلبات.
-  String? _focusReq;
   Timer? _flashOff;
 
   /// فاصل «الجديد» قبل هالبطاقة. يبقى مكانه لين تطلع من المجموعة.
@@ -391,6 +389,9 @@ class _GroupPageState extends ConsumerState<GroupPage> {
   var _pendingOpen = false;
 
   /// كم بطاقة نرسم (الأحدث). الأقدم بلمسة.
+  /// الجديد وقت ما فتحت الصفحة أو وصل وأنت فيها: يبقى بإطار لين تطلع.
+  final _fresh = <String>{};
+
   var _limit = _page;
   static const _page = 40;
   List<FeedEntry> _feed = const [];
@@ -513,8 +514,10 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     final r = ReadState.of(meta, widget.groupId);
     final read = <FeedEntry>[];
     bool? above;
+    var found = false;
     for (final e in _feed) {
       if (r.unreadIn(e, _me) == 0) continue;
+      if (_fresh.add(e.id)) found = true;
       final top = _topOf(e.id);
       // ما انرسمت: من الأقدم المخفي فوق.
       above ??= top == null || top < 0;
@@ -527,6 +530,7 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     if ((above ?? false) != _newAbove) {
       setState(() => _newAbove = above ?? false);
     }
+    if (found) setState(() {});
     if (read.isNotEmpty) {
       unawaited(markRead(_data, meta, widget.groupId, _feed, read, _me));
     }
@@ -610,7 +614,6 @@ class _GroupPageState extends ConsumerState<GroupPage> {
         );
         return;
       }
-      setState(() => _focusReq = it!.id);
     }
     _feed = _entries();
     final target = _feed.where((e) => e.ids.contains(it!.id)).firstOrNull?.id;
@@ -632,6 +635,8 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     _flashOff = Timer(const Duration(milliseconds: 1800), () {
       if (mounted) setState(() => _flash = null);
     });
+    // التعليقات داخل التفاصيل.
+    if (comment) await showCardDetails(context, widget.groupId, target);
   }
 
   @override
@@ -785,7 +790,7 @@ class _GroupPageState extends ConsumerState<GroupPage> {
                   snap: snap,
                   onOpen: (id) {
                     setState(() => _pendingOpen = false);
-                    _focus(id);
+                    showCardDetails(context, group.id, id);
                   },
                 ),
               ),
@@ -857,34 +862,17 @@ class _GroupPageState extends ConsumerState<GroupPage> {
 
   Widget _card(FeedEntry e, Group group, GroupsSnapshot snap, String? me) {
     final key = _keys.putIfAbsent(e.id, GlobalKey.new);
-    if (e.item.kind == SharedKind.request) {
-      return Padding(
-        key: key,
-        padding: const EdgeInsets.only(bottom: 16),
-        child: _Glow(
-          on: _flash == e.id,
-          child: _RequestsCard(
-            group: group,
-            snap: snap,
-            me: me,
-            focus: _focusReq,
-          ),
-        ),
-      );
-    }
-    return _Bubble(
+    return _FeedCard(
       key: key,
-      item: e.item,
-      ids: e.ids,
-      by: e.last?.by,
-      at: e.last?.at,
+      entry: e,
       group: group,
-      mine: (e.last ?? e.item).by == me,
-      highlight: _flash == e.id,
-      comments: _commentsOn(snap, e.ids),
-      child: e.list != null
-          ? _ListCard(list: e.list!)
-          : cardFor(e.item, group, snap, me),
+      snap: snap,
+      me: me,
+      fresh:
+          _fresh.contains(e.id) ||
+          (e.item.by == me &&
+              ref.read(groupsProvider).sending[e.item.id] != null),
+      flash: _flash == e.id,
     );
   }
 
@@ -1120,7 +1108,7 @@ class _Glow extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedContainer(
     duration: const Duration(milliseconds: 300),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(R.lg + 2),
+      borderRadius: BorderRadius.circular(R.md + 2),
       border: Border.all(
         color: on ? context.c.accent : Colors.transparent,
         width: 2,
@@ -1307,7 +1295,16 @@ class SendMark extends ConsumerWidget {
                   ),
           );
         },
-        child: Icon(icon, size: 13, color: color),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: color),
+            if (state == SendState.pending) ...[
+              const SizedBox(width: 3),
+              Text('ينرسل', style: T.micro.copyWith(color: color)),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -1345,77 +1342,26 @@ class _Bubble extends ConsumerWidget {
     final c = context.c;
     final today = ref.watch(todayProvider);
     final st = ref.watch(groupsProvider);
-    // حالة الإرسال: القائمة بطاقة وحدة لكل أغراضها.
-    final ids = this.ids ?? {item.id};
-    final send = ids
-        .map((i) => st.sending[i])
-        .fold<SendState?>(
-          null,
-          (a, b) => a == SendState.failed || b == SendState.failed
-              ? SendState.failed
-              : (a ?? b),
-        );
-    final failedId = ids.where((i) => st.sending[i] == SendState.failed);
+    final (send, failed) = _sendOf(st, ids ?? {item.id});
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              children: [
-                Text(
-                  '${mine ? 'أنت' : group.nameOf(by ?? item.by)} · ${agoLabel(at ?? item.at, today)}',
-                  style: T.micro.copyWith(
-                    color: mine ? c.muted : c.accent,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (mine) ...[
-                  const SizedBox(width: 6),
-                  SendMark(
-                    state: send,
-                    itemId: ids.contains(item.id) && ids.length == 1
-                        ? item.id
-                        : failedId.firstOrNull ?? item.id,
-                  ),
-                ],
-              ],
-            ),
+          _ByLine(
+            who: group.nameOf(by ?? item.by),
+            at: at ?? item.at,
+            mine: mine,
+            today: today,
+            send: send,
+            itemId: failed.firstOrNull ?? item.id,
           ),
           const SizedBox(height: 4),
           GestureDetector(
             onLongPress: () => showCardMenu(context, ref, item, group),
             child: _Glow(on: highlight, child: child),
           ),
-          if (send == SendState.failed)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(
-                spacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    'ما وصلت للمجموعة',
-                    style: T.micro.copyWith(color: c.coral),
-                  ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      foregroundColor: c.accent,
-                    ),
-                    onPressed: () {
-                      for (final id in failedId) {
-                        unawaited(ref.read(groupsProvider.notifier).retry(id));
-                      }
-                    },
-                    icon: const Icon(Icons.refresh, size: 16),
-                    label: const Text('إعادة المحاولة'),
-                  ),
-                ],
-              ),
-            ),
+          if (failed.isNotEmpty) _FailedLine(failed),
           _Reactions(
             item: item,
             snap: ref.watch(groupsProvider).snap,

@@ -114,96 +114,6 @@ class _ThinBar extends StatelessWidget {
   }
 }
 
-class _ChallengeCard extends ConsumerWidget {
-  const _ChallengeCard({
-    required this.item,
-    required this.group,
-    required this.snap,
-    required this.me,
-  });
-  final SharedItem item;
-  final Group group;
-  final GroupsSnapshot snap;
-  final String? me;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final v = _ChallengeView(ref, item, snap, me);
-    return MCard(
-      onTap: () => openGroupChallenge(context, group.id, item.id),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              IconSquare(
-                challengeIcon(v.ch.icon),
-                bg: c.accentSoft,
-                fg: c.accent,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'تحدي ${v.ch.title}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: T.cardTitle,
-                    ),
-                    Text(
-                      '${v.ch.goalText} · ${v.coop ? 'نتشجّع سوا' : 'نتنافس'}',
-                      style: T.meta.copyWith(color: c.muted),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(v.dayText, style: T.meta.copyWith(color: c.muted)),
-              const EnterChevron(),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (v.over)
-            Text(_resultText(v, group), style: T.body.copyWith(color: c.ink2))
-          else if (!v.mine)
-            PillButton(
-              label: 'انضم للتحدي',
-              icon: Icons.emoji_events_outlined,
-              expand: true,
-              onPressed: () =>
-                  ref.read(groupsProvider.notifier).joinChallenge(item),
-            )
-          else ...[
-            _ThinBar(v.todayRatio, done: v.todayMet),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    v.todayText,
-                    style: T.body.copyWith(color: v.todayMet ? c.good : c.ink2),
-                  ),
-                ),
-                if (v.canLog)
-                  _RowButton(
-                    v.action,
-                    primary: !v.todayMet,
-                    onTap: () => v.log(context, ref),
-                  )
-                else if (v.todayMet)
-                  Icon(Icons.check, color: c.good),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 String _resultText(_ChallengeView v, Group g) {
   if (v.joined.isEmpty) return 'خلص التحدي';
   if (v.coop) {
@@ -280,6 +190,11 @@ class _GroupChallengePageState extends ConsumerState<GroupChallengePage> {
       appBar: AppBar(
         title: _TitleSub('تحدي ${ch.title}', '${ch.goalText} · ${v.dayText}'),
         actions: [
+          IconButton(
+            tooltip: 'التعليقات',
+            onPressed: () => showCardDetails(context, g.id, item.id),
+            icon: const Icon(Icons.mode_comment_outlined),
+          ),
           IconButton(
             tooltip: 'خيارات التحدي',
             onPressed: () => showCardMenu(context, ref, item, g),

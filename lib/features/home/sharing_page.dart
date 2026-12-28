@@ -37,6 +37,7 @@ import '../../services/push.dart';
 import '../settings/plus_page.dart' show withinFreeLimit, FreeLimit;
 
 part 'group_feed.dart';
+part 'group_card.dart';
 part 'group_cards.dart';
 part 'group_challenges.dart';
 part 'group_lists.dart';

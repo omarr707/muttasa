@@ -161,14 +161,12 @@ class _RequestRow extends ConsumerWidget {
     required this.group,
     required this.snap,
     required this.me,
-    this.flash = false,
     this.onTap,
   });
   final SharedItem item;
   final Group group;
   final GroupsSnapshot snap;
   final String? me;
-  final bool flash;
   final VoidCallback? onTap;
 
   @override
@@ -179,73 +177,68 @@ class _RequestRow extends ConsumerWidget {
     final st = requestStateOf(ctrl, item, snap, me);
     final send = ref.watch(groupsProvider.select((s) => s.sending[item.id]));
     final claimer = ctrl.claimerOf(item, snap);
-    return Reveal(
-      active: flash,
-      scroll: false,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.text,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: T.cardTitle,
-                    ),
-                    const SizedBox(height: 1),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            requestSub(ctrl, item, group, snap, me, today),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: T.meta.copyWith(color: c.muted),
-                          ),
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: T.cardTitle,
+                  ),
+                  const SizedBox(height: 1),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          requestSub(ctrl, item, group, snap, me, today),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: T.meta.copyWith(color: c.muted),
                         ),
-                        // علامة الإرسال: لطلبك اللي نشرته الحين.
-                        if (send != null ||
-                            (item.by == me &&
-                                ctrl.timings.containsKey(item.id))) ...[
-                          const SizedBox(width: 6),
-                          SendMark(state: send, itemId: item.id),
-                        ],
+                      ),
+                      // علامة الإرسال: لطلبك اللي نشرته الحين.
+                      if (send != null ||
+                          (item.by == me &&
+                              ctrl.timings.containsKey(item.id))) ...[
+                        const SizedBox(width: 6),
+                        SendMark(state: send, itemId: item.id),
                       ],
-                    ),
-                    if (send == SendState.failed)
-                      _RetryLink(itemIds: [item.id]),
-                  ],
+                    ],
+                  ),
+                  if (send == SendState.failed) _RetryLink(itemIds: [item.id]),
+                ],
+              ),
+            ),
+            switch (st) {
+              RequestState.open || RequestState.forMe => _RowButton(
+                'عليّ',
+                onTap: () => takeRequest(context, ref, item),
+              ),
+              RequestState.mine => _RowButton(
+                'أنجزته',
+                primary: true,
+                onTap: () => finishRequest(context, ref, item),
+              ),
+              RequestState.others => Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: _Pill(
+                  claimer != null
+                      ? 'على ${group.nameOf(claimer)}'
+                      : 'بانتظار ${group.nameOf(item.to)}',
+                  color: c.ink2,
                 ),
               ),
-              switch (st) {
-                RequestState.open || RequestState.forMe => _RowButton(
-                  'عليّ',
-                  onTap: () => takeRequest(context, ref, item),
-                ),
-                RequestState.mine => _RowButton(
-                  'أنجزته',
-                  primary: true,
-                  onTap: () => finishRequest(context, ref, item),
-                ),
-                RequestState.others => Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 8),
-                  child: _Pill(
-                    claimer != null
-                        ? 'على ${group.nameOf(claimer)}'
-                        : 'بانتظار ${group.nameOf(item.to)}',
-                    color: c.ink2,
-                  ),
-                ),
-                RequestState.done => Icon(Icons.check, size: 18, color: c.good),
-              },
-            ],
-          ),
+              RequestState.done => Icon(Icons.check, size: 18, color: c.good),
+            },
+          ],
         ),
       ),
     );
@@ -273,109 +266,6 @@ class _RetryLink extends ConsumerWidget {
       },
       icon: const Icon(Icons.refresh, size: 16),
       label: const Text('ما وصل. إعادة المحاولة'),
-    );
-  }
-}
-
-/// كل الطلبات في بطاقة وحدة: كم مفتوح، وأهم ثلاثة، و«عرض كل الطلبات».
-class _RequestsCard extends ConsumerWidget {
-  const _RequestsCard({
-    required this.group,
-    required this.snap,
-    required this.me,
-    this.focus,
-  });
-  final Group group;
-  final GroupsSnapshot snap;
-  final String? me;
-
-  /// الطلب اللي نشرته أو فتحته: يطلع أول واحد ويلمع.
-  final String? focus;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final ctrl = ref.read(groupsProvider.notifier);
-    final open = [
-      for (final i in snap.of(group.id, SharedKind.request))
-        if (!i.done) i,
-    ];
-    int rank(SharedItem i) => i.id == focus
-        ? 0
-        : ctrl.timings.containsKey(i.id) && i.by == me
-        ? 1
-        : switch (requestStateOf(ctrl, i, snap, me)) {
-            RequestState.open || RequestState.forMe => 2,
-            RequestState.mine => 3,
-            _ => 4,
-          };
-    // الموجّه لك يطلع فوق في «بانتظار ردّك»، فما يتكرر هنا.
-    final top =
-        [
-          for (final i in open)
-            if (i.id == focus ||
-                requestStateOf(ctrl, i, snap, me) != RequestState.forMe)
-              i,
-        ]..sort((a, b) {
-          final r = rank(a).compareTo(rank(b));
-          return r != 0 ? r : b.at.compareTo(a.at);
-        });
-    void all([String? id]) =>
-        pushPage(context, RequestsPage(groupId: group.id, focusItem: id));
-    return MCard(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              IconSquare(Icons.checklist_rtl, bg: c.accentSoft, fg: c.accent),
-              const SizedBox(width: 10),
-              const Expanded(child: Text('الطلبات', style: T.cardTitle)),
-              Text(
-                open.isEmpty
-                    ? 'ما فيه شي مفتوح'
-                    : open.length == 1
-                    ? 'طلب واحد مفتوح'
-                    : nums(
-                        countOf(
-                          open.length,
-                          'طلب مفتوح',
-                          'طلبات مفتوحة',
-                          two: 'طلبين مفتوحة',
-                        ),
-                      ),
-                style: T.meta.copyWith(color: c.muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          for (final i in top.take(3))
-            _RequestRow(
-              item: i,
-              group: group,
-              snap: snap,
-              me: me,
-              flash: i.id == focus,
-              onTap: () => all(i.id),
-            ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: c.accent,
-                padding: EdgeInsets.zero,
-                textStyle: T.label.copyWith(fontSize: 13),
-              ),
-              onPressed: all,
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [Text('عرض كل الطلبات'), EnterChevron()],
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

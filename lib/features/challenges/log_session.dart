@@ -59,20 +59,24 @@ String logActionOf(String src, ChallengeUnit? unit, {bool met = false}) {
   };
 }
 
-/// عنصر اليوم لهالنشاط: اللي ما تسجّل أول، وإلا آخر واحد.
-PlanItem? _todayItem(WidgetRef ref, Day today, String src) {
-  // ومعها الجلسة الإضافية اللي أضفتها للجدول.
+/// جلسات النشاط في يوم [d]: من روتينك، ومعها الإضافية اللي في الجدول.
+List<PlanItem> sessionItemsOf(WidgetRef ref, Day d, String src) {
   final extra = {
     for (final o in ref.read(appDataProvider).oneOffs)
-      if (o.habitKey == src && o.date == today) o.itemKey,
+      if (o.habitKey == src && o.date == d) o.itemKey,
   };
-  final mine = [
-    for (final i in ref.read(dayPlanProvider(today)).items)
+  return [
+    for (final i in ref.read(dayPlanProvider(d)).items)
       if (i.ruleKey == src ||
           i.key.split('#').first == src ||
           extra.contains(i.key))
         i,
   ];
+}
+
+/// عنصر اليوم لهالنشاط: اللي ما تسجّل أول، وإلا آخر واحد.
+PlanItem? _todayItem(WidgetRef ref, Day today, String src) {
+  final mine = sessionItemsOf(ref, today, src);
   return mine.where((i) => !i.isDoneLike).firstOrNull ?? mine.lastOrNull;
 }
 
@@ -87,6 +91,7 @@ int _pagesOrValue(ItemLog? l, int full) => l == null
 
 /// يكتب جلسة اليوم: على بطاقتها في «يومي»، أو جلسة جديدة بوقتها الحين لو
 /// ما هي في جدول اليوم. [amount] null = «تمّ» بدون رقم.
+/// [day] يوم سابق من «عاداتي»، و[replace] تصحيح: الرقم بدل المسجّل.
 Future<void> writeSession(
   WidgetRef ref, {
   required String src,
@@ -96,8 +101,11 @@ Future<void> writeSession(
   int? amount,
   int? position,
   num? target,
+  Day? day,
+  bool replace = false,
 }) async {
-  final today = ref.read(todayProvider);
+  final Day today = day ?? ref.read(todayProvider);
+  final past = today.isBefore(ref.read(todayProvider));
   final now = ref.read(nowMinuteProvider);
   final ctrl = ref.read(appDataProvider.notifier);
   if (src.startsWith('quit:')) {
@@ -120,7 +128,8 @@ Future<void> writeSession(
       kind: OneOffKind.habitSession,
       title: title,
       date: today,
-      start: (now - dur).clamp(0, minutesPerDay - dur),
+      // يوم سابق: ما نعرف الساعة، نحطها المغرب ويقدر يغيّرها.
+      start: past ? 18 * 60 : (now - dur).clamp(0, minutesPerDay - dur),
       duration: dur,
       habitKey: src,
       icon: icon,
@@ -129,8 +138,14 @@ Future<void> writeSession(
     item = ref.read(dayPlanProvider(today)).byKey(o.itemKey);
     if (item == null) return;
   }
+  // التصحيح ما يغيّر ساعة التسجيل، واليوم السابق ينحسب بوقت جلسته.
+  final at = replace && item.log?.doneAt != null
+      ? item.log!.doneAt!
+      : past
+      ? item.end
+      : now;
   if (amount == null) {
-    await ctrl.markDone(today, item, at: now);
+    await ctrl.markDone(today, item, at: at);
     return;
   }
   final log = item.isDoneLike ? item.log : null;
@@ -141,7 +156,7 @@ Future<void> writeSession(
   if (unit == ChallengeUnit.pages && (quran || item.pagesFrom != null)) {
     // بنطاق صفحات: «كم قرأت» تزيد النطاق، و«وين وصلت» تنقله.
     final cap = quran ? 604 : 9999;
-    final total = _pagesOrValue(log, full) + amount;
+    final total = (replace ? 0 : _pagesOrValue(log, full)) + amount;
     final last =
         int.tryParse(ref.read(appDataProvider).meta[quranLastPageKey] ?? '') ??
         0;
@@ -156,14 +171,17 @@ Future<void> writeSession(
     }
     to = to.clamp(1, cap);
     from = from.clamp(1, to);
-    await ctrl.markDone(today, item, at: now, value: from, value2: to);
-    if (quran) await ctrl.setMeta(quranLastPageKey, '$to');
+    await ctrl.markDone(today, item, at: at, value: from, value2: to);
+    // تسجيل يوم سابق ما يرجّع ورد اليوم لورا.
+    if (quran && (!past || to > last)) {
+      await ctrl.setMeta(quranLastPageKey, '$to');
+    }
   } else {
     await ctrl.markDone(
       today,
       item,
-      at: now,
-      value: _pagesOrValue(log, full) + amount,
+      at: at,
+      value: (replace ? 0 : _pagesOrValue(log, full)) + amount,
     );
   }
   if (position != null && !quran) {
@@ -188,6 +206,10 @@ String todayAmountText(num a, num? target, ChallengeUnit u) {
   );
 }
 
+/// «30 دقيقة».
+String amountWithUnit(num a, ChallengeUnit u) =>
+    nums('${amountPlain(a)} ${_word(u, a)}');
+
 String _word(ChallengeUnit u, num n) => switch (u) {
   ChallengeUnit.minutes || ChallengeUnit.pages => _unitWord(u, n.round()),
   _ => u.few != null && n >= 3 && n <= 10 ? u.few! : u.word,
@@ -207,8 +229,12 @@ Future<void> logSession(
   required String icon,
   ChallengeUnit? unit,
   num? target,
+  Day? day,
+  bool replace = false,
 }) async {
-  final today = ref.read(todayProvider);
+  final Day today = day ?? ref.read(todayProvider);
+  final past = today.isBefore(ref.read(todayProvider));
+  final when = past ? 'يوم ${arabicWeekdays[today.weekday]}' : 'اليوم';
   switch (logWayOf(src, unit)) {
     case LogWay.water:
       return showWaterSheet(context, ref, today);
@@ -218,13 +244,13 @@ Future<void> logSession(
     case LogWay.done:
       final already = amountOnDay(ref.read(appDataProvider), src, null, today);
       if (already != null) {
-        toast(context, '$title: مسجّلة اليوم من قبل.');
+        toast(context, '$title: مسجّلة $when من قبل.');
         return;
       }
       final snap = UndoSnap.take(context);
-      await writeSession(ref, src: src, title: title, icon: icon);
+      await writeSession(ref, src: src, title: title, icon: icon, day: day);
       if (!context.mounted) return;
-      undoToast(context, snap, '$title: تمّت اليوم.${_weekLine(ref, src)}');
+      undoToast(context, snap, '$title: تمّت $when.${_weekLine(ref, src)}');
     case LogWay.amount:
       final had = amountOnDay(ref.read(appDataProvider), src, unit, today);
       // «تمّ» بدون رقم: كأنه الهدف كامل.
@@ -239,6 +265,8 @@ Future<void> logSession(
           unit: unit!,
           target: target,
           already: already,
+          replace: replace,
+          when: past ? fmtDayLong(today) : null,
           lastPosition: int.tryParse(
             ref.read(appDataProvider).meta[readPositionKey] ?? '',
           ),
@@ -255,8 +283,19 @@ Future<void> logSession(
         amount: r.$1,
         position: r.$2,
         target: target,
+        day: day,
+        replace: replace,
       );
       if (!context.mounted) return;
+      if (past || replace) {
+        final v = amountOnDay(ref.read(appDataProvider), src, unit, today) ?? 0;
+        undoToast(
+          context,
+          snap,
+          '$title: ${amountWithUnit(v, unit!)} $when.${_weekLine(ref, src)}',
+        );
+        return;
+      }
       final data = ref.read(appDataProvider);
       final now = amountOnDay(data, src, unit, today) ?? 0;
       final full = target != null && now >= target;
@@ -299,7 +338,15 @@ class _LogSheet extends StatefulWidget {
     required this.target,
     required this.already,
     this.lastPosition,
+    this.replace = false,
+    this.when,
   });
+
+  /// تصحيح المسجّل بدل الزيادة عليه.
+  final bool replace;
+
+  /// يوم سابق: «الأحد 27 ديسمبر».
+  final String? when;
   final String src;
   final String title;
   final ChallengeUnit unit;
@@ -312,7 +359,11 @@ class _LogSheet extends StatefulWidget {
 
 class _LogSheetState extends State<_LogSheet> {
   bool get _pages => widget.unit == ChallengeUnit.pages;
-  bool get _reading => _pages && !widget.src.startsWith('quran');
+  bool get _reading =>
+      _pages &&
+      !widget.replace &&
+      widget.when == null &&
+      !widget.src.startsWith('quran');
   late final List<int> _quick = widget.src.startsWith('quran')
       ? const [1, 2, 4, 5]
       : _pages
@@ -322,6 +373,7 @@ class _LogSheetState extends State<_LogSheet> {
   final _pos = TextEditingController();
 
   int _start() {
+    if (widget.replace && widget.already >= 1) return widget.already.round();
     final t = widget.target;
     if (t != null) {
       final left = (t - widget.already).ceil();
@@ -341,11 +393,19 @@ class _LogSheetState extends State<_LogSheet> {
     final c = context.c;
     final after = widget.already + _v;
     return FormSheet(
-      title: _pages ? 'كم قرأت؟' : 'سجّل ${widget.title}',
-      subtitle: widget.already > 0
-          ? 'مسجّل لك ${todayAmountText(widget.already, null, widget.unit)}'
-          : null,
-      saveLabel: 'سجّل',
+      title: widget.replace
+          ? 'عدّل ${widget.title}'
+          : _pages
+          ? 'كم قرأت؟'
+          : 'سجّل ${widget.title}',
+      subtitle: [
+        ?widget.when,
+        if (widget.already > 0 && !widget.replace)
+          widget.when == null
+              ? 'مسجّل لك ${todayAmountText(widget.already, null, widget.unit)}'
+              : 'مسجّل لك ${amountWithUnit(widget.already, widget.unit)}',
+      ].join(' · ').ifEmpty,
+      saveLabel: widget.replace ? 'احفظ' : 'سجّل',
       onSave: () => Navigator.pop(context, (
         _v,
         _reading ? int.tryParse(toLatinDigits(_pos.text.trim())) : null,
@@ -371,11 +431,12 @@ class _LogSheetState extends State<_LogSheet> {
           ],
         ),
         const SizedBox(height: 10),
-        Text(
-          'يصير ${todayAmountText(after, widget.target, widget.unit)}',
-          textAlign: TextAlign.center,
-          style: T.body.copyWith(color: c.ink2),
-        ),
+        if (!widget.replace && widget.when == null)
+          Text(
+            'يصير ${todayAmountText(after, widget.target, widget.unit)}',
+            textAlign: TextAlign.center,
+            style: T.body.copyWith(color: c.ink2),
+          ),
         if (_reading) ...[
           const FieldLabel('وصلت صفحة كم؟ (اختياري)'),
           TextField(
@@ -404,4 +465,8 @@ class _LogSheetState extends State<_LogSheet> {
       ],
     );
   }
+}
+
+extension on String {
+  String? get ifEmpty => isEmpty ? null : this;
 }

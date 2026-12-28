@@ -43,17 +43,12 @@ class FeedEntry {
   }
 }
 
-/// بطاقات المجموعة، الأقدم فوق والجديد تحت. الطلبات كلها بطاقة وحدة،
-/// وكل قائمة بطاقة.
+/// بطاقات المجموعة، الأقدم فوق والجديد تحت. كل طلب بطاقة،
+/// وكل قائمة بطاقة وحدة مهما كثرت أغراضها.
 List<FeedEntry> feedOf(GroupsSnapshot snap, String groupId, Day today) {
   SharedItem latest(List<SharedItem> l) =>
       l.reduce((a, b) => b.at.isAfter(a.at) ? b : a);
   final out = <FeedEntry>[];
-  final reqs = snap.of(groupId, SharedKind.request);
-  if (reqs.isNotEmpty) {
-    final last = latest(reqs);
-    out.add(FeedEntry('requests', last.at, last, reqs));
-  }
   final byList = <String, List<SharedItem>>{};
   for (final i in snap.of(groupId, SharedKind.shop)) {
     (byList[listIdOf(i, snap)] ??= []).add(i);
@@ -78,11 +73,15 @@ List<FeedEntry> feedOf(GroupsSnapshot snap, String groupId, Day today) {
   for (final i in snap.items) {
     if (i.groupId != groupId) continue;
     switch (i.kind) {
-      case SharedKind.comment ||
-          SharedKind.cheer ||
-          SharedKind.request ||
-          SharedKind.shop:
+      case SharedKind.comment || SharedKind.cheer || SharedKind.shop:
         continue;
+      case SharedKind.request:
+        // المكتمل يبقى يومه، وبعده في «المكتملة».
+        final t = i.doneAt;
+        if (i.done && (t == null || Day.fromDateTime(t.toLocal()) != today)) {
+          continue;
+        }
+        out.add(FeedEntry(i.id, i.at, i, [i]));
       case SharedKind.challenge:
         final ch = sharedChallengeOf(i, today);
         // النتيجة تبقى أسبوع بعد ما يخلص.
@@ -118,7 +117,7 @@ class ReadState {
   final DateTime? seen;
   final Map<String, DateTime> cards;
 
-  /// كم شي جديد في البطاقة: كل طلب لحاله، والقائمة شي واحد مهما كثرت
+  /// كم شي جديد في البطاقة. القائمة شي واحد مهما كثرت
   /// أغراضها. اللي خلص قبل ما تشوفه ما ينحسب.
   int unreadIn(FeedEntry e, String? me) {
     final read = cards[e.id];

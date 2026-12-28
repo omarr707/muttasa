@@ -205,135 +205,16 @@ List<String> usualShop(GroupsSnapshot s, String groupId, {int max = 8}) {
 void openGroupList(BuildContext context, String groupId, String listId) =>
     pushPage(context, GroupListPage(groupId: groupId, listId: listId));
 
-// -- بطاقة القائمة في المجموعة -----------------------------------------------
-
-/// قائمة سريعة: كم باقي ومعاينة وشريط. جدول أسعار: أول ثلاثة والمجموع.
-class _ListCard extends StatelessWidget {
-  const _ListCard({required this.list});
-  final GroupList list;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final l = list;
-    // «و1 غيرها» ما لها معنى: نكتب الرابع باسمه.
-    final show = l.left.length == 4 ? 4 : 3;
-    final names = [for (final i in l.left.take(show)) i.text].join('، ');
-    final more = l.left.length - show;
-    return MCard(
-      onTap: () => openGroupList(context, l.groupId, l.id),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              IconSquare(
-                l.priced
-                    ? Icons.table_chart_outlined
-                    : Icons.shopping_cart_outlined,
-                bg: c.accentSoft,
-                fg: c.accent,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  l.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: T.cardTitle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(l.status, style: T.meta.copyWith(color: c.muted)),
-              const EnterChevron(),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (l.priced && l.total > 0) ...[
-            for (final i in l.all.take(3)) _PriceLine(item: i),
-            Divider(height: 14, color: c.line),
-            _TotalLine(
-              rows: _rowsOf(l.all),
-              prefix: l.total <= 3
-                  ? ''
-                  : l.total == 4
-                  ? '+ غرض ثاني · '
-                  : '+ ${countOf(l.total - 3, 'غرض', 'أغراض', two: 'غرضين')} · ',
-            ),
-          ] else ...[
-            Text(
-              l.left.isEmpty
-                  ? 'ما بقي شي'
-                  : nums(more > 0 ? '$names و$more غيرها' : names),
-              style: T.body.copyWith(color: c.ink2),
-            ),
-            if (l.bought.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: l.bought.length / l.total,
-                  minHeight: 6,
-                  backgroundColor: c.sunk,
-                  color: c.good,
-                ),
-              ),
-            ],
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _PriceLine extends StatelessWidget {
-  const _PriceLine({required this.item});
-  final SharedItem item;
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final st = T.body.copyWith(
-      color: item.done ? c.muted : c.ink,
-      decoration: item.done ? TextDecoration.lineThrough : null,
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              item.text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: st,
-            ),
-          ),
-          Text(nums('${item.qty} ×'), style: T.meta.copyWith(color: c.muted)),
-          SizedBox(
-            width: 70,
-            child: Text(
-              item.lineTotal == null ? '—' : nums(_n(item.lineTotal!)),
-              textAlign: TextAlign.end,
-              style: T.label.copyWith(fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _TotalLine extends StatelessWidget {
-  const _TotalLine({required this.rows, this.prefix = ''});
+  const _TotalLine({required this.rows});
   final Iterable<(num?, int)> rows;
-  final String prefix;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final (label, value) = totalOf(rows);
     return Row(
       children: [
-        Text(nums('$prefix$label'), style: T.meta.copyWith(color: c.ink2)),
+        Text(label, style: T.meta.copyWith(color: c.ink2)),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -912,6 +793,13 @@ class _GroupListPageState extends ConsumerState<GroupListPage> {
           appBar: AppBar(
             title: _TitleSub(l.name, l.status),
             actions: [
+              if (l.header != null || l.total > 0)
+                IconButton(
+                  tooltip: 'التعليقات',
+                  onPressed: () =>
+                      showCardDetails(context, widget.groupId, 'list:${l.id}'),
+                  icon: const Icon(Icons.mode_comment_outlined),
+                ),
               if (l.header != null && l.id != mainListId)
                 PopupMenuButton<String>(
                   tooltip: 'خيارات القائمة',
