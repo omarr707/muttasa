@@ -2235,15 +2235,6 @@ class _RotaFormState extends ConsumerState<_RotaForm> {
   Widget build(BuildContext context) {
     final c = context.c;
     final g = widget.group;
-    const week = [
-      DateTime.saturday,
-      DateTime.sunday,
-      DateTime.monday,
-      DateTime.tuesday,
-      DateTime.wednesday,
-      DateTime.thursday,
-      DateTime.friday,
-    ];
     return FormPage(
       title: 'جدول أدوار',
       saveLabel: 'شارك الجدول',
@@ -2265,31 +2256,50 @@ class _RotaFormState extends ConsumerState<_RotaForm> {
             counterText: '',
           ),
         ),
-        FieldLabel('أي أيام؟', key: _daysKey),
-        OptionGrid(
-          columns: 4,
-          children: [
-            for (final d in week)
-              OptionTile(
-                label: arabicWeekdays[d]!,
-                selected: _days.contains(d),
-                onTap: () => setState(
-                  () => _days.contains(d) ? _days.remove(d) : _days.add(d),
-                ),
-              ),
-          ],
-        ),
         const SizedBox(height: 12),
-        TimeField(
-          label: 'الساعة',
-          value: _start,
-          onChanged: (v) => setState(() => _start = v),
-        ),
-        const FieldLabel('كم ياخذ؟'),
-        DurationPicker(
-          value: _dur,
-          options: const [15, 30, 60, 120],
-          onChanged: (v) => setState(() => _dur = v),
+        SettingGroup(
+          key: _daysKey,
+          children: [
+            SettingRow(
+              label: 'أي أيام؟',
+              value: weekdaysLabel(_days),
+              onTap: () async {
+                final v = await pickWeekdays(context, initial: _days);
+                if (v != null) {
+                  setState(
+                    () => _days
+                      ..clear()
+                      ..addAll(v),
+                  );
+                }
+              },
+            ),
+            SettingRow(
+              label: 'الساعة',
+              value: fmtTime(_start),
+              onTap: () async {
+                final v = await pickTime(
+                  context,
+                  initial: _start,
+                  title: 'الساعة',
+                );
+                if (v != null) setState(() => _start = v);
+              },
+            ),
+            SettingRow(
+              label: 'كم ياخذ؟',
+              value: fmtDuration(_dur),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  title: 'كم ياخذ؟',
+                  initial: _dur,
+                  options: const [15, 30, 60, 120],
+                );
+                if (v != null) setState(() => _dur = v);
+              },
+            ),
+          ],
         ),
         FieldLabel('مين عليه الدور؟ (بالترتيب)', key: _whoKey),
         for (final m in g.members)

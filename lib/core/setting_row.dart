@@ -317,3 +317,30 @@ Future<Set<int>?> pickWeekdays(
   canSave: (v) => v.isNotEmpty,
   builder: (ctx, v, set) => WeekdayPicker(selected: v, onChanged: set),
 );
+
+/// وقت اختياري (مثل التوصيل أو الاستلام): مفتاح «فيه» ووقته. ترجع
+/// `(t: null)` لو طفّاه، أو null لو سكّر الورقة بدون تأكيد.
+Future<({int? t})?> pickOptionalTime(
+  BuildContext context, {
+  required String title,
+  required int? initial,
+  required int fallback,
+  String onLabel = 'فيه',
+}) => editInSheet<({int? t})>(
+  context,
+  title: title,
+  initial: (t: initial),
+  builder: (ctx, v, set) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(onLabel),
+        value: v.t != null,
+        onChanged: (on) => set((t: on ? fallback : null)),
+      ),
+      if (v.t != null)
+        TimeField(label: 'الوقت', value: v.t!, onChanged: (x) => set((t: x))),
+    ],
+  ),
+);

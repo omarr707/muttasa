@@ -524,41 +524,59 @@ class _KidEditorState extends State<_KidEditor> {
       ),
       const FieldLabel('المدرسة أو المكان (اختياري)'),
       TextField(controller: _place),
-      const FieldLabel('الأيام'),
-      WeekdayPicker(
-        selected: _days,
-        onChanged: (s) => setState(() => _days = s),
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('التوصيل'),
-        value: _drop != null,
-        onChanged: (v) => setState(() => _drop = v ? 6 * 60 + 45 : null),
-      ),
-      if (_drop != null)
-        TimeField(
-          label: 'وقت التوصيل',
-          value: _drop!,
-          onChanged: (v) => setState(() => _drop = v),
-        ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('الاستلام'),
-        value: _pick != null,
-        onChanged: (v) => setState(() => _pick = v ? 13 * 60 : null),
-      ),
-      if (_pick != null)
-        TimeField(
-          label: 'وقت الاستلام',
-          value: _pick!,
-          onChanged: (v) => setState(() => _pick = v),
-        ),
-      const FieldLabel('مدة المشوار'),
-      DurationPicker(
-        value: _trip,
-        options: const [10, 15, 20, 30, 45, 60],
-        maxMinutes: 3 * 60,
-        onChanged: (v) => setState(() => _trip = v),
+      const SizedBox(height: 12),
+      SettingGroup(
+        children: [
+          SettingRow(
+            label: 'الأيام',
+            value: weekdaysLabel(_days),
+            onTap: () async {
+              final v = await pickWeekdays(context, initial: _days);
+              if (v != null) setState(() => _days = v);
+            },
+          ),
+          SettingRow(
+            label: 'التوصيل',
+            value: _drop == null ? 'بدون' : fmtTime(_drop!),
+            onTap: () async {
+              final v = await pickOptionalTime(
+                context,
+                title: 'التوصيل',
+                onLabel: 'أوصّله',
+                initial: _drop,
+                fallback: 6 * 60 + 45,
+              );
+              if (v != null) setState(() => _drop = v.t);
+            },
+          ),
+          SettingRow(
+            label: 'الاستلام',
+            value: _pick == null ? 'بدون' : fmtTime(_pick!),
+            onTap: () async {
+              final v = await pickOptionalTime(
+                context,
+                title: 'الاستلام',
+                onLabel: 'أستلمه',
+                initial: _pick,
+                fallback: 13 * 60,
+              );
+              if (v != null) setState(() => _pick = v.t);
+            },
+          ),
+          SettingRow(
+            label: 'مدة المشوار',
+            value: fmtDuration(_trip),
+            onTap: () async {
+              final v = await pickDurationRow(
+                context,
+                title: 'مدة المشوار',
+                initial: _trip,
+                options: const [10, 15, 20, 30, 45, 60],
+              );
+              if (v != null) setState(() => _trip = v);
+            },
+          ),
+        ],
       ),
     ],
   );
@@ -634,20 +652,33 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
       ),
       children: [
-        const FieldLabel('النوع'),
-        ChoiceChips<CommitmentType>(
-          values: CommitmentType.values,
-          label: (t) => t.label,
-          selected: (t) => t == _type,
-          onSelected: (t) => setState(() {
-            final wasDefault =
-                _title.text.trim().isEmpty ||
-                CommitmentType.values.any(
-                  (x) => x.defaultTitle == _title.text.trim(),
+        const SizedBox(height: 4),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'النوع',
+              value: _type.label,
+              onTap: () async {
+                final t = await pickOne<CommitmentType>(
+                  context,
+                  title: 'النوع',
+                  values: CommitmentType.values,
+                  label: (t) => t.label,
+                  selected: _type,
                 );
-            _type = t;
-            if (wasDefault) _title.text = t.defaultTitle;
-          }),
+                if (t == null) return;
+                setState(() {
+                  final wasDefault =
+                      _title.text.trim().isEmpty ||
+                      CommitmentType.values.any(
+                        (x) => x.defaultTitle == _title.text.trim(),
+                      );
+                  _type = t;
+                  if (wasDefault) _title.text = t.defaultTitle;
+                });
+              },
+            ),
+          ],
         ),
         const FieldLabel('الاسم'),
         TextField(
@@ -664,10 +695,18 @@ class _ClassEditorState extends State<_ClassEditor> {
         ),
         const FieldLabel('المكان أو الرابط (اختياري)'),
         TextField(controller: _place),
-        const FieldLabel('الأيام'),
-        WeekdayPicker(
-          selected: _days,
-          onChanged: (s) => setState(() => _days = s),
+        const SizedBox(height: 12),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'الأيام',
+              value: weekdaysLabel(_days),
+              onTap: () async {
+                final v = await pickWeekdays(context, initial: _days);
+                if (v != null) setState(() => _days = v);
+              },
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         SwitchListTile(
@@ -1399,6 +1438,9 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
     );
   }
 
+  static String _trackLabel(TrackMode t) =>
+      t == TrackMode.confirm ? 'تأكيد سريع' : 'تُحسب ما لم أستثنها';
+
   static const _labels = {
     'fajr': ('سنة الفجر', 'ركعتان قبل الصلاة'),
     'dhuhr': ('سنة الظهر', 'أربع قبلها وركعتان بعدها، وسنة الجمعة يوم الجمعة'),
@@ -1491,41 +1533,142 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
             label: const Text('المواقيت وطريقة الحساب'),
           ),
         ),
-        const FieldLabel('بين الأذان والإقامة'),
-        Text(
-          'كتلة الصلاة في جدولك = الأذان + الانتظار + مدة الصلاة. الافتراضي حسب بلدك، وتقدر تغيّره.',
-          style: TextStyle(color: c.ink2, fontSize: 12.5),
-        ),
         const SizedBox(height: 4),
-        for (final (k, label) in _five)
-          Row(
-            children: [
-              Expanded(child: Text(label, style: T.body)),
-              _stepper(
-                _iqama[k] ?? iqamaDefault(k, country),
-                (v) => setState(() => _iqama[k] = v),
-              ),
-            ],
-          ),
-        Row(
+        SettingGroup(
           children: [
-            const Expanded(child: Text('مدة الصلاة نفسها', style: T.body)),
-            _stepper(
-              _prayerMin,
-              (v) => setState(() => _prayerMin = v),
-              min: 5,
-              max: 30,
+            SettingRow(
+              label: 'بين الأذان والإقامة',
+              value: _iqama.isEmpty ? 'حسب بلدك' : 'مخصص',
+              hint: 'الكتلة في جدولك = الأذان + الانتظار + الصلاة',
+              onTap: () async {
+                final v = await editInSheet<Map<String, int>>(
+                  context,
+                  title: 'بين الأذان والإقامة',
+                  subtitle: 'الافتراضي حسب بلدك، وتقدر تغيّره',
+                  initial: {
+                    for (final (k, _) in _five)
+                      k: _iqama[k] ?? iqamaDefault(k, country),
+                  },
+                  builder: (ctx, m, put) => Column(
+                    children: [
+                      for (final (k, label) in _five)
+                        Row(
+                          children: [
+                            Expanded(child: Text(label, style: T.body)),
+                            _stepper(m[k]!, (x) => put({...m, k: x})),
+                          ],
+                        ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          onPressed: () => put({
+                            for (final (k, _) in _five)
+                              k: iqamaDefault(k, country),
+                          }),
+                          child: const Text('رجّع الافتراضي'),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                if (v == null) return;
+                setState(() {
+                  _iqama
+                    ..clear()
+                    ..addAll({
+                      for (final e in v.entries)
+                        if (e.value != iqamaDefault(e.key, country))
+                          e.key: e.value,
+                    });
+                });
+              },
             ),
-          ],
-        ),
-        Row(
-          children: [
-            const Expanded(child: Text('الجمعة (خطبة وصلاة)', style: T.body)),
-            _stepper(
-              _fridayMin,
-              (v) => setState(() => _fridayMin = v),
-              min: 20,
-              max: 90,
+            SettingRow(
+              label: 'مدة الصلاة نفسها',
+              value: fmtDuration(_prayerMin),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  title: 'مدة الصلاة نفسها',
+                  initial: _prayerMin,
+                  options: const [5, 10, 15, 20, 30],
+                );
+                if (v != null) setState(() => _prayerMin = v);
+              },
+            ),
+            SettingRow(
+              label: 'الجمعة (خطبة وصلاة)',
+              value: fmtDuration(_fridayMin),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  title: 'الجمعة (خطبة وصلاة)',
+                  initial: _fridayMin,
+                  options: const [30, 45, 60, 75, 90],
+                );
+                if (v != null) setState(() => _fridayMin = v);
+              },
+            ),
+            SettingRow(
+              label: 'السنن الرواتب',
+              value: _sunnah.isEmpty
+                  ? 'متوقفة'
+                  : nums('${_sunnah.length} من ${_all.length}'),
+              hint: 'بنود داخل بطاقة الصلاة، خارج نسبة الإنجاز',
+              onTap: () async {
+                final v = await editInSheet<Set<String>>(
+                  context,
+                  title: 'السنن الرواتب',
+                  subtitle:
+                      'تظهر داخل بطاقة الصلاة نفسها، ولا تدخل في نسبة الإنجاز',
+                  initial: {..._sunnah},
+                  builder: (ctx, set, put) => Column(
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('فعّل السنن الرواتب'),
+                        value: set.isNotEmpty,
+                        onChanged: (on) => put(
+                          on ? _all.where((k) => k != 'witr').toSet() : {},
+                        ),
+                      ),
+                      if (set.isNotEmpty)
+                        for (final k in _all)
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(_labels[k]!.$1),
+                            subtitle: Text(_labels[k]!.$2),
+                            value: set.contains(k),
+                            onChanged: (x) => put(
+                              x == true ? {...set, k} : ({...set}..remove(k)),
+                            ),
+                          ),
+                    ],
+                  ),
+                );
+                if (v == null) return;
+                setState(() {
+                  _sunnah
+                    ..clear()
+                    ..addAll(v);
+                });
+              },
+            ),
+            SettingRow(
+              label: 'طريقة التسجيل',
+              value: _trackLabel(_track),
+              onTap: () async {
+                final t = await pickOne<TrackMode>(
+                  context,
+                  title: 'طريقة التسجيل',
+                  values: const [TrackMode.confirm, TrackMode.autocount],
+                  label: _trackLabel,
+                  selected: _track,
+                );
+                if (t != null) setState(() => _track = t);
+              },
             ),
           ],
         ),
@@ -1535,55 +1678,8 @@ class _PrayersEditorState extends ConsumerState<_PrayersEditor> {
           value: _holdNext,
           onChanged: (v) => setState(() => _holdNext = v),
         ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: () => setState(() {
-              _iqama.clear();
-              _prayerMin = 10;
-              _fridayMin = 45;
-            }),
-            child: const Text('رجّع الافتراضي'),
-          ),
-        ),
-        const FieldLabel('السنن الرواتب'),
-        Text(
-          'تظهر داخل بطاقة الصلاة نفسها كبنود فرعية تأكدها منها، ولا تدخل في نسبة الإنجاز.',
-          style: TextStyle(color: c.ink2, fontSize: 12.5),
-        ),
-        const SizedBox(height: 6),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('فعّل السنن الرواتب'),
-          value: _sunnah.isNotEmpty,
-          onChanged: (v) => setState(() {
-            _sunnah.clear();
-            if (v) _sunnah.addAll(_all.where((k) => k != 'witr'));
-          }),
-        ),
-        if (_sunnah.isNotEmpty)
-          for (final k in _all)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(_labels[k]!.$1),
-              subtitle: Text(_labels[k]!.$2),
-              value: _sunnah.contains(k),
-              onChanged: (v) => setState(
-                () => v == true ? _sunnah.add(k) : _sunnah.remove(k),
-              ),
-            ),
         const FieldLabel('وين تصلي عادة؟ (اختياري)'),
         TextField(controller: _place),
-        const FieldLabel('طريقة التسجيل'),
-        ChoiceChips<TrackMode>(
-          values: const [TrackMode.confirm, TrackMode.autocount],
-          label: (t) =>
-              t == TrackMode.confirm ? 'تأكيد سريع' : 'تُحسب ما لم أستثنها',
-          selected: (t) => t == _track,
-          onSelected: (t) => setState(() => _track = t),
-        ),
       ],
     );
   }

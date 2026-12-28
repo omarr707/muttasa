@@ -926,7 +926,9 @@ void main() {
     await tester.tap(find.text('الطلعات'));
     await tester.pumpAndSettle();
     await shot(tester, 'outings_dark');
-    await tester.tap(find.text('طلعة العائلة').first);
+    await tester.tap(find.text('نوع الطلعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('طلعة العائلة').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
