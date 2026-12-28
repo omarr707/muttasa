@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/usage.dart';
 import '../../core/pickers.dart';
 import '../../core/reveal.dart';
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';

@@ -898,7 +898,6 @@ class _EventFormState extends ConsumerState<_EventForm> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.c;
     final today = ref.watch(todayProvider);
     if (_opts.isEmpty) {
       _opts.add(EventOpt(date: today, start: 20 * 60, dur: 120));
@@ -922,44 +921,6 @@ class _EventFormState extends ConsumerState<_EventForm> {
             hintText: 'سينما، طلعة بر، غدا عند الوالدة…',
           ),
         ),
-        const FieldLabel('صورة الغلاف (اختيارية)'),
-        InkWell(
-          borderRadius: BorderRadius.circular(R.md),
-          onTap: _pickCover,
-          child: _cover != null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(R.md),
-                  child: Image.memory(
-                    Uint8List.fromList(_cover!),
-                    height: 120,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
-                )
-              : Container(
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: c.card,
-                    borderRadius: BorderRadius.circular(R.md),
-                    border: Border.all(color: c.line),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_photo_alternate_outlined, color: c.accent),
-                      const SizedBox(width: 8),
-                      Text('أضف صورة', style: T.body.copyWith(color: c.accent)),
-                    ],
-                  ),
-                ),
-        ),
-        const FieldLabel('رابط التشويقي (اختياري)'),
-        TextField(
-          controller: _trailer,
-          keyboardType: TextInputType.url,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(hintText: 'youtube.com/…'),
-        ),
         FieldLabel(several ? 'المواعيد المقترحة' : 'متى؟'),
         for (var k = 0; k < _opts.length; k++) _optRow(context, k, today),
         if (_opts.length < 4)
@@ -979,38 +940,111 @@ class _EventFormState extends ConsumerState<_EventForm> {
               label: Text(several ? 'موعد ثاني' : 'اقترح أكثر من موعد'),
             ),
           ),
-        if (several) ...[
-          const FieldLabel('التصويت يقفل'),
-          OptionGrid(
-            columns: 3,
-            children: [
-              for (final (v, l) in const [
-                (0, 'الليلة'),
-                (1, 'بكرة الليل'),
-                (2, 'بعد يومين'),
-              ])
-                OptionTile(
-                  label: l,
-                  selected: _close == v,
-                  onTap: () => setState(() => _close = v),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
+        if (several)
           const NoteLine(
             'كل واحد يختار المواعيد اللي تناسبه، وأنت تأكّد الموعد بعدها.',
           ),
-        ],
-        const FieldLabel('وين؟ (اختياري)'),
-        TextField(
-          controller: _place,
-          decoration: const InputDecoration(hintText: 'ڤوكس، الاستراحة…'),
+        SettingGroup(
+          children: [
+            if (several)
+              SettingRow(
+                label: 'التصويت يقفل',
+                value: _closeLabel(_close),
+                onTap: () async {
+                  final v = await pickOne<int>(
+                    context,
+                    title: 'متى يقفل التصويت؟',
+                    values: const [0, 1, 2],
+                    label: _closeLabel,
+                    selected: _close,
+                  );
+                  if (v != null) setState(() => _close = v);
+                },
+              ),
+            SettingRow(
+              label: 'المدة',
+              value: fmtDuration(_opts.first.dur),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  initial: _opts.first.dur,
+                  options: const [60, 90, 120, 180, 240],
+                );
+                if (v == null) return;
+                setState(() {
+                  for (final (k, o) in _opts.indexed.toList()) {
+                    _opts[k] = EventOpt(date: o.date, start: o.start, dur: v);
+                  }
+                });
+              },
+            ),
+            _textRow(_place, 'المكان', 'وين؟', 'ڤوكس، الاستراحة…'),
+            SettingRow(
+              label: 'صورة الغلاف',
+              value: _cover == null ? 'بدون' : 'تغيير الصورة',
+              onTap: _pickCover,
+            ),
+            _textRow(
+              _trailer,
+              'رابط التشويقي',
+              'رابط التشويقي',
+              'youtube.com/…',
+              url: true,
+            ),
+          ],
         ),
+        if (_cover != null) ...[
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(R.md),
+            child: Image.memory(
+              Uint8List.fromList(_cover!),
+              height: 120,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
         _VisibleTo(widget.group),
       ],
     );
   }
+
+  static String _closeLabel(int v) => switch (v) {
+    0 => 'الليلة',
+    1 => 'بكرة الليل',
+    _ => 'بعد يومين',
+  };
+
+  /// صف نص اختياري: يعرض المكتوب، واللمسة تفتح خانته.
+  Widget _textRow(
+    TextEditingController ctrl,
+    String label,
+    String title,
+    String hint, {
+    bool url = false,
+  }) => SettingRow(
+    label: label,
+    value: ctrl.text.trim().isEmpty ? 'بدون' : ctrl.text.trim(),
+    onTap: () async {
+      final v = await editInSheet<String>(
+        context,
+        title: title,
+        subtitle: 'اختياري',
+        initial: ctrl.text,
+        builder: (ctx, v, set) => TextFormField(
+          initialValue: ctrl.text,
+          autofocus: true,
+          onChanged: set,
+          keyboardType: url ? TextInputType.url : null,
+          textDirection: url ? TextDirection.ltr : null,
+          decoration: InputDecoration(hintText: hint),
+        ),
+      );
+      if (v != null) setState(() => ctrl.text = v.trim());
+    },
+  );
 
   Widget _optRow(BuildContext context, int k, Day today) {
     final c = context.c;

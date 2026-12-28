@@ -649,30 +649,37 @@ class _NewGroupChallengePageState extends ConsumerState<NewGroupChallengePage> {
           const SizedBox(height: 8),
           grid(own),
         ],
-        if (_src?.unit != null) ...[
-          const FieldLabel('كم في اليوم؟'),
-          OptionGrid(
-            columns: 3,
-            children: [
-              for (final n in _src!.targets)
-                OptionTile(
-                  label: nums(amountText(n, _src!.unit!)),
-                  selected: n == _target,
-                  onTap: () => setState(() => _target = n),
-                ),
-            ],
-          ),
-        ],
-        const FieldLabel('كم يوم؟'),
-        OptionGrid(
-          columns: 3,
+        SettingGroup(
           children: [
-            for (final d in const [7, 14, 30])
-              OptionTile(
-                label: daysCount(d),
-                selected: d == _days,
-                onTap: () => setState(() => _days = d),
+            if (_src?.unit != null)
+              SettingRow(
+                label: 'هدف اليوم',
+                value: amountText(_target!, _src!.unit!),
+                onTap: () async {
+                  final v = await pickOne<num>(
+                    context,
+                    title: 'كم في اليوم؟',
+                    values: _src!.targets,
+                    label: (n) => nums(amountText(n, _src!.unit!)),
+                    selected: _target,
+                  );
+                  if (v != null) setState(() => _target = v);
+                },
               ),
+            SettingRow(
+              label: 'المدة',
+              value: daysCount(_days),
+              onTap: () async {
+                final v = await pickOne<int>(
+                  context,
+                  title: 'كم يوم؟',
+                  values: const [7, 14, 30],
+                  label: daysCount,
+                  selected: _days,
+                );
+                if (v != null) setState(() => _days = v);
+              },
+            ),
           ],
         ),
       ],
