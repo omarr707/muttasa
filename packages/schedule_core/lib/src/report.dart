@@ -5,7 +5,7 @@ import 'progress.dart';
 
 /// مجموعات تقرير الالتزام.
 enum ReportGroup {
-  prayer('الصلوات'),
+  prayer('الصلاة والأذكار'),
   goals('العادات والقرآن'),
   contacts('التواصل'),
   other('باقي المهام');
@@ -54,11 +54,12 @@ class RangeReport {
     return out;
   }
 
-  /// (أقوى يوم، أضعف يوم) بالنسبة.
+  /// (أقوى يوم، أضعف يوم) بالنسبة. null لو ما فيه يومين مختلفين.
   (int, int)? get bestWorstWeekday {
     final w = byWeekday.entries.toList();
-    if (w.isEmpty) return null;
+    if (w.length < 2) return null;
     w.sort((a, b) => b.value.ratio.compareTo(a.value.ratio));
+    if (w.first.value.ratio == w.last.value.ratio) return null;
     return (w.first.key, w.last.key);
   }
 
@@ -80,7 +81,8 @@ class RangeReport {
 }
 
 extension ReportOnEngine on ScheduleEngine {
-  RangeReport rangeReport(Day from, Day to) {
+  RangeReport rangeReport(Day from, Day to, {int? now}) {
+    final minute = now ?? input.nowMinute;
     final today = input.today;
     final join = input.profile.joinDay;
     final lo = from.isBefore(join) ? join : from;
@@ -90,11 +92,11 @@ extension ReportOnEngine on ScheduleEngine {
     var total = Progress.zero;
     for (var d = lo; !d.isAfter(to) && !d.isAfter(today); d = d.next) {
       final plan = day(d);
-      final p = dayProgress(plan);
+      final p = progressSoFar(plan, today, minute);
       days[d] = p;
       total = total + p;
       for (final i in plan.items) {
-        if (!i.inDenominator) continue;
+        if (!countsSoFar(i, d, today, minute)) continue;
         final g = ReportGroup.of(i);
         groups[g] =
             (groups[g] ?? Progress.zero) + Progress(i.isDoneLike ? 1 : 0, 1);
@@ -113,9 +115,9 @@ extension ReportOnEngine on ScheduleEngine {
     );
   }
 
-  RangeReport monthReport(int year, int month) =>
-      rangeReport(Day(year, month, 1), Day(year, month + 1, 1).prev);
+  RangeReport monthReport(int year, int month, {int? now}) =>
+      rangeReport(Day(year, month, 1), Day(year, month + 1, 1).prev, now: now);
 
-  RangeReport yearReport(int year) =>
-      rangeReport(Day(year, 1, 1), Day(year, 12, 31));
+  RangeReport yearReport(int year, {int? now}) =>
+      rangeReport(Day(year, 1, 1), Day(year, 12, 31), now: now);
 }

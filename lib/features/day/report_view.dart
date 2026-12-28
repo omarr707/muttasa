@@ -44,9 +44,10 @@ class _CommitmentReportState extends ConsumerState<CommitmentReport> {
     final today = ref.watch(todayProvider);
     final data = ref.watch(appDataProvider);
     final yearly = widget.yearly;
+    final now = ref.watch(nowMinuteProvider);
     final r = yearly
-        ? engine.yearReport(_year)
-        : engine.monthReport(_year, _month);
+        ? engine.yearReport(_year, now: now)
+        : engine.monthReport(_year, _month, now: now);
     final prevR = yearly
         ? engine.yearReport(_year - 1)
         : engine.monthReport(
@@ -109,7 +110,11 @@ class _CommitmentReportState extends ConsumerState<CommitmentReport> {
           child: Text(
             nums(
               '${r.total.done} من ${r.total.total} مهمة'
-              '${prev == null ? '' : ' · ${p >= prev ? 'أعلى' : 'أقل'} من ${yearly ? 'السنة اللي قبلها' : 'الشهر اللي قبله'} ($prev٪)'}',
+              '${prev == null ? '' : ' · ${p == prev
+                        ? 'مثل'
+                        : p > prev
+                        ? 'أعلى من'
+                        : 'أقل من'} ${yearly ? 'السنة اللي قبلها' : 'الشهر اللي قبله'} ($prev٪)'}',
             ),
             textAlign: TextAlign.center,
             style: TextStyle(color: c.ink2, fontSize: 13),
@@ -126,7 +131,7 @@ class _CommitmentReportState extends ConsumerState<CommitmentReport> {
           const SizedBox(height: 10),
           _Facts(report: r),
         ] else
-          _YearBars(engine: engine, year: _year, today: today),
+          _YearBars(engine: engine, year: _year, today: today, now: now),
         const SectionTitle('حسب النوع'),
         for (final g in ReportGroup.values)
           if ((r.byGroup[g]?.total ?? 0) > 0)
@@ -198,6 +203,7 @@ class _CommitmentReportState extends ConsumerState<CommitmentReport> {
   ) {
     final c = context.c;
     if (people.isEmpty) return const [];
+    // اللي انشال من القائمة ما ينعدّ، عشان ما يطلع «5 من 4».
     final missed = people.where((p) => !r.contacted.contains(p.id)).toList();
     return [
       const SectionTitle('التواصل'),
@@ -205,7 +211,7 @@ class _CommitmentReportState extends ConsumerState<CommitmentReport> {
         children: [
           const Expanded(child: Text('تواصلت مع')),
           Text(
-            nums('${r.contacted.length} من ${people.length} أشخاص'),
+            nums('${people.length - missed.length} من ${people.length} أشخاص'),
             style: TextStyle(color: c.ink2),
           ),
         ],
@@ -350,7 +356,9 @@ class _YearBars extends StatelessWidget {
     required this.engine,
     required this.year,
     required this.today,
+    required this.now,
   });
+  final int now;
   final ScheduleEngine engine;
   final int year;
   final Day today;
@@ -368,7 +376,9 @@ class _YearBars extends StatelessWidget {
               child: Builder(
                 builder: (_) {
                   final future = year * 12 + m > today.year * 12 + today.month;
-                  final r = future ? null : engine.monthReport(year, m);
+                  final r = future
+                      ? null
+                      : engine.monthReport(year, m, now: now);
                   final pct = r == null || r.isEmpty ? null : r.total.percent;
                   return Column(
                     mainAxisAlignment: MainAxisAlignment.end,

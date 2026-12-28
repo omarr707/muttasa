@@ -29,6 +29,16 @@ Progress dayProgress(DayPlan plan, {bool Function(PlanItem)? where}) {
   return Progress(done, total);
 }
 
+/// «لين الحين»: مثل [dayProgress]، بس اليوم ما يدخل منه إلا اللي تمّ أو
+/// خلص وقته، عشان النسبة ما تطيح كل صباح بأشياء ما جا وقتها.
+bool countsSoFar(PlanItem i, Day d, Day today, int now) =>
+    i.inDenominator &&
+    !d.isAfter(today) &&
+    (d != today || i.isDoneLike || i.end <= now);
+
+Progress progressSoFar(DayPlan plan, Day today, int now) =>
+    dayProgress(plan, where: (i) => countsSoFar(i, plan.date, today, now));
+
 Progress weekProgress(ScheduleEngine engine, Day anyDay) =>
     engine.week(anyDay).map(dayProgress).fold(Progress.zero, (a, b) => a + b);
 
@@ -109,11 +119,14 @@ List<PlanItem> unloggedItems(DayPlan plan) => plan.items
     .toList();
 
 /// الإنجاز حسب الفئة للإحصائيات.
-Map<String, Progress> progressByCategory(Iterable<DayPlan> plans) {
+Map<String, Progress> progressByCategory(
+  Iterable<DayPlan> plans, {
+  bool Function(DayPlan p, PlanItem i)? where,
+}) {
   final out = <String, Progress>{};
   for (final p in plans) {
     for (final i in p.items) {
-      if (!i.inDenominator) continue;
+      if (!i.inDenominator || where?.call(p, i) == false) continue;
       out[i.category] =
           (out[i.category] ?? Progress.zero) +
           Progress(i.isDoneLike ? 1 : 0, 1);

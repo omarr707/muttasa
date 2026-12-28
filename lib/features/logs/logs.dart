@@ -150,9 +150,19 @@ LogStats statsOf(LogSeries s, List<LogPoint> pts, int rangeDays) {
       }
       vals = per.values;
     default:
-      vals = [for (final p in ok) ?p.v];
+      if (s.unit == 'صفحة') {
+        // النطاق (من–إلى) كم صفحة هو، ومجموع اليوم: مو متوسط أرقام الصفحات.
+        final per = <Day, num>{};
+        for (final p in ok) {
+          final a = amountOf(s, p);
+          if (a != null) per[p.date] = (per[p.date] ?? 0) + a;
+        }
+        vals = per.values;
+      } else {
+        vals = [for (final p in ok) ?p.v];
+      }
   }
-  final v2 = [for (final p in ok) ?p.v2];
+  final v2 = s.unit == 'صفحة' ? const <num>[] : [for (final p in ok) ?p.v2];
   return LogStats(
     days: days,
     count: ok.length,
@@ -1021,6 +1031,15 @@ num? amountOf(LogSeries s, LogPoint p) {
     final a = st.avg;
     if (a == null) return ('—', 'المزاج');
     return (moodWords[(a.round() - 1).clamp(0, 4)], 'متوسط مزاجك');
+  }
+  // النوم والماء: المتوسط هو المفيد، مجموع الأسبوع ما يقول شي.
+  if (s.id == 'sleep') {
+    final a = statsOf(s, ok, days).avg;
+    return (a == null ? '—' : fmtDurShort(a.round()), 'متوسط الليلة');
+  }
+  if (s.id == 'water') {
+    final a = statsOf(s, ok, days).avg;
+    return (a == null ? '—' : n(a), 'لتر، متوسط اليوم');
   }
   if (s.id == 'prayer') {
     return (nums('${ok.where((p) => p.text == '✓').length}'), 'صلاة في وقتها');

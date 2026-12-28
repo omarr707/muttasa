@@ -1056,6 +1056,18 @@ class AppController extends Notifier<AppData> {
     state = state.copyWith(rules: next);
   }
 
+  /// يرجّع القواعد مثل ما كانت (تراجع عن تعديل).
+  Future<void> restoreRules(List<Rule> old) async {
+    final ids = {for (final r in old) r.id};
+    for (final r in state.rules) {
+      if (!ids.contains(r.id)) await _repo.deleteRule(r.id);
+    }
+    for (final r in old) {
+      if (!state.rules.contains(r)) await _repo.upsertRule(r);
+    }
+    state = state.copyWith(rules: old);
+  }
+
   /// حذف من يوم بعينه: الأيام السابقة تبقى بقواعدها.
   Future<void> removeRule(String key, {required Day from}) async {
     final next = <Rule>[];

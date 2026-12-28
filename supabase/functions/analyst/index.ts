@@ -25,8 +25,11 @@ const json = (body: unknown, status = 200) =>
 const SYSTEM = `أنت «المحلّل» في تطبيق مُتَّسَع لتنظيم اليوم. يوصلك ملخص أسبوع شخص بالأرقام فقط (نسب، متوسطات، أوقات).
 اكتب بالعربي السعودي البسيط، جمل قصيرة، بدون مبالغة ولا مدح زايد.
 - headline: جملة وحدة تلخص أسبوعه.
-- observations: 3 ملاحظات بالضبط، كل وحدة مبنية على رقم من الملخص (اذكر الرقم). وحدة على الأقل عن شي ماشي زين.
-- suggestion: اقتراح واحد صغير وعملي يقدر يطبقه الأسبوع الجاي على نشاط موجود في الملخص (target = اسم النشاط كما هو في الملخص، أو "" لو عام). action واحد من: move_earlier, move_later, shorten, add_reminder, none.
+- observations: 3 ملاحظات بالضبط، كل وحدة مبنية على رقم من الملخص (اذكر الرقم). وحدة على الأقل عن شي ماشي زين. tone = good لو الشي ماشي زين أو تحسّن، وwatch لو يحتاج انتباه.
+- دوّر على السبب مو بس الرقم: قارن بالأسبوع اللي قبله (الحقول اللي آخرها last_week)، وشف أي وقت من اليوم أو أي يوم يطيح فيه (by_time وby_day وmissed_on)، واربط بين شيئين لو الأرقام تدعمه. لا تكرر نفس الفكرة مرتين، ولا تعيد app_noticed بالنص.
+- last_suggestion لو موجود: applied=true قل بإيجاز هل أثّر من الأرقام، وapplied=false لا تعيد نفس الاقتراح.
+- الأوقات اكتبها 12 ساعة مثل 5:30 م، والمدد بالدقائق أو الساعات.
+- suggestion: اقتراح واحد صغير وعملي يقدر يطبقه الأسبوع الجاي على نشاط موجود في الملخص (target = اسم النشاط كما هو في الملخص، أو "" لو عام). action واحد من: move_earlier, move_later, shorten, add_reminder, none. مع move_earlier وmove_later اكتب time الوقت الجديد بصيغة HH:MM (24 ساعة)، ومع shorten اكتب minutes المدة الجديدة. غير كذا time = "" وminutes = 0. الوقت المقترح لازم يكون من وقت يلتزم فيه أكثر حسب by_time، وقريب من usual_time.
 قواعد: لا تعطي نصيحة طبية ولا تفسّر قراءات صحية (السكر، الضغط…) ولا تقترح أدوية أو جرعات أو حمية؛ لو ذكرت الصحة قل "راجعها مع طبيبك" بس. لا تخترع أرقام مو موجودة. لو البيانات قليلة قل كذا بصراحة.`;
 
 const SCHEMA = {
@@ -40,8 +43,9 @@ const SCHEMA = {
         properties: {
           title: { type: "string" },
           detail: { type: "string" },
+          tone: { type: "string", enum: ["good", "watch"] },
         },
-        required: ["title", "detail"],
+        required: ["title", "detail", "tone"],
         additionalProperties: false,
       },
     },
@@ -55,8 +59,10 @@ const SCHEMA = {
           type: "string",
           enum: ["move_earlier", "move_later", "shorten", "add_reminder", "none"],
         },
+        time: { type: "string" },
+        minutes: { type: "integer" },
       },
-      required: ["title", "detail", "target", "action"],
+      required: ["title", "detail", "target", "action", "time", "minutes"],
       additionalProperties: false,
     },
   },
@@ -86,7 +92,7 @@ Deno.serve(async (req) => {
   if (authErr || !who?.user) return json({ error: "auth" }, 401);
   const userId = who.user.id;
 
-  // الحد: 4 تحاليل في آخر 7 أيام.
+  // الحد: 3 تحاليل في آخر 7 أيام.
   const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const { count } = await admin
     .from("analyst_runs")

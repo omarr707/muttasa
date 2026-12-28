@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muttasa/services/cloud/cloud.dart';
+import 'package:muttasa/features/progress/analyst.dart';
 import 'package:muttasa/core/form_sheet.dart' show SaveBar;
 import 'package:muttasa/features/routine/rule_editors.dart' show editRuleConfig;
 import 'package:muttasa/core/widgets.dart' show WeekdayPicker;
@@ -4016,6 +4018,173 @@ void main() {
     expect(find.text('كان أقل؟ عدّله'), findsOneWidget);
   });
 
+  testWidgets('v9: الإحصائيات صحيحة، والمحلّل يطبّق اقتراحه ويتراجع', (
+    tester,
+  ) async {
+    const today = Day(2026, 11, 26);
+    CloudController.available = true;
+    addTearDown(() => CloudController.available = false);
+    final base = sample();
+    await pumpApp(
+      tester,
+      data: base.copyWith(
+        oneOffs: [
+          ...base.oneOffs,
+          const OneOff(
+            id: 'secret',
+            kind: OneOffKind.task,
+            title: 'موعد سرّي',
+            date: Day(2026, 11, 25),
+            start: 1000,
+            duration: 20,
+          ),
+        ],
+        meta: {
+          ...base.meta,
+          for (var k = 1; k <= 12; k++)
+            'sleep.n.${today.add(-k).key}': jsonEncode({
+              's': '${today.add(-k).key}T23:00:00.000',
+              'e': '${today.add(1 - k).key}T0${k.isEven ? 5 : 7}:00:00.000',
+            }),
+          analystLastKey: jsonEncode({
+            'at': DateTime.now().toIso8601String(),
+            'used': 1,
+            'limit': 3,
+            'percent': 72,
+            'prev_percent': 65,
+            'result': {
+              'headline': 'أسبوعك أثبت من اللي قبله، والمساء يحتاج ترتيب.',
+              'observations': [
+                {
+                  'title': 'أذكار الصباح ثابتة',
+                  'detail': 'سويتها 6 من 7 أيام، مثل الأسبوع اللي قبله.',
+                  'tone': 'good',
+                },
+                {
+                  'title': 'المشي يروح مع آخر اليوم',
+                  'detail': 'مشيت 2 من 6، وأغلب اللي فات بعد 5 م.',
+                  'tone': 'watch',
+                },
+                {
+                  'title': 'نومك 7 ساعات',
+                  'detail': 'زاد نص ساعة عن الأسبوع اللي قبله.',
+                  'tone': 'good',
+                },
+              ],
+              'suggestion': {
+                'title': 'قدّم المشي',
+                'detail': 'العصر تلتزم فيه أكثر من الليل.',
+                'target': 'المشي',
+                'action': 'move_earlier',
+                'time': '',
+                'minutes': 0,
+              },
+            },
+          }),
+        },
+      ),
+      groups: v5Groups(),
+      extra: [cloudProvider.overrideWith(_SignedInCloud.new)],
+    );
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(CustomScrollView)),
+    );
+    final engine = c.read(engineProvider);
+    final now = c.read(nowMinuteProvider);
+
+    // الدائرة: اللي ما جا وقته اليوم ما ينقص منها.
+    final plan = engine.day(today);
+    final later = plan.items.where(
+      (i) => i.inDenominator && !i.isDoneLike && i.end > now,
+    );
+    expect(later, isNotEmpty);
+    expect(
+      progressSoFar(plan, today, now).total,
+      dayProgress(plan).total - later.length,
+    );
+    // تقرير الشهر = جمع أيامه، وحسب النوع = نفس المجموع.
+    final m = engine.monthReport(2026, 11, now: now);
+    expect(m.days.values.fold(0, (a, p) => a + p.total), m.total.total);
+    expect(m.byGroup.values.fold(0, (a, p) => a + p.total), m.total.total);
+    expect(m.byGroup.values.fold(0, (a, p) => a + p.done), m.total.done);
+
+    // الملخص اللي يروح للمحلّل: بدون أسماء ناس ولا مهام مكتوبة.
+    final data = c.read(appDataProvider);
+    final sum = analystSummary(data, engine, today, now: now);
+    final text = jsonEncode(sum);
+    for (final x in ['خالد', 'أمي', 'سلمى', 'سعد', 'سرّي', 'عمر']) {
+      expect(text.contains(x), isFalse, reason: x);
+    }
+    expect(analystReady(sum), isTrue);
+    var done = 0, total = 0;
+    for (var d = today.add(-6); !d.isAfter(today); d = d.next) {
+      for (final i in engine.day(d).items) {
+        if (i.category == 'contacts' || !countsSoFar(i, d, today, now)) {
+          continue;
+        }
+        total++;
+        if (i.isDoneLike) done++;
+      }
+    }
+    expect((sum['commitment']! as Map)['planned'], total);
+    expect((sum['commitment']! as Map)['done'], done);
+    final logs = (sum['logs']! as List).cast<Map<String, Object?>>();
+    final sleep = logs.firstWhere((l) => l['name'] == 'النوم');
+    expect(
+      num.parse(sleep['avg_per_day']! as String),
+      inInclusiveRange(360, 480),
+    );
+    for (final l in logs.where((l) => l['unit'] == 'صفحة')) {
+      // كم صفحة باليوم، مو رقم الصفحة اللي وصلها.
+      expect(num.parse(l['avg_per_day']! as String), lessThan(40));
+    }
+
+    await tester.tap(find.text('تقدّمي'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_stats');
+    await tester.ensureVisible(find.text('المحلّل'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_analyst');
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -260));
+    await tester.pumpAndSettle();
+    final before = [...data.rules];
+    final walk = analystChange(
+      engine,
+      today,
+      now,
+      AnalystResult.decode(data.meta[analystLastKey])!.suggestion!,
+    )!;
+    expect(walk.start, lessThan(walk.item.start));
+    await tester.tap(find.text(walk.label));
+    await tester.pumpAndSettle();
+    expect(
+      c.read(engineProvider).day(walk.day).byKey(walk.item.key)!.start,
+      walk.start,
+    );
+    expect(find.textContaining('طبّقته'), findsOneWidget);
+    await shot(tester, 'v9_analyst_applied');
+    await tester.tap(find.text('تراجع'));
+    await tester.pumpAndSettle();
+    expect(c.read(appDataProvider).rules.toSet(), before.toSet());
+    expect(find.text(walk.label), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_week_summary');
+    await tester.tap(find.textContaining('تفاصيل الأسبوع'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_week_details');
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, 5000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شهر'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_month');
+    await tester.tap(find.text('سنة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_year');
+  });
+
   testWidgets('v9: رتّبها تلقائيًا، والموعدين الثابتين يبقون', (tester) async {
     const today = Day(2026, 11, 26);
     final d = sample();
@@ -4724,4 +4893,9 @@ class _StoreShotComparator extends GoldenFileComparator {
 Future<void> closeSheet(WidgetTester tester) async {
   final x = find.byTooltip('سكّر');
   if (x.evaluate().isNotEmpty) await tester.tap(x.last);
+}
+
+class _SignedInCloud extends CloudController {
+  @override
+  CloudState build() => const CloudState(phase: CloudPhase.signedIn);
 }

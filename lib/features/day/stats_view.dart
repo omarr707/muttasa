@@ -23,6 +23,23 @@ const categoryLabels = {
   'meals': 'الوجبات',
   'fixed': 'المواعيد الثابتة',
   'tasks': 'المهام',
+  'contacts': 'التواصل',
+  'health': 'الصحة',
+  'med': 'الصحة',
+  'sport': 'الرياضة',
+  'study': 'المذاكرة',
+  'care': 'العناية',
+  'light': 'العناية',
+  'hobby': 'الهوايات',
+  'fun': 'الترفيه',
+  'outings': 'الطلعات',
+  'money': 'الادخار',
+  'quit': 'ترك العادات',
+  'carwash': 'السيارة',
+  'mother': 'الحمل والأمومة',
+  'work': 'الدوام',
+  'events': 'المواعيد',
+  'calendar': 'المواعيد',
 };
 
 enum _Range { week, month, year }
@@ -122,11 +139,19 @@ class _WeekStats extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final week = engine.week(date);
     final total = week.map(dayProgress).fold(Progress.zero, (a, b) => a + b);
+    final now = ref.watch(nowMinuteProvider);
     final soFar = week
-        .where((p) => !p.date.isAfter(today))
-        .map(dayProgress)
+        .map((p) => progressSoFar(p, today, now))
         .fold(Progress.zero, (a, b) => a + b);
-    final byCat = progressByCategory(week.where((p) => !p.date.isAfter(today)));
+    // بالاسم اللي يشوفه المستخدم: فئتين بنفس الاسم تنجمع في سطر.
+    final byCat = <String, Progress>{};
+    for (final e in progressByCategory(
+      week,
+      where: (p, i) => countsSoFar(i, p.date, today, now),
+    ).entries) {
+      final label = categoryLabels[e.key] ?? 'أنشطة ثانية';
+      byCat[label] = (byCat[label] ?? Progress.zero) + e.value;
+    }
     final maxTotal = week
         .map((p) => dayProgress(p).total)
         .fold(1, (a, b) => a > b ? a : b);
@@ -153,7 +178,7 @@ class _WeekStats extends ConsumerWidget {
                     ),
                   ),
                   Text(
-                    'حتى اليوم',
+                    'لين الحين',
                     style: TextStyle(fontSize: 12, color: c.muted),
                   ),
                 ],
@@ -163,7 +188,7 @@ class _WeekStats extends ConsumerWidget {
           const SizedBox(height: 8),
           Center(
             child: Text(
-              'الأسبوع: ${fmtCount(total.done, total.total)} · حتى اليوم ${fmtCount(soFar.done, soFar.total)}',
+              'الأسبوع: ${fmtCount(total.done, total.total)} · لين الحين ${fmtCount(soFar.done, soFar.total)}',
               style: TextStyle(color: c.ink2),
             ),
           ),
@@ -242,7 +267,7 @@ class _WeekStats extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          categoryLabels[e.key] ?? e.key,
+                          e.key,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),

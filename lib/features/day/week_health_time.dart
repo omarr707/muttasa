@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../lists/task_lists.dart' show taskListsProvider;
+import 'fast_sheet.dart' show fastBrokeOf, fastDoneKey;
 import 'fun.dart' show FunWeekCard;
 import '../logs/log_page.dart' show openLogPage;
 import '../logs/logs.dart' show seriesIdOf;
@@ -51,6 +52,7 @@ class HealthWeekSection extends ConsumerWidget {
     final engine = ref.watch(engineProvider);
     final today = ref.watch(todayProvider);
     final week = engine.week(date);
+    final now = ref.watch(nowMinuteProvider);
     final past = week.where((p) => !p.date.isAfter(today)).toList();
     final cards = <Widget>[];
 
@@ -78,7 +80,8 @@ class HealthWeekSection extends ConsumerWidget {
         ),
     ];
     if (water.any((w) => w.$3 > 0)) {
-      final pastW = water.where((w) => !w.$1.isAfter(today) && w.$3 > 0);
+      // متوسط الأيام اللي سجّلت فيها، مثل «الماء باليوم» فوق.
+      final pastW = water.where((w) => !w.$1.isAfter(today) && w.$2 > 0);
       final avg = pastW.isEmpty
           ? 0
           : (pastW.fold(0, (a, w) => a + w.$2) / pastW.length).round();
@@ -140,9 +143,15 @@ class HealthWeekSection extends ConsumerWidget {
       );
     }
 
-    // الصلاة في وقتها.
+    // الصلاة في وقتها: لمن يسجّلها بس، والقضاء واللي ما دخل وقته ما ينحسب.
+    bool onTime(PlanItem i) =>
+        i.log?.status == ItemStatus.done && i.log?.value != 1;
     final hasPrayers = week.any(
-      (p) => p.items.any((i) => i.kind == ItemKind.prayer),
+      (p) => p.items.any(
+        (i) =>
+            i.kind == ItemKind.prayer &&
+            (i.counted || i.log?.status == ItemStatus.done),
+      ),
     );
     if (hasPrayers) {
       var on = 0;
@@ -152,9 +161,10 @@ class HealthWeekSection extends ConsumerWidget {
           final i =
               p.byKey(k) ??
               (k == 'prayer:dhuhr' ? p.byKey('prayer:jumuah') : null);
-          if (i == null) continue;
+          if (i == null || i.status == ItemStatus.preJoin) continue;
+          if (p.date == today && i.start > now && !onTime(i)) continue;
           all++;
-          if (i.isDoneLike) on++;
+          if (onTime(i)) on++;
         }
       }
       cards.add(
@@ -194,7 +204,7 @@ class HealthWeekSection extends ConsumerWidget {
                                 if (i == null || p.date.isAfter(today)) {
                                   return c.sunk;
                                 }
-                                return i.isDoneLike ? c.good : c.line;
+                                return onTime(i) ? c.good : c.line;
                               }(),
                               borderRadius: BorderRadius.circular(3),
                             ),
@@ -305,11 +315,26 @@ class HealthWeekSection extends ConsumerWidget {
     var meals = 0;
     var mealsAll = 0;
     var fastDays = 0;
+    final metaF = ref.watch(appDataProvider.select((d) => d.meta));
     for (final p in past) {
-      final m = p.items.where((i) => i.kind == ItemKind.meal);
+      // التذكير بس (بدون تأكيد) ما نقول عنه «أكلت».
+      final m = p.items.where(
+        (i) =>
+            i.kind == ItemKind.meal &&
+            (i.counted || i.log?.status == ItemStatus.done) &&
+            i.status != ItemStatus.preJoin &&
+            (p.date != today || i.isDoneLike || i.end <= now),
+      );
       mealsAll += m.length;
-      meals += m.where((i) => i.isDoneLike).length;
-      if (p.rails.any((r) => r.kind == RailKind.fast)) fastDays++;
+      meals += m.where((i) => i.log?.status == ItemStatus.done).length;
+      // الصيام: يوم كسره ما ينحسب، واليوم ينحسب لو قال «نفّذته».
+      final fasted = metaF.containsKey(fastDoneKey(p.date));
+      if (fasted ||
+          p.date != today &&
+              p.rails.any((r) => r.kind == RailKind.fast) &&
+              fastBrokeOf(metaF, p.date) == null) {
+        fastDays++;
+      }
     }
     final snacks = ref.watch(
       appDataProvider.select(

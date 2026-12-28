@@ -60,12 +60,12 @@ List<String> insightsOf(AppData data, Day today, {HealthLookup? health}) {
   final moods = mood == null ? <Day, double>{} : dailyOf(mood, average: true);
   final sleepMin = sleep == null ? <Day, double>{} : dailyOf(sleep);
 
-  // 1) النوم والمزاج (نوم الليلة اللي قبل اليوم).
+  // 1) النوم والمزاج: الليلة محفوظة بيوم بدايتها، فنوم «اليوم» = ليلة أمس.
   if (moods.isNotEmpty && sleepMin.isNotEmpty) {
     final r = compare(
       moods,
-      (d) => (sleepMin[d] ?? 0) >= 7 * 60,
-      known: sleepMin.keys.toSet(),
+      (d) => (sleepMin[d.prev] ?? 0) >= 7 * 60,
+      known: {for (final d in sleepMin.keys) d.next},
     );
     if (r != null && r.$1 - r.$2 >= .5) {
       out.add('أيام نومك 7 ساعات وأكثر، مزاجك أحسن.');
@@ -119,14 +119,17 @@ List<String> insightsOf(AppData data, Day today, {HealthLookup? health}) {
     }
   }
 
-  // 3) النوم المبكر والمزاج اليوم الثاني.
-  if (out.length < 2 && sleepMin.length >= 8) {
-    final avgSleep =
-        sleepMin.values.reduce((a, b) => a + b) / sleepMin.values.length;
+  // 3) نوم آخر أسبوعين قليل.
+  final recent = [
+    for (final e in sleepMin.entries)
+      if (!e.key.isBefore(today.add(-14)) && !e.key.isAfter(today)) e.value,
+  ];
+  if (out.length < 2 && recent.length >= 5) {
+    final avgSleep = recent.reduce((a, b) => a + b) / recent.length;
     if (avgSleep < 6.5 * 60) {
       out.add(
         nums(
-          'متوسط نومك آخر الأيام ${fmtDurShort(avgSleep.round())}، أقل من 7 ساعات.',
+          'متوسط نومك آخر أسبوعين ${fmtDurShort(avgSleep.round())}، أقل من 7 ساعات.',
         ),
       );
     }
@@ -156,15 +159,17 @@ class WeekSummary extends ConsumerWidget {
       if (pts.isEmpty) return;
       final h = headlineOf(s, pts, 7);
       // الرقم مع وحدته (٠٫٥ لتر، ٣٢ صفحة) بدل رقم بلا معنى.
-      final unit = s.unit != null && h.$2 == s.unit ? ' ${s.unit}' : '';
+      final unit = s.unit != null && h.$2.startsWith(s.unit!)
+          ? ' ${s.unit}'
+          : '';
       tiles.add((label, '${h.$1}$unit', s.id, s.icon));
     }
 
     for (final s in all) {
       if (tiles.length >= 6) break;
-      if (s.id == 'sleep') add(s, 'النوم');
+      if (s.id == 'sleep') add(s, 'متوسط النوم');
       if (s.id == 'mood') add(s, 'المزاج');
-      if (s.id == 'water') add(s, 'الماء');
+      if (s.id == 'water') add(s, 'الماء باليوم');
       if (s.id.startsWith('quit:')) add(s, s.title);
       if (s.unit == 'صفحة') add(s, s.title);
       if (s.kind == LogKind.minutes &&
@@ -174,11 +179,13 @@ class WeekSummary extends ConsumerWidget {
     }
 
     // أقوى وأضعف من خطط آخر 14 يوم.
+    final now = ref.watch(nowMinuteProvider);
     final per = <String, (int, int)>{};
     for (var d = today.add(-13); !d.isAfter(today); d = d.next) {
       for (final i in engine.day(d).items) {
-        if (!i.counted || i.optional && !i.isDoneLike) continue;
-        if (d == today && i.status == ItemStatus.pending) continue;
+        if (i.optional && !i.isDoneLike) continue;
+        // نفس حساب الدائرة: بدون المؤجل واللي قبل ما تبدأ معنا.
+        if (!countsSoFar(i, d, today, now)) continue;
         final name = i.category == 'contacts' ? 'التواصل' : i.title;
         final cur = per[name] ?? (0, 0);
         per[name] = (cur.$1 + (i.isDoneLike ? 1 : 0), cur.$2 + 1);
@@ -198,12 +205,26 @@ class WeekSummary extends ConsumerWidget {
     final notes = insightsOf(data, today, health: health);
 
     // المصاريف: سطر واحد «صرفت 480 من 500» (الميزانيات الأسبوعية).
-    final spent = shopSpendsOf(data.meta)
-        .where((x) => x.amount != null && !x.date.isBefore(from))
-        .fold<int>(0, (a, x) => a + x.amount!);
-    final weekBudget = shopListsOf(data.meta)
-        .where((l) => l.repeat == ShopRepeat.weekly && l.budget != null)
-        .fold<int>(0, (a, l) => a + l.budget!);
+    // الميزانية تنقارن بصرف قوائمها هي بس، ومن بداية أسبوعها.
+    final spends = shopSpendsOf(data.meta);
+    final budgeted = shopListsOf(
+      data.meta,
+    ).where((l) => l.repeat == ShopRepeat.weekly && l.budget != null).toList();
+    final weekBudget = budgeted.fold<int>(0, (a, l) => a + l.budget!);
+    final inBudget = budgeted.fold<int>(
+      0,
+      (a, l) => a + spentIn(l, spends, today),
+    );
+    final spent = inBudget > 0
+        ? inBudget
+        : spends
+              .where(
+                (x) =>
+                    x.amount != null &&
+                    !x.date.isBefore(from) &&
+                    !x.date.isAfter(today),
+              )
+              .fold<int>(0, (a, x) => a + x.amount!);
 
     final joined = data.profile == null
         ? 0
@@ -227,7 +248,7 @@ class WeekSummary extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (tiles.isNotEmpty) ...[
-            const SectionTitle('ملخص أسبوعك'),
+            const SectionTitle('آخر 7 أيام'),
             // صفوف تملأ العرض: 1 كامل، 2 نص نص، 3 أثلاث، 4 = 2+2، 5 = 3+2.
             for (final row in _rows(tiles.length))
               Padding(
@@ -285,9 +306,9 @@ class WeekSummary extends ConsumerWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      weekBudget > 0
+                      inBudget > 0
                           ? 'صرفت ${budgetText(spent, weekBudget)} هالأسبوع'
-                          : 'صرفت ${money(spent)} هالأسبوع',
+                          : 'صرفت ${money(spent)} في آخر 7 أيام',
                       style: T.body.copyWith(color: c.ink),
                     ),
                   ),
