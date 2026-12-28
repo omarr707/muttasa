@@ -1397,6 +1397,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                 );
               }
             : null,
+        // أي فراغ حقيقي يتلمس: «أضف في هذا الوقت» باليوم والوقت جاهزين.
+        onAdd: (a, b) {
+          final at = isToday && a < now ? ((now + 4) ~/ 5) * 5 : a;
+          if (b - at < 10) return;
+          showAddSheet(context, ref, date, start: at, end: b);
+        },
       ))
         _onRail(fast: fastAt(plan, from) != null, w),
     ];

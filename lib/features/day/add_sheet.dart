@@ -152,7 +152,15 @@ const _rows = [
 ];
 
 /// «+ إضافة»: ثلاثة كبار، والباقي صفوف بوصف.
-Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
+/// «+»: وش تبغى تضيف. [start]/[end]: من لمسة على فراغ في يومي
+/// («أضف في هذا الوقت»): الحدث أو المهمة يبدأ بهالوقت، ويتعدّل.
+Future<void> showAddSheet(
+  BuildContext context,
+  WidgetRef ref,
+  Day date, {
+  int? start,
+  int? end,
+}) async {
   final picked = await showAppSheet<_Tile>(
     useRootNavigator: true,
     context: context,
@@ -228,14 +236,21 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'وش تبغى تضيف؟',
-                style: TextStyle(
+              Text(
+                start == null ? 'وش تبغى تضيف؟' : 'أضف في هذا الوقت',
+                style: const TextStyle(
                   fontFamily: fontDisplay,
                   fontWeight: FontWeight.w600,
                   fontSize: 17,
                 ),
               ),
+              if (start != null)
+                Text(
+                  nums(
+                    '${fmtDayLong(date)} · ${fmtRange(start, (end ?? start + 60) % minutesPerDay)}',
+                  ),
+                  style: T.meta.copyWith(color: c.muted),
+                ),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -410,14 +425,23 @@ Future<void> showAddSheet(BuildContext context, WidgetRef ref, Day date) async {
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
-    builder: (ctx) => _AddForm(kind: kind, date: date),
+    builder: (ctx) => _AddForm(kind: kind, date: date, start: start, end: end),
   );
 }
 
 class _AddForm extends ConsumerStatefulWidget {
-  const _AddForm({required this.kind, required this.date});
+  const _AddForm({
+    required this.kind,
+    required this.date,
+    this.start,
+    this.end,
+  });
   final OneOffKind kind;
   final Day date;
+
+  /// من لمسة على فراغ: الوقت جاهز (ويتعدّل).
+  final int? start;
+  final int? end;
   @override
   ConsumerState<_AddForm> createState() => _AddFormState();
 }
@@ -483,6 +507,18 @@ class _AddFormState extends ConsumerState<_AddForm> {
     if (widget.kind == OneOffKind.period) _duration = 60;
     if (widget.kind == OneOffKind.event) _duration = 120;
     if (widget.kind == OneOffKind.contact) _duration = 15;
+    final s = widget.start;
+    if (s != null) {
+      _start = s % minutesPerDay;
+      _timed = true;
+      final e = widget.end;
+      if (e != null && e > s) {
+        final d = e - s;
+        if (_duration > d || widget.kind != OneOffKind.contact) {
+          _duration = d < 15 ? 15 : (d > 180 ? 60 : d);
+        }
+      }
+    }
   }
 
   @override

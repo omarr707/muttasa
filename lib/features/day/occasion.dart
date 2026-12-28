@@ -185,17 +185,19 @@ String? occFastNote(ScheduleEngine engine, Day d, int start) {
   if (f == null) return null;
   final m = start % minutesPerDay;
   if (m >= f.firstMeal && m < f.lastMeal) return null;
-  return 'وقتها داخل صيامك المتقطع (تاكل من ${fmtTime(f.firstMeal)} '
-      'لين ${fmtTime(f.lastMeal % minutesPerDay)}). لو بتاكل فيها، '
-      'هذا اليوم ينحسب لك يوم بدون صيام، أو قدّم وجبتك قبلها.';
+  // حفظ المناسبة ما يغيّر صيامك: ينكسر بس لو سجّلت أكل فيها.
+  return 'المناسبة خارج نافذة الأكل (تاكل من ${fmtTime(f.firstMeal)} '
+      'لين ${fmtTime(f.lastMeal % minutesPerDay)}). حفظها ما يكسر صيامك، '
+      'ولو أكلت فيها وسجّلته ينحسب اليوم بدون صيام.';
 }
 
 /// سهرة: الشي يخلص بعد موعد نومك، فنقول وش بيصير للنوم والصحيان.
 String? lateNote(ScheduleEngine engine, int start, int duration) {
   final end = start + duration;
   if (start < 12 * 60 || end <= engine.bedtime) return null;
-  return 'تخلص ${fmtTime(end % minutesPerDay)}، بعد موعد نومك. '
-      'نأخّر نومك لبعدها${end >= minutesPerDay ? '، وبكرة نأخّر صحيانك بنفس مدة نومك (قبل دوامك)' : ''}.';
+  return 'تنتهي ${fmtTime(end % minutesPerDay)}، بعد وقت نومك المخطط '
+      '(${fmtTime(engine.bedtime % minutesPerDay)}). خطة نومك نفسها ما تتغيّر، '
+      'وليلتها بس يبان نومك بعدها${end >= minutesPerDay ? '، وصحيانك بكرة يتأخر قبل دوامك' : ''}.';
 }
 
 /// بطاقة مناسبة في يومي (مو «تجهّز» ولا «هنّئ»).

@@ -1947,7 +1947,7 @@ void main() {
     await tester.tap(find.text('كل أسبوع'));
     await tester.pumpAndSettle();
     // الزواج لين 12: بعد موعد النوم، فنقول إن النوم يتأخّر.
-    expect(find.textContaining('بعد موعد نومك'), findsOneWidget);
+    expect(find.textContaining('بعد وقت نومك المخطط'), findsOneWidget);
     await shot(tester, 'occasion_new');
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();

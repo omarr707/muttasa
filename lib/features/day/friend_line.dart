@@ -274,8 +274,17 @@ class FriendLine extends StatelessWidget {
 
 /// «أنت هنا»: خط مرجاني بنقطة بين البطاقات الرئيسية، عليه الساعة.
 class HereLine extends StatelessWidget {
-  const HereLine({super.key, required this.now, this.free, this.onFree});
+  const HereLine({
+    super.key,
+    required this.now,
+    this.free,
+    this.onFree,
+    this.note,
+  });
   final int now;
+
+  /// بدل «فاضي»: مثل «وقت نومك» داخل النوم المخطط.
+  final String? note;
 
   /// يفتح «وقت متاح» (أو «شي سريع» للقصير).
   final VoidCallback? onFree;
@@ -323,7 +332,9 @@ class HereLine extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  free != null && free! >= 5
+                  note != null
+                      ? 'أنت هنا ${fmtTime(now)} · $note'
+                      : free != null && free! >= 5
                       ? (onFree != null
                             ? 'أنت هنا ${fmtTime(now)} · ${freeLabel(free!)}'
                             : 'أنت هنا ${fmtTime(now)} · فاضي ${fmtDuration(free!)}')
