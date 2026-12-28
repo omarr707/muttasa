@@ -598,12 +598,12 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _textKey = GlobalKey();
-  final _whoKey = GlobalKey();
   final _groupKey = GlobalKey();
   late String? _group =
       widget.groupId ??
       (widget.groups.length == 1 ? widget.groups.single.id : null);
-  var _one = false;
+
+  /// null = لأي أحد.
   String? _to;
   Day? _day;
   int? _before;
@@ -615,13 +615,95 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
     super.dispose();
   }
 
+  static String _dayLabel(Day d, Day today) => d == today
+      ? 'اليوم'
+      : d == today.next
+      ? 'بكرة'
+      : '${arabicWeekdays[d.weekday]} ${fmtDayShort(d)}';
+
+  Future<void> _pickWho(List<Member> others) async {
+    final v = await pickOne<String>(
+      context,
+      title: 'لمين الطلب؟',
+      subtitle: others.isEmpty && _group != null
+          ? 'ما فيه غيرك في المجموعة. ادعُ أحد أول.'
+          : null,
+      values: ['', for (final m in others) m.userId],
+      label: (id) => id.isEmpty
+          ? 'لأي أحد'
+          : others.firstWhere((m) => m.userId == id).name,
+      selected: _to ?? '',
+    );
+    if (v != null) setState(() => _to = v.isEmpty ? null : v);
+  }
+
+  Future<void> _pickDay(Day today) async {
+    const none = 'بدون موعد', other = 'يوم ثاني';
+    final far = _day != null && _day != today && _day != today.next;
+    final v = await pickOne<String>(
+      context,
+      title: 'متى؟',
+      values: const [none, 'اليوم', 'بكرة', other],
+      label: (x) => x,
+      selected: _day == null
+          ? none
+          : far
+          ? other
+          : _dayLabel(_day!, today),
+    );
+    if (v == null || !mounted) return;
+    if (v == other) {
+      final d = await pickDay(context, from: today, initial: _day);
+      if (d != null) setState(() => _day = d);
+      return;
+    }
+    setState(() {
+      _day = v == none
+          ? null
+          : v == 'اليوم'
+          ? today
+          : today.next;
+      if (_day == null) _before = null;
+    });
+  }
+
+  Future<void> _pickBefore() async {
+    const quick = [12 * 60, 17 * 60, 20 * 60];
+    final v = await pickOne<int>(
+      context,
+      title: 'قبل الساعة',
+      values: const [-1, ...quick, -2],
+      label: (m) => switch (m) {
+        -1 => 'أي وقت',
+        -2 => 'ساعة ثانية',
+        _ => fmtTime(m),
+      },
+      selected: _before == null
+          ? -1
+          : quick.contains(_before)
+          ? _before
+          : -2,
+    );
+    if (v == null || !mounted) return;
+    if (v == -2) {
+      final t = await pickTime(
+        context,
+        initial: _before ?? 20 * 60,
+        title: 'قبل الساعة',
+      );
+      if (t != null) setState(() => _before = t);
+      return;
+    }
+    setState(() => _before = v < 0 ? null : v);
+  }
+
   Future<void> _publish() async {
     final gid = _group!;
     final id = await ref
         .read(groupsProvider.notifier)
         .add(gid, SharedKind.request, {
           'text': _text.text.trim(),
-          if (_one && _to != null) 'to': _to,
+          'to': ?_to,
           if (_day != null) 'date': _day!.key,
           if (_day != null && _before != null) 'before': _before,
         });
@@ -640,7 +722,6 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
       for (final m in g?.members ?? const <Member>[])
         if (m.userId != me) m,
     ];
-    final other = _day != null && _day != today && _day != today.next;
     return FormPage(
       title: 'طلب جديد',
       saveLabel: 'انشر الطلب',
@@ -648,7 +729,6 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
         if (_text.text.trim().isEmpty)
           Need(_textKey, 'وش المطلوب', focus: _focus),
         if (g == null) Need(_groupKey, 'المجموعة'),
-        if (_one && _to == null) Need(_whoKey, 'الشخص'),
       ],
       onSave: _publish,
       children: [
@@ -704,106 +784,33 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
             ],
           ),
         ],
-        FieldLabel('لمين؟', key: _whoKey),
-        Segmented<bool>(
-          values: const [false, true],
-          labels: const ['لأي أحد', 'لشخص محدد'],
-          selected: _one,
-          onChanged: (v) => setState(() {
-            _one = v;
-            if (v && others.length == 1) _to = others.single.userId;
-          }),
-        ),
-        if (_one) ...[
-          const SizedBox(height: 8),
-          if (others.isEmpty)
-            Text(
-              g == null
-                  ? 'اختر المجموعة أول.'
-                  : 'ما فيه غيرك في المجموعة. ادعُ أحد أول.',
-              style: T.meta.copyWith(color: c.muted),
-            )
-          else
-            OptionGrid(
-              children: [
-                for (final m in others)
-                  OptionTile(
-                    label: m.name,
-                    selected: m.userId == _to,
-                    onTap: () => setState(() => _to = m.userId),
-                  ),
-              ],
-            ),
-        ],
-        const FieldLabel('متى؟ (اختياري)'),
-        OptionGrid(
-          columns: 2,
+        // الخيارات صفوف تعرض قيمتها (umar 2026-12-28)، واللمسة تفتحها.
+        SettingGroup(
           children: [
-            OptionTile(
-              label: 'بدون موعد',
-              selected: _day == null,
-              onTap: () => setState(() {
-                _day = null;
-                _before = null;
-              }),
+            SettingRow(
+              icon: Icons.person_outline,
+              label: 'لمين؟',
+              value: _to == null
+                  ? 'لأي أحد'
+                  : others.where((m) => m.userId == _to).firstOrNull?.name ??
+                        'لأي أحد',
+              onTap: () => _pickWho(others),
             ),
-            OptionTile(
-              label: 'اليوم',
-              selected: _day == today,
-              onTap: () => setState(() => _day = today),
+            SettingRow(
+              icon: Icons.calendar_month_outlined,
+              label: 'متى؟',
+              value: _day == null ? 'بدون موعد' : _dayLabel(_day!, today),
+              onTap: () => _pickDay(today),
             ),
-            OptionTile(
-              label: 'بكرة',
-              selected: _day == today.next,
-              onTap: () => setState(() => _day = today.next),
-            ),
-            OptionTile(
-              label: other
-                  ? '${arabicWeekdays[_day!.weekday]} ${fmtDayShort(_day!)}'
-                  : 'يوم ثاني',
-              icon: other ? null : Icons.calendar_month_outlined,
-              selected: other,
-              onTap: () async {
-                final d = await pickDay(context, from: today, initial: _day);
-                if (d != null) setState(() => _day = d);
-              },
-            ),
+            if (_day != null)
+              SettingRow(
+                icon: Icons.schedule,
+                label: 'قبل الساعة',
+                value: _before == null ? 'أي وقت' : fmtTime(_before!),
+                onTap: _pickBefore,
+              ),
           ],
         ),
-        if (_day != null) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _before == null
-                    ? OptionTile(
-                        label: 'قبل ساعة معيّنة؟ (اختياري)',
-                        icon: Icons.schedule,
-                        selected: false,
-                        onTap: () async {
-                          final v = await pickTime(
-                            context,
-                            initial: 20 * 60,
-                            title: 'قبل الساعة',
-                          );
-                          if (v != null) setState(() => _before = v);
-                        },
-                      )
-                    : TimeField(
-                        label: 'قبل الساعة',
-                        value: _before!,
-                        onChanged: (v) => setState(() => _before = v),
-                      ),
-              ),
-              if (_before != null)
-                IconButton(
-                  tooltip: 'بدون ساعة',
-                  onPressed: () => setState(() => _before = null),
-                  icon: Icon(Icons.close, color: c.muted),
-                ),
-            ],
-          ),
-        ],
       ],
     );
   }

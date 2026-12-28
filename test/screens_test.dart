@@ -3630,11 +3630,16 @@ void main() {
     await tester.tap(find.text('طلب جديد'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'جيب خبز');
-    await tester.tap(find.text('لشخص محدد'));
+    await tester.tap(find.text('لمين؟'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('نورة').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('متى؟'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v7_request_when');
     await tester.tap(find.text('اليوم').last);
     await tester.pumpAndSettle();
+    expect(find.text('قبل الساعة'), findsOneWidget);
     await shot(tester, 'v5_request_form');
     await tester.tap(find.text('انشر الطلب'));
     await tester.pumpAndSettle();

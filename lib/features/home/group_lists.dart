@@ -183,25 +183,6 @@ num? parsePrice(String s) {
   return v == null || v < 0 || v > 999999 ? null : v;
 }
 
-/// أكثر شي تشترونه: من كل القوائم، ويكمّل بالأساسيات.
-List<String> usualShop(GroupsSnapshot s, String groupId, {int max = 8}) {
-  final counts = <String, int>{};
-  for (final i in s.of(groupId, SharedKind.shop)) {
-    if (isListHeader(i) || !i.done || i.text.isEmpty) continue;
-    counts[i.text] = (counts[i.text] ?? 0) + 1;
-  }
-  final top = counts.keys.toList()
-    ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
-  final out = top.take(max).toList();
-  for (final (_, list) in _shopIdeas) {
-    for (final (t, _) in list) {
-      if (out.length >= max) return out;
-      if (!out.contains(t)) out.add(t);
-    }
-  }
-  return out;
-}
-
 void openGroupList(BuildContext context, String groupId, String listId) =>
     pushPage(context, GroupListPage(groupId: groupId, listId: listId));
 
@@ -287,106 +268,6 @@ class _AddLineState extends State<_AddLine> {
           ),
           onPressed: _add,
           icon: const Icon(Icons.add),
-        ),
-      ],
-    );
-  }
-}
-
-/// بلاطات ملوّنة: «تشترونه دايمًا»، والأصناف كلها بلمسة.
-class _ShopTiles extends StatefulWidget {
-  const _ShopTiles({
-    required this.usual,
-    required this.has,
-    required this.onAdd,
-    required this.onRemove,
-  });
-  final List<String> usual;
-  final bool Function(String) has;
-  final ValueChanged<String> onAdd;
-  final ValueChanged<String> onRemove;
-  @override
-  State<_ShopTiles> createState() => _ShopTilesState();
-}
-
-class _ShopTilesState extends State<_ShopTiles> {
-  var _all = false;
-
-  Widget _tile(BuildContext context, String t) {
-    final c = context.c;
-    final (ic, col) = shopLook(t, c);
-    final on = widget.has(t);
-    return Semantics(
-      button: true,
-      selected: on,
-      label: t,
-      excludeSemantics: true,
-      child: Material(
-        color: on ? col : col.withValues(alpha: .13),
-        borderRadius: BorderRadius.circular(R.md),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            on ? widget.onRemove(t) : widget.onAdd(t);
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  on ? Icons.check_circle : ic,
-                  size: 22,
-                  color: on ? Colors.white : col,
-                ),
-                const SizedBox(height: 4),
-                Flexible(
-                  child: Text(
-                    t,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: T.micro.copyWith(
-                      color: on ? Colors.white : c.ink,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.c;
-    final h = 72.0 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
-    Widget grid(List<String> l) =>
-        PickGrid(height: h, children: [for (final t in l) _tile(context, t)]);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        grid(widget.usual),
-        if (_all)
-          for (final (name, list) in _shopIdeas) ...[
-            FieldLabel(name),
-            grid([for (final (t, _) in list) t]),
-          ],
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: c.accent,
-              padding: EdgeInsets.zero,
-              textStyle: T.label.copyWith(fontSize: 13),
-            ),
-            onPressed: () => setState(() => _all = !_all),
-            child: Text(_all ? 'أخفِ باقي الأصناف' : 'كل الأصناف'),
-          ),
         ),
       ],
     );
@@ -705,7 +586,6 @@ class GroupListPage extends ConsumerStatefulWidget {
 }
 
 class _GroupListPageState extends ConsumerState<GroupListPage> {
-  var _tiles = false;
   var _showDone = true;
 
   /// «ابدأ التسوّق»: التأشير بس، بدون الإضافة وطريقة العرض.
@@ -895,33 +775,6 @@ class _GroupListPageState extends ConsumerState<GroupListPage> {
                 ),
                 const SizedBox(height: 10),
                 _AddLine(hint: 'أضف غرض…', onAdd: _add),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: c.accent,
-                      padding: EdgeInsets.zero,
-                      textStyle: T.label.copyWith(fontSize: 13),
-                    ),
-                    onPressed: () => setState(() => _tiles = !_tiles),
-                    child: Text(
-                      _tiles
-                          ? 'أخفِ الاقتراحات'
-                          : 'اقتراحات من اللي تشترونه دايمًا',
-                    ),
-                  ),
-                ),
-                if (_tiles)
-                  _ShopTiles(
-                    usual: usualShop(st.snap, widget.groupId),
-                    has: (t) => l.left.any((i) => i.text == t),
-                    onAdd: _add,
-                    onRemove: (t) {
-                      for (final i in l.left) {
-                        if (i.text == t) unawaited(_ctrl.delete(i));
-                      }
-                    },
-                  ),
               ],
               SectionTitle(nums('الباقي (${l.left.length})')),
               if (l.left.isEmpty)
@@ -1818,14 +1671,6 @@ class _NewListPageState extends ConsumerState<NewListPage> {
                   ),
                   const SizedBox(height: 10),
                   _AddLine(key: _addKey, hint: 'اكتب غرض…', onAdd: _add),
-                  const FieldLabel('تشترونه دايمًا'),
-                  _ShopTiles(
-                    usual: usualShop(snap, widget.groupId),
-                    has: (t) => _items.any((i) => i.text == t),
-                    onAdd: _add,
-                    onRemove: (t) =>
-                        _remove(_items.firstWhere((i) => i.text == t)),
-                  ),
                 ],
               ),
             ),
