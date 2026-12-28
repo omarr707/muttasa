@@ -11,6 +11,7 @@ import '../../state/providers.dart';
 import '../settings/settings_screen.dart' show pushPage;
 import '../logs/logs.dart' show allSeries;
 import 'challenges.dart';
+import 'day_log.dart';
 
 // ---------------------------------------------------------------------------
 // صفحات التحديات: «الحالية» و«إنجازاتنا»، تحدي جديد، وتفاصيل التحدي.
@@ -154,7 +155,7 @@ class _HowNote extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            'ما تحتاج تسجّل للتحدي. اللي تسجّله من بطاقته في يومي أو من «صار شي» ينحسب لحاله، و«تمّ» بدون كمية ينحسب يوم كامل.',
+            'سجّل من هنا، أو من بطاقته في يومي أو «صار شي». كلها سجل واحد وتنحسب مرة وحدة.',
             style: T.meta.copyWith(color: c.muted),
           ),
         ),
@@ -694,7 +695,9 @@ class ChallengeDetailPage extends ConsumerWidget {
                         if (p.streak > 1) ...[
                           const SizedBox(height: 2),
                           Text(
-                            nums('${p.streak} أيام ورا بعض 🔥'),
+                            nums(
+                              '${countOf(p.streak, 'يوم', 'أيام', two: 'يومين')} ورا بعض 🔥',
+                            ),
                             style: T.meta.copyWith(color: c.good),
                           ),
                         ],
@@ -711,19 +714,44 @@ class ChallengeDetailPage extends ConsumerWidget {
                 ],
               ),
             ),
+            if (!over)
+              if (loggableDay(ch, today) case final d?) ...[
+                const SizedBox(height: 12),
+                MCard(
+                  child: DayLogActions(
+                    challenge: ch,
+                    day: d,
+                    mark: p.marks[d.difference(ch.start)],
+                    amount: p.amounts[d.difference(ch.start)],
+                  ),
+                ),
+              ],
             const SectionTitle('الأيام'),
             MCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _DayGrid(progress: p),
+                  _DayGrid(
+                    progress: p,
+                    onDay: over
+                        ? null
+                        : (d) => showDayLogSheet(context, ref, p, d),
+                  ),
+                  if (!over && p.dayNumber > 1) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'نسيت يوم؟ اضغط عليه وسجّله.',
+                      style: T.meta.copyWith(color: c.muted),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 12,
                     runSpacing: 4,
                     children: [
                       _Legend(color: c.good, label: 'تمّ'),
-                      if (ch.metric == ChallengeMetric.amount)
+                      if (ch.metric == ChallengeMetric.amount ||
+                          ch.src == 'fast')
                         _Legend(color: c.amber, label: 'ناقص'),
                       _Legend(color: c.lineStrong, label: 'فات'),
                       _Legend(color: c.sunk, label: 'جاي'),
@@ -832,8 +860,11 @@ class _Legend extends StatelessWidget {
 
 /// شبكة الأيام: رقم اليوم ولونه، وكمية اليوم تحته لو له كمية.
 class _DayGrid extends StatelessWidget {
-  const _DayGrid({required this.progress});
+  const _DayGrid({required this.progress, this.onDay});
   final ChallengeProgress progress;
+
+  /// لمسة على يوم مضى أو اليوم.
+  final ValueChanged<Day>? onDay;
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -867,6 +898,12 @@ class _DayGrid extends StatelessWidget {
     };
     final fg = m == DayMark.met || m == DayMark.partial ? c.onAccent : c.ink2;
     final d = ch.start.add(i);
+    final tap =
+        onDay == null ||
+            m == DayMark.future ||
+            (m == DayMark.today && ch.src == 'sleep')
+        ? null
+        : () => onDay!(d);
     return Semantics(
       label:
           '${fmtDayShort(d)} ${switch (m) {
@@ -877,34 +914,39 @@ class _DayGrid extends StatelessWidget {
             DayMark.future => 'جاي',
           }}',
       excludeSemantics: true,
-      child: Container(
-        width: w,
-        height: w,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(R.sm),
-          border: m == DayMark.today
-              ? Border.all(color: c.accent, width: 1.5)
-              : null,
-        ),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              nums(i + 1),
-              style: T.label.copyWith(color: fg, fontSize: 12.5),
-            ),
-            if (ch.unit != null &&
-                ch.metric == ChallengeMetric.amount &&
-                a != null &&
-                a > 0 &&
-                w > 36)
+      button: tap != null,
+      onTap: tap,
+      child: GestureDetector(
+        onTap: tap,
+        child: Container(
+          width: w,
+          height: w,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(R.sm),
+            border: m == DayMark.today
+                ? Border.all(color: c.accent, width: 1.5)
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                amountText(a, ch.unit!).split(' ').first,
-                style: T.micro.copyWith(color: fg, fontSize: 9.5),
+                nums(i + 1),
+                style: T.label.copyWith(color: fg, fontSize: 12.5),
               ),
-          ],
+              if (ch.unit != null &&
+                  ch.metric == ChallengeMetric.amount &&
+                  a != null &&
+                  a > 0 &&
+                  w > 36)
+                Text(
+                  amountText(a, ch.unit!).split(' ').first,
+                  style: T.micro.copyWith(color: fg, fontSize: 9.5),
+                ),
+            ],
+          ),
         ),
       ),
     );

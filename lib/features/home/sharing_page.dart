@@ -19,6 +19,7 @@ import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../challenges/challenges.dart';
 import '../challenges/challenges_page.dart';
+import '../challenges/day_log.dart';
 import '../challenges/log_session.dart';
 import '../shop/shop_model.dart'
     show

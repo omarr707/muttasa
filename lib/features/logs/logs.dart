@@ -269,7 +269,11 @@ List<LogSeries> allSeries(AppData data, {HealthLookup? health}) {
     if (l.status != ItemStatus.done && l.status != ItemStatus.skipped) {
       continue;
     }
-    if (_noLog.contains(l.category) || _skipKey(l.itemKey)) continue;
+    // الأذكار فئتها «صلاة» بس لها سجلها (وتحديها)، مو مثل الفروض.
+    if ((_noLog.contains(l.category) && !l.itemKey.startsWith('adhkar:')) ||
+        _skipKey(l.itemKey)) {
+      continue;
+    }
     var id = seriesIdOfKey(l.itemKey, category: l.category);
     if (id == 'work' || id == 'sleep') continue;
     // جلسات المراجعة قبل الاختبار تنضم لسلسلة المذاكرة.

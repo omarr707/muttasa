@@ -12,6 +12,9 @@ import '../../core/app_sheet.dart';
 /// «فطرت قبل الوقت» ليوم: الدقيقة اللي فطرت فيها.
 String fastBrokeKey(Day d) => 'fast.broke.${d.key}';
 
+/// «نفّذته» ليوم: أكّد إنه كمّل صيامه (من التحدي)، ولو ما كان في الخطة.
+String fastDoneKey(Day d) => 'fast.done.${d.key}';
+
 int? fastBrokeOf(Map<String, String> meta, Day d) =>
     int.tryParse(meta[fastBrokeKey(d)] ?? '');
 

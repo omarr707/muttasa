@@ -298,7 +298,8 @@ class ScheduleEngine {
       }
       if (_override(d, o.itemKey)?.off == true) continue;
       if (suddenOnly && !(o.note ?? '').startsWith('sudden')) continue;
-      consider(o.start!, o.start! + o.duration, o.title);
+      final at = _oneOffStart(d, o)!;
+      consider(at, at + o.duration, o.title);
     }
     for (final o in input.contacts.outings) {
       final late = lateOuting(o, d);
@@ -453,7 +454,8 @@ class ScheduleEngine {
       if (o.date != d || o.start == null || o.kind == OneOffKind.reminder) {
         continue;
       }
-      if (o.start! >= normalWake && o.start! - 45 < cap) cap = o.start! - 45;
+      final at = _oneOffStart(d, o)!;
+      if (at >= normalWake && at - 45 < cap) cap = at - 45;
     }
     if (w > cap) w = cap;
     return w < normalWake ? normalWake : (w ~/ 5) * 5;
@@ -921,7 +923,7 @@ class ScheduleEngine {
         continue;
       }
       if (o.start == null) continue;
-      fixed.add(_oneOffItem(o, o.start!));
+      fixed.add(_oneOffItem(o, _oneOffStart(d, o)!));
     }
 
     // تعديل «اليوم فقط» على الثابت: إلغاء (off).
@@ -1849,6 +1851,10 @@ class ScheduleEngine {
     }
     return false;
   }
+
+  /// وقت اللي أضفته بنفسك: لو نقلته («غيّر الوقت»، «رتّبها») ياخذ الجديد.
+  int? _oneOffStart(Day d, OneOff o) =>
+      o.start == null ? null : _override(d, o.itemKey)?.start ?? o.start;
 
   PlanItem _oneOffItem(OneOff o, int start) {
     final kind = switch (o.kind) {

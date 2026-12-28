@@ -24,7 +24,9 @@ class _ChallengeView {
         ref.watch(appDataProvider),
         item.payload['src'] as String? ?? '',
         ChallengeUnit.values.asNameMap()[item.payload['u']],
-        ref.watch(todayProvider),
+        item.payload['src'] == 'sleep'
+            ? ref.watch(todayProvider).prev
+            : ref.watch(todayProvider),
       );
 
   final SharedItem item;
@@ -39,7 +41,16 @@ class _ChallengeView {
   bool get coop => ch.mode != ChallengeMode.compete;
   bool get over => ch.overOn(today);
   bool get started => !today.isBefore(ch.start);
-  bool get todayMet => local?.todayMet ?? false;
+  bool get todayMet => local?.latestMet ?? false;
+
+  /// اليوم اللي ينسجّل الحين (النوم: ليلة أمس).
+  Day? get logDay => loggableDay(ch, today);
+  DayMark get logMark => local != null && logDay != null
+      ? local!.marks[logDay!.difference(ch.start)]
+      : DayMark.today;
+  num? get logAmount => local != null && logDay != null
+      ? local!.amounts[logDay!.difference(ch.start)]
+      : null;
   bool get hasAmount => ch.unit != null && ch.target != null;
 
   /// كمية اليوم للعرض. «تمّ» بدون رقم = الهدف كامل.
@@ -59,16 +70,20 @@ class _ChallengeView {
       : nums('يوم ${today.difference(ch.start) + 1} من ${ch.days}');
 
   String get todayText => hasAmount
-      ? todayAmountText(amount, ch.target, ch.unit!)
+      ? ch.src == 'sleep'
+            ? 'ليلة أمس: ${amountPlain(amount)} من ${amountWithUnit(ch.target!, ch.unit!)}'
+            : todayAmountText(amount, ch.target, ch.unit!)
       : todayMet
       ? 'تمّ اليوم'
+      : (logAmount ?? 0) > 0
+      ? 'اليوم: أقل من المطلوب'
       : 'لسا اليوم';
 
   int metOf(SharedResponse a) => a.userId == me && local != null
       ? local!.met
       : ((a.value?['met'] as num?)?.toInt() ?? 0);
   bool todayOf(SharedResponse a) => a.userId == me && local != null
-      ? local!.todayMet
+      ? local!.latestMet
       : a.value?['today'] == true;
 
   int get total => joined.fold(0, (s, a) => s + metOf(a));
@@ -79,17 +94,27 @@ class _ChallengeView {
       mine &&
       started &&
       !over &&
-      !(todayMet && logWayOf(ch.src, ch.unit) == LogWay.done);
+      logDay != null &&
+      !(todayMet &&
+          (logWayOf(ch.src, ch.unit) == LogWay.done ||
+              logWayOf(ch.src, ch.unit) == LogWay.auto));
 
-  Future<void> log(BuildContext context, WidgetRef ref) => logSession(
-    context,
-    ref,
-    src: ch.src,
-    title: ch.title,
-    icon: ch.icon,
-    unit: ch.unit,
-    target: ch.target,
-  );
+  /// من البطاقة: الدقايق والصفحات والماء على أداتها، والصيام والنوم
+  /// والصلاة يسألون «نفّذته» أو «أقل من المطلوب».
+  Future<void> log(BuildContext context, WidgetRef ref) =>
+      logWayOf(ch.src, ch.unit) == LogWay.auto && local != null
+      ? ch.src == 'prayer'
+            ? showPrayerLogSheet(context, ref, logDay!)
+            : showDayLogSheet(context, ref, local!, logDay!)
+      : logSession(
+          context,
+          ref,
+          src: ch.src,
+          title: ch.title,
+          icon: ch.icon,
+          unit: ch.unit,
+          target: ch.target,
+        );
 
   String get action => logActionOf(ch.src, ch.unit, met: todayMet);
 }
@@ -263,13 +288,13 @@ class _GroupChallengePageState extends ConsumerState<GroupChallengePage> {
                           ),
                         ],
                       ),
-                      if (v.canLog) ...[
+                      if (!v.over && v.started && v.logDay != null) ...[
                         const SizedBox(height: 14),
-                        PillButton(
-                          label: v.action,
-                          icon: Icons.add,
-                          expand: true,
-                          onPressed: () => v.log(context, ref),
+                        DayLogActions(
+                          challenge: ch,
+                          day: v.logDay!,
+                          mark: v.logMark,
+                          amount: v.logAmount,
                         ),
                       ],
                     ],

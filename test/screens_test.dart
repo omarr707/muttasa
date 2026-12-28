@@ -23,6 +23,8 @@ import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
 import 'package:muttasa/features/challenges/challenges.dart';
+import 'package:muttasa/features/challenges/challenges_page.dart';
+import 'package:muttasa/features/challenges/day_log.dart';
 import 'package:muttasa/features/home/sharing_page.dart'
     show GroupPage, unreadOf;
 import 'package:muttasa/features/home/groups.dart';
@@ -3844,10 +3846,214 @@ void main() {
     // «حقيبتي»: قوائمي لحالها، وقوائم المجموعات بشارتها.
     await tester.tap(find.text('حقيبتي'));
     await tester.pumpAndSettle();
-    await reach(tester, find.text('أغراض الرحلة'));
-    expect(find.text('مشتركة مع بيتنا'), findsWidgets);
+    await reach(tester, find.textContaining('أغراض الرحلة  بيتنا'));
     await shot(tester, 'v5_bag');
     await tester.pump(const Duration(minutes: 6));
+  });
+
+  testWidgets('v9: كل تحدي يتسجّل من صفحته، كامل أو أقل', (tester) async {
+    const today = Day(2026, 11, 26);
+    await pumpApp(tester);
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(CustomScrollView)),
+    );
+    final data = c.read(appDataProvider);
+    final srcs = [
+      for (final s in challengeSources(data, today)) s,
+      if (!challengeSources(data, today).any((s) => s.id == 'fast')) fastSource,
+    ];
+    expect(srcs.length, greaterThan(5));
+    for (final s in srcs) {
+      final prayer = s.id == 'prayer';
+      final ch = Challenge(
+        id: 'x-${s.id}',
+        src: s.id,
+        title: s.title,
+        icon: s.icon,
+        metric: s.unit == null ? ChallengeMetric.days : ChallengeMetric.amount,
+        target: prayer ? 1 : (s.unit == null ? null : s.targets.last),
+        unit: s.unit,
+        days: 7,
+        goal: 7,
+        start: today.add(-3),
+      );
+      await c
+          .read(appDataProvider.notifier)
+          .setMeta(challengesKey, encodeChallenges([ch]));
+      await tester.pumpAndSettle();
+      final nav = Navigator.of(tester.element(find.byType(CustomScrollView)));
+      unawaited(
+        nav.push<void>(
+          MaterialPageRoute(builder: (_) => ChallengeDetailPage(id: ch.id)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      ChallengeProgress now() => c.read(challengeProgressProvider).single;
+      final day = loggableDay(ch, today)!;
+      DayMark mark() => now().marks[day.difference(ch.start)];
+      // أقل من المطلوب أول: يتسجّل واليوم ما يكمل.
+      if (!prayer &&
+          s.id != 'water' &&
+          !s.id.startsWith('quit:') &&
+          lessLabelOf(ch) != null) {
+        if (s.id == 'fast') await shot(tester, 'v9_fast_challenge');
+        await tester.tap(find.text('أقل من المطلوب'));
+        await tester.pumpAndSettle();
+        if (s.id == 'fast') await shot(tester, 'v9_fast_less');
+        await tester.tap(find.text('سجّل').last);
+        await tester.pumpAndSettle();
+        expect(mark(), isNot(DayMark.met), reason: s.id);
+        final v = now().amounts[day.difference(ch.start)];
+        expect(v, greaterThan(0), reason: s.id);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+      if (prayer) {
+        await c.read(appDataProvider.notifier).undo(today, 'prayer:fajr');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('سجّل صلواتك'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('الفجر').last);
+        await tester.pumpAndSettle();
+        await shot(tester, 'v9_prayers');
+        await tester.tap(find.text('تمّ').last);
+      } else if (mark() != DayMark.met) {
+        final yes = s.id.startsWith('quit:') ? 'يوم نظيف' : 'نفّذته';
+        expect(find.text(yes), findsWidgets, reason: '${s.id} ${now().marks}');
+        await tester.tap(
+          find.text(s.id.startsWith('quit:') ? 'يوم نظيف' : 'نفّذته'),
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(mark(), DayMark.met, reason: s.id);
+      expect(now().latestMet, isTrue, reason: s.id);
+      if (s.id == 'habit:walk') await shot(tester, 'v9_walk_done');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      // يوم فات: لمسة عليه ونفس الزرين.
+      if (!prayer && !s.id.startsWith('quit:')) {
+        await tester.ensureVisible(find.text('1').last);
+        await tester.tap(find.text('1').last);
+        await tester.pumpAndSettle();
+        final full = find.text('نفّذته');
+        if (full.evaluate().isNotEmpty) {
+          await tester.tap(full.last);
+          await tester.pumpAndSettle();
+        } else {
+          expect(find.byType(DayLogActions).evaluate().length, greaterThan(1));
+          Navigator.of(tester.element(find.byType(DayLogActions).last)).pop();
+          await tester.pumpAndSettle();
+        }
+        expect(now().marks.first, DayMark.met, reason: s.id);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+      nav.pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('v9: تحدي الصيام من المجموعة يتسجّل بدون صفحة خطأ', (
+    tester,
+  ) async {
+    const today = Day(2026, 11, 26);
+    final fake = v5Groups();
+    fake.snap = GroupsSnapshot(
+      groups: fake.snap.groups,
+      items: [
+        for (final (id, src, title, u, n) in const [
+          ('f1', 'fast', 'الصيام المتقطع', null, null),
+          ('z1', 'sleep', 'النوم', 'hours', 7),
+        ])
+          SharedItem(
+            id: '$id-0000000000',
+            groupId: 'g1',
+            kind: SharedKind.challenge,
+            payload: {
+              'src': src,
+              'title': title,
+              'icon': 'period',
+              'days': 7,
+              'goal': 7,
+              'u': ?u,
+              'n': ?n,
+              'm': u == null ? 'days' : 'amount',
+              'start': today.add(-2).key,
+              'mode': 'coop',
+            },
+            by: 'me',
+            at: DateTime(2026, 11, 26, 8),
+          ),
+      ],
+    );
+    final c = await openV5(tester, fake);
+    for (var k = 0; k < 2; k++) {
+      await tester.ensureVisible(find.text('انضم').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('انضم').first);
+      await tester.pumpAndSettle();
+    }
+    for (final t in ['الصيام المتقطع', 'النوم']) {
+      await tester.ensureVisible(find.text('سجّل').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('سجّل').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Page Not Found'), findsNothing);
+      if (t != 'النوم') await shot(tester, 'v9_group_log');
+      await tester.tap(find.text('نفّذته'));
+      await tester.pumpAndSettle();
+      await calm(tester);
+    }
+    expect(
+      c.read(challengeProgressProvider).map((p) => p.latestMet),
+      everyElement(isTrue),
+    );
+    expect(fake.values['f1-0000000000']?['today'], true);
+    expect(fake.values['z1-0000000000']?['today'], true);
+    await tester.tap(find.text('تحدي الصيام المتقطع').first);
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_group_challenge');
+    expect(find.text('كان أقل؟ عدّله'), findsOneWidget);
+  });
+
+  testWidgets('v9: رتّبها تلقائيًا، والموعدين الثابتين يبقون', (tester) async {
+    const today = Day(2026, 11, 26);
+    final d = sample();
+    OneOff o(String id, OneOffKind k, String t, int s, int m) =>
+        OneOff(id: id, kind: k, title: t, date: today, start: s, duration: m);
+    await pumpApp(
+      tester,
+      data: d.copyWith(
+        oneOffs: [
+          o('w', OneOffKind.event, 'عرس', 20 * 60, 120),
+          o('m', OneOffKind.event, 'موعد', 20 * 60, 60),
+          o('t', OneOffKind.task, 'ترتيب المكتب', 15 * 60 + 15, 40),
+        ],
+      ),
+    );
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(CustomScrollView)),
+    );
+    final before = c.read(dayPlanProvider(today)).conflicts.length;
+    expect(before, greaterThan(1));
+    await tester.scrollUntilVisible(
+      find.text('رتّبها'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رتّبها'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_conflicts');
+    await tester.tap(find.text('رتّبها تلقائيًا'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v9_conflicts_done');
+    final left = c.read(dayPlanProvider(today)).conflicts;
+    expect(left.length, 1);
+    expect({left.single.a.title, left.single.b.title}, {'عرس', 'موعد'});
+    await tester.tap(find.text('تراجع'));
+    await tester.pumpAndSettle();
+    expect(c.read(dayPlanProvider(today)).conflicts.length, before);
   });
 
   testWidgets('v5: التحدي والعادة يتسجّلون مرة وحدة', (tester) async {

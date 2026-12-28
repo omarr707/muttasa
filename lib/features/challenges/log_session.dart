@@ -47,7 +47,7 @@ LogWay logWayOf(String src, ChallengeUnit? unit) => switch (src) {
 /// اسم الزر: «سجّل مشيك»، «سجّل قراءتك»، «تمّ».
 String logActionOf(String src, ChallengeUnit? unit, {bool met = false}) {
   final way = logWayOf(src, unit);
-  if (way == LogWay.auto) return 'افتح يومي';
+  if (way == LogWay.auto) return 'سجّل';
   if (way == LogWay.done) return src.startsWith('quit:') ? 'يوم نظيف' : 'تمّ';
   if (met) return 'سجّل زيادة';
   return switch (src) {
@@ -231,6 +231,7 @@ Future<void> logSession(
   num? target,
   Day? day,
   bool replace = false,
+  bool less = false,
 }) async {
   final Day today = day ?? ref.read(todayProvider);
   final past = today.isBefore(ref.read(todayProvider));
@@ -239,7 +240,7 @@ Future<void> logSession(
     case LogWay.water:
       return showWaterSheet(context, ref, today);
     case LogWay.auto:
-      GoRouter.of(context).go('/');
+      GoRouter.of(context).go('/day');
       return;
     case LogWay.done:
       final already = amountOnDay(ref.read(appDataProvider), src, null, today);
@@ -266,6 +267,7 @@ Future<void> logSession(
           target: target,
           already: already,
           replace: replace,
+          less: less,
           when: past ? fmtDayLong(today) : null,
           lastPosition: int.tryParse(
             ref.read(appDataProvider).meta[readPositionKey] ?? '',
@@ -339,11 +341,15 @@ class _LogSheet extends StatefulWidget {
     required this.already,
     this.lastPosition,
     this.replace = false,
+    this.less = false,
     this.when,
   });
 
   /// تصحيح المسجّل بدل الزيادة عليه.
   final bool replace;
+
+  /// «أقل من المطلوب»: نبدأ من نص الباقي بدل الكامل.
+  final bool less;
 
   /// يوم سابق: «الأحد 27 ديسمبر».
   final String? when;
@@ -377,6 +383,10 @@ class _LogSheetState extends State<_LogSheet> {
     final t = widget.target;
     if (t != null) {
       final left = (t - widget.already).ceil();
+      if (widget.less && left > 1) {
+        final half = left ~/ 2;
+        return _pages || half < 5 ? half : half - half % 5;
+      }
       if (left > 0 && left <= 180) return left;
     }
     return _quick[1];

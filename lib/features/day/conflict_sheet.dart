@@ -32,6 +32,43 @@ List<Conflict> visibleConflicts(WidgetRef ref, DayPlan plan) {
   ];
 }
 
+int _nowOn(WidgetRef ref, Day date) =>
+    date == ref.read(todayProvider) ? ref.read(nowMinuteProvider) : 0;
+
+/// نتيجة «رتّبها تلقائيًا»: وش انتقل ولوين، وكيف نرجّعه.
+class AutoArranged {
+  const AutoArranged(this.lines, this.undo);
+  final List<String> lines;
+  final Future<void> Function() undo;
+}
+
+/// ينقل المرن من كل تعارض لأقرب وقت فاضي. المواعيد الثابتة ما تتحرك.
+Future<AutoArranged> applyAutoArrange(
+  WidgetRef ref,
+  Day date,
+  List<Conflict> conflicts,
+) async {
+  final plan = ref.read(dayPlanProvider(date));
+  final ctrl = ref.read(appDataProvider.notifier);
+  final before = ref.read(appDataProvider).overrides;
+  final r = autoArrange(plan, conflicts, now: _nowOn(ref, date));
+  await ctrl.applyRearrange(date, r.moves);
+  return AutoArranged(
+    [
+      for (final e in r.moves.entries)
+        '${plan.byKey(e.key)?.title ?? ''} صار ${fmtTime(e.value)}',
+    ],
+    () async {
+      for (final k in r.moves.keys) {
+        final old = before[recordKey(date, k)];
+        await (old == null
+            ? ctrl.clearOverride(date, k)
+            : ctrl.setOverride(old));
+      }
+    },
+  );
+}
+
 /// الدوام ما يتلغى: إذا الثاني أولى، يدخل داخل الدوام.
 bool _skippable(PlanItem i) => i.kind != ItemKind.work;
 
@@ -104,6 +141,17 @@ Future<void> showConflictFix(
                   onSelectionChanged: (v) => set(() => weekly = v.first),
                 ),
                 const SizedBox(height: 6),
+                if (autoArrange(ref.read(dayPlanProvider(date)), [
+                  cf,
+                ], now: _nowOn(ref, date)).moves.isNotEmpty) ...[
+                  opt(
+                    'auto',
+                    Icons.auto_fix_high,
+                    'رتّبها تلقائيًا',
+                    'ننقل المرن منهم لأقرب وقت فاضي',
+                  ),
+                  Divider(height: 1, color: c.line),
+                ],
                 opt(
                   'a',
                   Icons.looks_one_outlined,
@@ -156,6 +204,16 @@ Future<void> showConflictFix(
   }
 
   switch (choice) {
+    case 'auto':
+      final r = await applyAutoArrange(ref, date, [cf]);
+      if (context.mounted) {
+        toast(
+          context,
+          r.lines.join('، '),
+          actionLabel: 'تراجع',
+          onAction: r.undo,
+        );
+      }
     case 'a':
       await first(cf.a, cf.b);
     case 'b':

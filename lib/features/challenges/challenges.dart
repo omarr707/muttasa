@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../data/repository.dart';
-import '../day/fast_sheet.dart' show fastBrokeOf;
+import '../day/fast_sheet.dart' show fastBrokeOf, fastDoneKey;
 import '../logs/logs.dart';
 
 // ---------------------------------------------------------------------------
@@ -429,6 +429,11 @@ class ChallengeProgress {
   /// اليوم تمّ؟
   bool get todayMet => todayIndex >= 0 && marks[todayIndex] == DayMark.met;
 
+  /// آخر يوم ينسجّل تمّ؟ النوم ينعرف الصبح، فـ«اليوم» = ليلة أمس.
+  bool get latestMet => challenge.src != 'sleep'
+      ? todayMet
+      : todayIndex > 0 && marks[todayIndex - 1] == DayMark.met;
+
   /// كمية اليوم.
   num? get todayAmount => todayIndex < 0 ? null : amounts[todayIndex];
 }
@@ -484,8 +489,11 @@ ChallengeProgress progressOf(
   if (c.src == 'fast') {
     amounts = {
       for (var i = 0; i < c.days; i++)
-        if (fasting?.call(c.start.add(i)) == true &&
-            fastBrokeOf(data.meta, c.start.add(i)) == null)
+        // صام أقل من المطلوب = يوم ناقص، مو فايت.
+        if (fastBrokeOf(data.meta, c.start.add(i)) != null)
+          c.start.add(i): .5
+        else if (data.meta.containsKey(fastDoneKey(c.start.add(i))) ||
+            fasting?.call(c.start.add(i)) == true)
           c.start.add(i): 1,
     };
   } else {
@@ -502,8 +510,9 @@ ChallengeProgress progressOf(
     final v = amounts[d];
     vals.add(v == double.infinity ? need : v);
     final ok = v != null && v >= need - 1e-6;
-    // الصيام: اليوم ما ينحسب لين يخلص (فطرت قبل الوقت يبان على طول).
-    final fastPending = c.src == 'fast' && d == today;
+    // الصيام: اليوم ما ينحسب لحاله لين يخلص، إلا لو قال «نفّذته».
+    final fastPending =
+        c.src == 'fast' && d == today && !data.meta.containsKey(fastDoneKey(d));
     if (ok && !fastPending && !d.isAfter(last) && !d.isAfter(today)) met++;
     if (d.isAfter(today) || d.isAfter(last)) {
       marks.add(DayMark.future);

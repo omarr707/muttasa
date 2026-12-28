@@ -980,6 +980,13 @@ class AppController extends Notifier<AppData> {
 
   /// تعديل حدث لمرة وحدة (مثل إنهاء «صار شي» بوقته الحقيقي).
   Future<void> updateOneOff(OneOff o) async {
+    // وقت أو يوم جديد من التعديل يلغي النقل القديم.
+    final old = state.oneOffs.where((x) => x.id == o.id).firstOrNull;
+    if (old != null &&
+        (old.start != o.start || old.date != o.date) &&
+        state.overrides[recordKey(old.date, o.itemKey)]?.start != null) {
+      await clearOverride(old.date, o.itemKey);
+    }
     await _repo.upsertOneOff(o);
     state = state.copyWith(
       oneOffs: [for (final x in state.oneOffs) x.id == o.id ? o : x],

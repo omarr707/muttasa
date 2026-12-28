@@ -174,11 +174,32 @@ void main() {
     final p = progressOf(c, data, today, fasting: (d) => d != start.add(2));
     expect(p.marks.take(4), [
       DayMark.met,
-      DayMark.missed, // فطر قبل الوقت
+      DayMark.partial, // فطر قبل الوقت: ناقص
       DayMark.missed, // يوم بدون صيام
       DayMark.today, // اليوم ما ينحسب لين يخلص
     ]);
     expect(p.met, 1);
+  });
+
+  test('الصيام: «نفّذته» يحسب اليوم على طول، واليوم اللي مو في الخطة', () {
+    final c = ch(src: 'fast', m: ChallengeMetric.days, n: null, u: null);
+    AppData d(Map<String, String> m) => AppData(meta: m);
+    final done = progressOf(
+      c,
+      d({'fast.done.${today.key}': '1', 'fast.done.${start.key}': '1'}),
+      today,
+      fasting: (_) => false,
+    );
+    expect(done.todayMet, isTrue);
+    expect(done.marks.first, DayMark.met);
+    // فطر بعدها: الأقل يغلب.
+    final less = progressOf(
+      c,
+      d({'fast.done.${today.key}': '1', 'fast.broke.${today.key}': '300'}),
+      today,
+      fasting: (_) => true,
+    );
+    expect(less.todayMet, isFalse);
   });
 
   test('بعد التسجيل: سطر التحدي لما يتمّ يومه، ومرة وحدة بس', () {

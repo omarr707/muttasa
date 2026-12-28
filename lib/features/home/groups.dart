@@ -1001,6 +1001,17 @@ class GroupsController extends Notifier<GroupsState> {
     }
     ref.onDispose(() => _retry?.cancel());
     ref.listen(appDataProvider.select((d) => d.logs), (_, _) => _onDayLog());
+    // الصيام والنوم ينحفظون برّا السجلات، والتحدي يحتاج يوصل بنفس اللحظة.
+    ref.listen(
+      appDataProvider.select(
+        (d) => [
+          for (final e in d.meta.entries)
+            if (e.key.startsWith('fast.') || e.key.startsWith('sleep.n.'))
+              '${e.key}=${e.value}',
+        ].join('|'),
+      ),
+      (_, _) => unawaited(_pushChallenges(state.snap)),
+    );
     return const GroupsState();
   }
 
@@ -2044,7 +2055,7 @@ class GroupsController extends Notifier<GroupsState> {
       final v = {
         'met': p.met,
         'streak': p.streak,
-        'today': p.todayMet,
+        'today': p.latestMet,
         'd': encodeMarks(p.marks),
       };
       final old = snap.answer(c.group!, r.myId)?.value;

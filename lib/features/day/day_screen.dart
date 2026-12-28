@@ -2231,87 +2231,162 @@ class _Banners extends ConsumerWidget {
   }
 }
 
-/// قائمة التعارضات: كل زوج بسطر، وزر يعدّل غير الثابت منهما.
-Future<void> _showConflicts(
-  BuildContext context,
-  WidgetRef ref,
-  Day date,
-) => showAppSheet<void>(
-  useRootNavigator: true,
-  context: context,
-  isScrollControlled: true,
-  builder: (ctx) => Consumer(
-    builder: (ctx, ref, _) {
-      final c = ctx.c;
-      final plan = ref.watch(dayPlanProvider(date));
-      final conflicts = visibleConflicts(ref, plan);
-      return SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(ctx).size.height * .7,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            children: [
-              const SheetHeader('التعارضات'),
-              if (conflicts.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: PillButton(
-                    label: 'رتّبها بالسحب ونوزّع الأوقات',
-                    icon: Icons.swap_vert,
-                    expand: true,
-                    onPressed: () {
-                      final cf = conflicts.first;
-                      final target = isMovable(cf.b) ? cf.b : cf.a;
-                      Navigator.pop(ctx);
-                      showReorderSheet(context, ref, date, around: target);
-                    },
-                  ),
+/// قائمة التعارضات: «رتّبها تلقائيًا» أو بالسحب، وكل زوج بسطر معه «عدّل».
+Future<void> _showConflicts(BuildContext context, WidgetRef ref, Day date) =>
+    showAppSheet<void>(
+      useRootNavigator: true,
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ConflictsSheet(page: context, pageRef: ref, date: date),
+    );
+
+class _ConflictsSheet extends ConsumerStatefulWidget {
+  const _ConflictsSheet({
+    required this.page,
+    required this.pageRef,
+    required this.date,
+  });
+
+  /// الصفحة تحت: ورقة السحب تفتح منها بعد ما تنقفل هذي.
+  final BuildContext page;
+  final WidgetRef pageRef;
+  final Day date;
+  @override
+  ConsumerState<_ConflictsSheet> createState() => _ConflictsSheetState();
+}
+
+class _ConflictsSheetState extends ConsumerState<_ConflictsSheet> {
+  AutoArranged? _done;
+
+  Future<void> _auto(List<Conflict> conflicts) async {
+    final r = await applyAutoArrange(ref, widget.date, conflicts);
+    if (!mounted) return;
+    setState(() => _done = r);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final date = widget.date;
+    final plan = ref.watch(dayPlanProvider(date));
+    final conflicts = visibleConflicts(ref, plan);
+    final now = date == ref.watch(todayProvider)
+        ? ref.watch(nowMinuteProvider)
+        : 0;
+    final can = autoArrange(plan, conflicts, now: now).moves.isNotEmpty;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * .7,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            const SheetHeader('التعارضات'),
+            if (_done case final d?)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+                decoration: BoxDecoration(
+                  color: c.goodSoft,
+                  borderRadius: BorderRadius.circular(R.sm),
                 ),
-              if (conflicts.isEmpty)
-                Text('ما فيه تعارض الحين ✓', style: TextStyle(color: c.good)),
-              for (final cf in conflicts)
-                Builder(
-                  builder: (_) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${cf.a.title} · ${cf.b.title}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: T.cardTitle.copyWith(fontSize: 14),
-                                ),
-                                Text(
-                                  '${fmtRange(cf.a.start, cf.a.end)} و${fmtRange(cf.b.start, cf.b.end)}',
-                                  style: T.meta.copyWith(color: c.muted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          SmallButton(
-                            label: 'عدّل',
-                            onTap: () => showConflictFix(ctx, ref, date, cf),
-                          ),
+                          for (final l in d.lines)
+                            Text(l, style: T.body.copyWith(color: c.ink)),
                         ],
                       ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        await d.undo();
+                        if (mounted) setState(() => _done = null);
+                      },
+                      child: const Text('تراجع'),
+                    ),
+                  ],
+                ),
+              ),
+            if (can) ...[
+              PillButton(
+                label: 'رتّبها تلقائيًا',
+                icon: Icons.auto_fix_high,
+                expand: true,
+                onPressed: () => _auto(conflicts),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (conflicts.isNotEmpty) ...[
+              if (!can)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'الباقي ما نقدر ننقله لحالنا. اضغط «عدّل» واختر مين أولى.',
+                    style: T.meta.copyWith(color: c.ink2),
+                  ),
+                ),
+              if (conflicts.any((x) => isMovable(x.a) || isMovable(x.b)))
+                PillButton(
+                  label: 'أرتّبها بالسحب',
+                  icon: Icons.swap_vert,
+                  soft: true,
+                  expand: true,
+                  onPressed: () {
+                    final cf = conflicts.first;
+                    final target = isMovable(cf.b) ? cf.b : cf.a;
+                    Navigator.pop(context);
+                    showReorderSheet(
+                      widget.page,
+                      widget.pageRef,
+                      date,
+                      around: target,
                     );
                   },
                 ),
-            ],
-          ),
+              const SizedBox(height: 6),
+            ] else
+              Text('ما فيه تعارض الحين ✓', style: TextStyle(color: c.good)),
+            for (final cf in conflicts)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${cf.a.title} · ${cf.b.title}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: T.cardTitle.copyWith(fontSize: 14),
+                          ),
+                          Text(
+                            '${fmtRange(cf.a.start, cf.a.end)} و${fmtRange(cf.b.start, cf.b.end)}',
+                            style: T.meta.copyWith(color: c.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SmallButton(
+                      label: 'عدّل',
+                      onTap: () => showConflictFix(context, ref, date, cf),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
-      );
-    },
-  ),
-);
+      ),
+    );
+  }
+}
 
 class _FridayGroup {
   const _FridayGroup(this.start, this.end);

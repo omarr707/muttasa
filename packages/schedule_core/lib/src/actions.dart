@@ -302,3 +302,67 @@ List<Span> freeGaps(
   if (end - cursor >= minLength) out.add(Span(cursor, end));
   return out;
 }
+
+/// «رتّبها تلقائيًا»: من كل زوج متعارض ننقل المرن لأقرب وقت فاضي.
+/// المواعيد (حدث، صلاة، دوام، مشوار، حصة) ما تتحرك لحالها: لو الاثنين
+/// موعدين يبقى الزوج في `failed` والقرار لصاحبه.
+({Map<String, int> moves, List<Conflict> failed}) autoArrange(
+  DayPlan plan,
+  List<Conflict> conflicts, {
+  int now = 0,
+}) {
+  bool free(PlanItem i) => isMovable(i) && i.kind != ItemKind.event;
+  // الأسهل نقلًا: العادة، بعدها الباقي، وبعدها الأقصر.
+  int rank(PlanItem i) => switch (i.kind) {
+    ItemKind.habit || ItemKind.quran => 0,
+    ItemKind.task || ItemKind.period => 1,
+    _ => 2,
+  };
+  final busy = [...plan.busy];
+  final moves = <String, int>{};
+  final failed = <Conflict>[];
+  final end = plan.bedtime.clamp(0, minutesPerDay);
+
+  int? nearest(PlanItem i, int from) {
+    final taken = [
+      for (final b in busy)
+        if (b.key != i.key) b,
+    ];
+    int? best;
+    for (var t = ((from + 4) ~/ 5) * 5; t + i.duration <= end; t += 5) {
+      if (!ScheduleEngine.isFree(taken, t, t + i.duration)) continue;
+      if (best == null || (t - i.start).abs() < (best - i.start).abs()) {
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  for (final c in conflicts) {
+    if (moves.containsKey(c.a.key) || moves.containsKey(c.b.key)) continue;
+    final options =
+        [
+          for (final i in [c.a, c.b])
+            if (free(i)) i,
+        ]..sort((a, b) {
+          final r = rank(a).compareTo(rank(b));
+          return r != 0 ? r : a.duration.compareTo(b.duration);
+        });
+    var done = false;
+    for (final i in options) {
+      // من الحين وقدام أول. لو فات وقته وما بقى مكان، أقرب فراغ في يومه.
+      final t = nearest(i, now) ?? (i.start < now ? nearest(i, 0) : null);
+      if (t == null || t == i.start) continue;
+      moves[i.key] = t;
+      busy
+        ..removeWhere((b) => b.key == i.key)
+        ..add(
+          Busy(Span(t, t + i.duration), BusyKind.fixed, i.title, key: i.key),
+        );
+      done = true;
+      break;
+    }
+    if (!done) failed.add(c);
+  }
+  return (moves: moves, failed: failed);
+}

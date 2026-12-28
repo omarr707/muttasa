@@ -1739,44 +1739,66 @@ class SharedListsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionTitle('قوائم المجموعات'),
-        for (final (g, l) in rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: MCard(
-              onTap: () => openGroupList(context, g.id, l.id),
-              child: Row(
-                children: [
-                  IconSquare(
-                    l.priced
-                        ? Icons.table_chart_outlined
-                        : Icons.shopping_cart_outlined,
-                    bg: c.accentSoft,
-                    fg: c.accent,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        // سطور في بطاقة وحدة بدل مربع لكل قائمة (umar 2026-12-29).
+        MCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final (k, (g, l)) in rows.indexed) ...[
+                if (k > 0) Divider(height: 1, color: c.line),
+                InkWell(
+                  onTap: () => openGroupList(context, g.id, l.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    child: Row(
                       children: [
-                        Text(l.name, style: T.cardTitle),
+                        Icon(
+                          l.priced
+                              ? Icons.table_chart_outlined
+                              : Icons.shopping_cart_outlined,
+                          size: 20,
+                          color: c.accent,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              text: l.name,
+                              style: T.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: '  ${g.name}',
+                                  style: T.meta.copyWith(color: c.water),
+                                ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Text(
-                          [
-                            l.status,
-                            if (l.priced && l.all.any((i) => i.price != null))
-                              totalOf(_rowsOf(l.all)).$2,
-                          ].join(' · '),
+                          l.priced && l.all.any((i) => i.price != null)
+                              ? totalOf(_rowsOf(l.all)).$2
+                              : l.status,
                           style: T.meta.copyWith(color: c.muted),
                         ),
-                        const SizedBox(height: 4),
-                        SharedBadge(group: g),
+                        const SizedBox(width: 4),
+                        const EnterChevron(size: 18),
                       ],
                     ),
                   ),
-                  const EnterChevron(),
-                ],
-              ),
-            ),
+                ),
+              ],
+            ],
           ),
+        ),
+        const SizedBox(height: 8),
         Text(
           'نفس القائمة هنا وفي المجموعة. اللي تأشره هنا يتأشر عندهم.',
           style: T.meta.copyWith(color: c.muted),
