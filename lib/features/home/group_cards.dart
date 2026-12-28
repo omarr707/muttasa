@@ -1052,7 +1052,7 @@ class _EventFormState extends ConsumerState<_EventForm> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 4, 4),
         decoration: BoxDecoration(
           color: c.card,
           borderRadius: BorderRadius.circular(R.md),
