@@ -20,7 +20,13 @@ import '../challenges/challenges.dart';
 import '../challenges/challenges_page.dart';
 import '../challenges/log_session.dart';
 import '../shop/shop_model.dart'
-    show ShopSpend, encodeShopSpends, shopSpendKey, shopSpendsOf;
+    show
+        ShopList,
+        ShopSpend,
+        encodeShopSpends,
+        shopListsOf,
+        shopSpendKey,
+        shopSpendsOf;
 import '../settings/account_page.dart' show AccountPage;
 import '../settings/settings_screen.dart' show pushPage;
 import 'groups.dart';
@@ -34,6 +40,8 @@ part 'group_cards.dart';
 part 'group_challenges.dart';
 part 'group_lists.dart';
 part 'group_requests.dart';
+part 'group_share_list.dart';
+part 'read_state.dart';
 
 // ---------------------------------------------------------------------------
 // «مشاركة»: مجموعاتك (البيت، العائلة، الأصحاب…). كل مجموعة تختار أقسامها

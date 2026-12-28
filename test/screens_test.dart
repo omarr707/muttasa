@@ -21,6 +21,7 @@ import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
 import 'package:muttasa/features/challenges/challenges.dart';
+import 'package:muttasa/features/home/sharing_page.dart' show unreadOf;
 import 'package:muttasa/features/home/groups.dart';
 import 'package:muttasa/features/routine/study.dart';
 import 'package:muttasa/features/day/occasion.dart' show occOf;
@@ -2349,16 +2350,12 @@ void main() {
       ),
       hasLength(1),
     );
-    expect(data.meta[groupSeenKey('g1')], isNotNull);
-    // «بانتظار ردّك» أول شي: المناسبة والتصويت، والرد من مكانه.
+    // تفتح عند «الجديد»، و«بانتظار ردّك» اختصار فوق: المناسبة والتصويت.
+    expect(find.text('الجديد'), findsOneWidget);
     expect(find.text('بانتظار ردّك · 2'), findsOneWidget);
     // التصويت: لمسة على خيار.
     Future<void> see(Finder f) async {
-      await tester.scrollUntilVisible(
-        f,
-        150,
-        scrollable: find.byType(Scrollable).last,
-      );
+      await tester.ensureVisible(f);
       await tester.pumpAndSettle();
     }
 
@@ -2367,9 +2364,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(fake.responses['i7-poll-0000000'], 'vote');
     expect(fake.values['i7-poll-0000000'], {'o': 1});
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, 3000));
+    // المناسبة: «بحضر» من الاختصار فوق تدخل يومي.
+    await tester.tap(find.textContaining('بانتظار ردّك'));
     await tester.pumpAndSettle();
-    // المناسبة: «بحضر» من فوق تدخل يومي.
+    await shot(tester, 'share_waiting');
     await tester.tap(find.text('بحضر').first);
     await tester.pumpAndSettle();
     data = ProviderScope.containerOf(ctx).read(appDataProvider);
@@ -2383,8 +2381,7 @@ void main() {
     // الطلب في بطاقة وحدة: «عليّ» ثم «أنجزته».
     await see(find.text('عرض كل الطلبات'));
     expect(find.text('جيب الحليب'), findsOneWidget);
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, 250));
-    await tester.pumpAndSettle();
+    await see(find.text('عليّ'));
     await tester.tap(find.text('عليّ'));
     await tester.pumpAndSettle();
     expect(fake.responses['i1-request-0000'], 'claim');
@@ -2427,6 +2424,7 @@ void main() {
     expect(mine.group, 'i4-chall-000000');
     expect(mine.mode, ChallengeMode.coop);
     expect(fake.responses['i4-chall-000000'], 'joined');
+    await see(find.text('تحدي المشي'));
     await tester.tap(find.text('تحدي المشي'));
     await tester.pumpAndSettle();
     expect(find.text('تقدّمك'), findsOneWidget);
@@ -3416,16 +3414,18 @@ void main() {
 
   /// يمرّر لين العنصر ينضغط (الشريط الثابت تحت ما يغطيه).
   Future<void> reach(WidgetTester tester, Finder f, {double by = 150}) async {
-    await tester.scrollUntilVisible(
-      f,
-      by,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView).last,
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    if (f.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        f,
+        by,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    }
     await tester.ensureVisible(f);
     await tester.pumpAndSettle();
   }
@@ -3433,10 +3433,11 @@ void main() {
   testWidgets('v5: الطلبات من المجموعة لصفحتها ليومي', (tester) async {
     final fake = v5Groups();
     final c = await openV5(tester, fake);
-    // الموجّه لي فوق، وما يتكرر في بطاقة الطلبات.
-    expect(find.text('ودّ سارة النادي'), findsOneWidget);
     expect(find.text('4 طلبات مفتوحة'), findsOneWidget);
     await shot(tester, 'v5_group');
+    // الموجّه لي من الاختصار فوق.
+    await tester.tap(find.text('بانتظار ردّك · 1'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('عليّ').first);
     await tester.pumpAndSettle();
     expect(fake.responses['r1-0000000000'], 'claim');
@@ -3537,7 +3538,8 @@ void main() {
     final fake = v5Groups();
     final c = await openV5(tester, fake);
     await reach(tester, find.text('تحدي المشي'));
-    await tester.tap(find.text('انضم للتحدي').first);
+    // الأقدم فوق: القراءة أول، والمشي بعدها.
+    await tester.tap(find.text('انضم للتحدي').last);
     await tester.pumpAndSettle();
     await shot(tester, 'v5_challenge_card');
     await tester.tap(find.text('سجّل مشيك'));
@@ -3620,6 +3622,156 @@ void main() {
     await calm(tester);
   });
 
+  testWidgets('v6: ترتيب المجموعة والجديد والعداد', (tester) async {
+    final fake = v5Groups();
+    final c = await openV5(tester, fake);
+    final ctrl = c.read(groupsProvider.notifier);
+    int unread() => unreadOf(
+      c.read(groupsProvider).snap,
+      c.read(groupsProvider).snap.groups.single,
+      'me',
+      c.read(appDataProvider).meta,
+      c.read(todayProvider),
+    );
+    // تفتح عند الفاصل، والأقدم فوق.
+    expect(find.text('الجديد'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('تحدي القراءة')).dy,
+      lessThan(tester.getTopLeft(find.text('المقاضي')).dy),
+    );
+    final before = unread();
+    expect(before, greaterThan(0));
+    await tester.tap(find.textContaining('جديدة').last);
+    await tester.pumpAndSettle();
+    expect(unread(), lessThan(before));
+    // آخر شي: كله مقروء، و«بانتظار ردّك» باقي.
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, -4000),
+    );
+    await tester.pumpAndSettle();
+    expect(unread(), 0);
+    expect(find.text('بانتظار ردّك · 1'), findsOneWidget);
+
+    SharedItem news(String id, String text, int m) => SharedItem(
+      id: '$id-0000000000',
+      groupId: 'g1',
+      kind: SharedKind.poll,
+      payload: {
+        'q': text,
+        'o': const ['إي', 'لا'],
+      },
+      by: 'n',
+      at: DateTime(2026, 11, 26, 12, m),
+    );
+    // وأنا تحت: الجديد يطلع قدامي على طول وينقرأ.
+    fake.snap.items.add(news('p1', 'نطلب عشاء؟', 1));
+    await ctrl.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('نطلب عشاء؟').hitTestable(), findsOneWidget);
+    expect(unread(), 0);
+    // وأنا أقرأ فوق: ما يتحرك اللي قدامي، ويطلع زر الجديد.
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, 4000),
+    );
+    await tester.pumpAndSettle();
+    final y = tester.getTopLeft(find.text('تحدي القراءة')).dy;
+    fake.snap.items.add(news('p2', 'متى نطلع؟', 2));
+    await ctrl.refresh();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('تحدي القراءة')).dy, y);
+    expect(unread(), 1);
+    await shot(tester, 'v6_new_button');
+    await tester.tap(find.text('بطاقة جديدة'));
+    await tester.pumpAndSettle();
+    expect(find.text('متى نطلع؟').hitTestable(), findsOneWidget);
+    expect(unread(), 0);
+    // «تحديد الكل كمقروء» من صفحة المجموعات.
+    await tester.tap(find.byType(BackButton).last);
+    await tester.pumpAndSettle();
+    fake.snap.items.add(news('p3', 'مين يجي؟', 3));
+    await ctrl.refresh();
+    await tester.pumpAndSettle();
+    expect(unread(), 1);
+    await tester.tap(find.byTooltip('تحديد الكل كمقروء'));
+    await tester.pumpAndSettle();
+    expect(unread(), 0);
+    expect(find.textContaining('بانتظار ردّك'), findsWidgets);
+    await calm(tester);
+  });
+
+  testWidgets('v6: شارك قائمة موجودة من حقيبتي', (tester) async {
+    final fake = v5Groups();
+    final c = await openV5(tester, fake);
+    await c
+        .read(appDataProvider.notifier)
+        .setMeta(
+          'shop.lists',
+          jsonEncode([
+            {
+              'id': 'm1',
+              't': 'مقاضي الشهر',
+              'items': [
+                {'id': 'a', 't': 'رز بسمتي', 'q': 2, 'p': 45},
+                {'id': 'b', 't': 'زيت', 'p': 22},
+                {'id': 'c', 't': 'سكر'},
+                {'id': 'd', 't': 'قهوة', 'd': true},
+              ],
+            },
+          ]),
+        );
+    await tester.tap(find.text('أضف للمجموعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قائمة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_list_choices');
+    await tester.tap(find.text('شارك قائمة موجودة'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_my_lists');
+    await tester.tap(find.text('مقاضي الشهر'));
+    await tester.pumpAndSettle();
+    expect(find.text('قهوة'), findsNothing);
+    await shot(tester, 'v6_share_preview');
+    final n = fake.added.length;
+    await tester.tap(find.text('أضف للمجموعة').last);
+    await tester.pumpAndSettle();
+    // رجع لبطاقتها: عنوانها وثلاث أغراض بترتيبها.
+    expect(fake.added.length, n + 4);
+    expect(fake.added[n].$2['src'], 'm1');
+    expect(find.text('مقاضي الشهر').hitTestable(), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('رز بسمتي').last).dy,
+      lessThan(tester.getTopLeft(find.text('سكر').last).dy),
+    );
+    await shot(tester, 'v6_shared');
+    await calm(tester);
+    // مرة ثانية: تفتح بطاقتها وما تتكرر.
+    await tester.tap(find.text('أضف للمجموعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قائمة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('شارك قائمة موجودة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مقاضي الشهر').last);
+    await tester.pumpAndSettle();
+    expect(fake.added.length, n + 4);
+    expect(find.textContaining('مشتركة مع «بيتنا» من قبل'), findsOneWidget);
+    await calm(tester);
+    // «ابدأ التسوّق» خطوة لحالها بعد فتحها.
+    await tester.tap(find.text('مقاضي الشهر').hitTestable());
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_list_open');
+    await tester.tap(find.text('ابدأ التسوّق'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('أضف الغرض'), findsNothing);
+    await tester.tap(find.text('زيت'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'v6_trip');
+    expect(find.text('خلّصت التسوّق'), findsOneWidget);
+    await calm(tester);
+  });
+
   testWidgets('v5: الوضع الداكن', (tester) async {
     final fake = v5Groups();
     await openV5(tester, fake, brightness: Brightness.dark);
@@ -3627,6 +3779,7 @@ void main() {
     await reach(tester, find.text('المقاضي'));
     await tester.tap(find.text('المقاضي'));
     await tester.pumpAndSettle();
+    // انشرى منها غرض: التسوّق بدأ، والزر «خلّصت».
     await tester.tap(find.text('خلّصت التسوّق'));
     await tester.pumpAndSettle();
     await shot(tester, 'v5_dark_finish');

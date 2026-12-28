@@ -2,8 +2,9 @@ part of 'sharing_page.dart';
 
 // ---------------------------------------------------------------------------
 // «مشاركة» (umar 2026-12-28): قائمة مجموعاتك بآخر شي صار وعدد الجديد.
-// داخل المجموعة: «بانتظار ردّك» أول، ثم بطاقة وحدة للطلبات، وبطاقة لكل
-// قائمة وتحدي ومناسبة وتصويت، الأحدث فوق. وزر «أضف للمجموعة» ثابت تحت.
+// داخل المجموعة: الاختصارات ثابتة فوق («بانتظار ردّك»، المقاضي، الطلبات)،
+// ثم البطاقات الأقدم فوق والجديد تحت، وفاصل «الجديد» عند أول شي فاتك.
+// زر «أضف للمجموعة» ثابت تحت.
 // ---------------------------------------------------------------------------
 
 /// وقت البطاقة في القائمة: آخر شي صار فيها (أضافها أحد أو خلّصها).
@@ -36,29 +37,6 @@ String previewOf(SharedItem i, Group g, String? me) {
   };
   if (i.kind == SharedKind.request && i.done) return what;
   return '$who: $what';
-}
-
-/// عدد الجديد: اللي أضافوه غيرك بعد آخر مرة فتحت المجموعة.
-int unreadOf(
-  GroupsSnapshot s,
-  String groupId,
-  String? me,
-  Map<String, String> meta,
-) {
-  final seen = DateTime.tryParse(meta[groupSeenKey(groupId)] ?? '');
-  var n = 0;
-  final lists = <String>{};
-  for (final i in s.items) {
-    if (i.groupId != groupId || i.by == me) continue;
-    if (seen != null && !i.at.isAfter(seen)) continue;
-    // قائمة فيها 9 أغراض جديدة = شي واحد جديد.
-    if (i.kind == SharedKind.shop) {
-      lists.add(listIdOf(i, s));
-    } else {
-      n++;
-    }
-  }
-  return n + lists.length;
 }
 
 /// «3:40 م»، «أمس»، «الأحد»، أو التاريخ.
@@ -107,9 +85,13 @@ class _SharingPageState extends ConsumerState<SharingPage> {
       ..sort((a, b) {
         final x = lastActivity(st.snap, a.id);
         final y = lastActivity(st.snap, b.id);
+        if (x == null && y == null) return a.name.compareTo(b.name);
         if (x == null || y == null) return x == null ? 1 : -1;
         return _whenOf(y).compareTo(_whenOf(x));
       });
+    final unread = {
+      for (final g in groups) g.id: unreadOf(st.snap, g, me, meta, today),
+    };
     final shown = _q.trim().isEmpty
         ? groups
         : groups.where((g) => matchesQuery(g.name, _q.trim())).toList();
@@ -117,6 +99,12 @@ class _SharingPageState extends ConsumerState<SharingPage> {
       appBar: AppBar(
         title: const Text('مشاركة'),
         actions: [
+          if (unread.values.any((n) => n > 0))
+            IconButton(
+              tooltip: 'تحديد الكل كمقروء',
+              onPressed: () => markGroupsRead(context, ref, groups),
+              icon: const Icon(Icons.done_all),
+            ),
           if (remote != null)
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
@@ -181,7 +169,7 @@ class _SharingPageState extends ConsumerState<SharingPage> {
                   _GroupRow(
                     group: g,
                     last: lastActivity(st.snap, g.id),
-                    unread: unreadOf(st.snap, g.id, me, meta),
+                    unread: unread[g.id]!,
                     me: me,
                     today: today,
                   ),
@@ -364,7 +352,7 @@ class _NewGroupBody extends StatelessWidget {
   }
 }
 
-/// داخل المجموعة: اللي ينتظرك أول، ثم البطاقات الأحدث فوق.
+/// داخل المجموعة: الأقدم فوق والجديد تحت، والاختصارات ثابتة فوق.
 class GroupPage extends ConsumerStatefulWidget {
   const GroupPage({super.key, required this.groupId, this.focusItem});
   final String groupId;
@@ -377,13 +365,9 @@ class GroupPage extends ConsumerStatefulWidget {
 
 class _GroupPageState extends ConsumerState<GroupPage> {
   late final AppController _data = ref.read(appDataProvider.notifier);
-
-  void _markSeen() => _data.setMeta(
-    groupSeenKey(widget.groupId),
-    DateTime.now().toUtc().toIso8601String(),
-  );
-
   final _scroll = ScrollController();
+  final _view = GlobalKey();
+  final _divider = GlobalKey();
   final _keys = <String, GlobalKey>{};
   String? _flash;
 
@@ -391,15 +375,33 @@ class _GroupPageState extends ConsumerState<GroupPage> {
   String? _focusReq;
   Timer? _flashOff;
 
+  /// فاصل «الجديد» قبل هالبطاقة. يبقى مكانه لين تطلع من المجموعة.
+  String? _newFrom;
+
+  /// أنت تحت عند آخر شي: الجديد يطلع قدامك على طول.
+  var _atEnd = false;
+
+  /// بعيد عن آخر شي: زر ينزّلك.
+  var _far = false;
+
+  /// أول شي ما انقرأ فوق اللي قدامك: السهم يطلع لفوق.
+  var _newAbove = false;
+  var _started = false;
+  var _ready = false;
+  var _pendingOpen = false;
+
+  /// كم بطاقة نرسم (الأحدث). الأقدم بلمسة.
+  var _limit = _page;
+  static const _page = 40;
+  List<FeedEntry> _feed = const [];
+
+  String? get _me => ref.read(groupsProvider.notifier).myId;
+
   @override
   void initState() {
     super.initState();
-    Future.microtask(_markSeen);
     groupFocus.addListener(_onFocus);
-    final f = widget.focusItem;
-    if (f != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _focus(f));
-    }
+    _scroll.addListener(_onScroll);
   }
 
   @override
@@ -416,14 +418,184 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus(f.$2));
   }
 
+  List<FeedEntry> _entries() => feedOf(
+    ref.read(groupsProvider).snap,
+    widget.groupId,
+    ref.read(todayProvider),
+  );
+
+  FeedEntry? _firstUnread() {
+    final r = ReadState.of(ref.read(appDataProvider).meta, widget.groupId);
+    return _feed.where((e) => r.unreadIn(e, _me) > 0).firstOrNull;
+  }
+
+  /// أول ما تفتح: عند فاصل «الجديد» لو فاتك شي، وإلا عند آخر بطاقة.
+  Future<void> _start() async {
+    if (!mounted) return;
+    setState(() => _newFrom = _firstUnread()?.id);
+    final f = widget.focusItem;
+    if (f != null) {
+      await _focus(f);
+    } else {
+      if (_newFrom != null) _reveal(_newFrom!);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scroll.hasClients) return;
+      final ctx = _divider.currentContext;
+      if (ctx != null && ctx.mounted) {
+        await Scrollable.ensureVisible(ctx, alignment: .02);
+      } else {
+        _toEnd();
+      }
+    }
+    if (!mounted) return;
+    setState(() => _ready = true);
+    _onScroll();
+  }
+
+  void _toEnd() {
+    if (!_scroll.hasClients) return;
+    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    _atEnd = true;
+  }
+
+  /// يتأكد إن البطاقة مرسومة (مو من الأقدم المخفي).
+  void _reveal(String entry) {
+    final k = _feed.indexWhere((e) => e.id == entry);
+    final need = _feed.length - k;
+    if (k >= 0 && need > _limit) setState(() => _limit = need + 5);
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final p = _scroll.position;
+    final left = p.maxScrollExtent - p.pixels;
+    _atEnd = left < 60;
+    if ((left > 400) != _far) setState(() => _far = left > 400);
+    _afterFrame();
+  }
+
+  var _checking = false;
+  void _afterFrame() {
+    if (_checking) return;
+    _checking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checking = false;
+      if (mounted) _markVisible();
+    });
+  }
+
+  RenderBox? _boxOf(GlobalKey? k) {
+    final b = k?.currentContext?.findRenderObject();
+    return b is RenderBox && b.attached && b.hasSize ? b : null;
+  }
+
+  /// مكان البطاقة من أعلى المعروض.
+  double? _topOf(String entry) {
+    final view = _boxOf(_view);
+    final b = _boxOf(_keys[entry]);
+    if (view == null || b == null) return null;
+    return b.localToGlobal(Offset.zero, ancestor: view).dy;
+  }
+
+  /// البطاقة اللي طلعت قدامك (نصها أو 72 نقطة منها) انقرت. ما نحسبها والصفحة
+  /// وراء صفحة ثانية، أو في تبويب ثاني، أو التطبيق بالخلفية.
+  void _markVisible() {
+    final app = WidgetsBinding.instance.lifecycleState;
+    if (!_ready ||
+        (app != null && app != AppLifecycleState.resumed) ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
+    final view = _boxOf(_view);
+    if (view == null) return;
+    final meta = ref.read(appDataProvider).meta;
+    final r = ReadState.of(meta, widget.groupId);
+    final read = <FeedEntry>[];
+    bool? above;
+    for (final e in _feed) {
+      if (r.unreadIn(e, _me) == 0) continue;
+      final top = _topOf(e.id);
+      // ما انرسمت: من الأقدم المخفي فوق.
+      above ??= top == null || top < 0;
+      if (top == null) continue;
+      final h = _boxOf(_keys[e.id])!.size.height;
+      final shown =
+          (top + h).clamp(0, view.size.height) - top.clamp(0, view.size.height);
+      if (shown >= (h / 2).clamp(0, 72)) read.add(e);
+    }
+    if ((above ?? false) != _newAbove) {
+      setState(() => _newAbove = above ?? false);
+    }
+    if (read.isNotEmpty) {
+      unawaited(markRead(_data, meta, widget.groupId, _feed, read, _me));
+    }
+  }
+
+  /// وصل شي جديد: لو أنت تحت ينزل معك، ولو تقرأ فوق ما يتحرك اللي قدامك.
+  void _onSnap() {
+    if (!_ready || !_scroll.hasClients) return;
+    if (_atEnd) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _toEnd();
+      });
+      return;
+    }
+    (String, double)? hold;
+    for (final e in _feed) {
+      final top = _topOf(e.id);
+      if (top != null && top > -40) {
+        hold = (e.id, top);
+        break;
+      }
+    }
+    if (hold == null) return;
+    final (id, was) = hold;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final now = _topOf(id);
+      // البطاقة نفسها نزلت لأن فيها جديد: نبقى مكاننا.
+      if (now == null || (now - was).abs() < 1 || _feed.lastOrNull?.id == id) {
+        return;
+      }
+      final p = _scroll.position;
+      _scroll.jumpTo((p.pixels + now - was).clamp(0, p.maxScrollExtent));
+    });
+  }
+
+  /// «↓ 3 جديدة»: ينزل لأول شي فاتك.
+  Future<void> _toNew() async {
+    final e = _firstUnread();
+    if (e == null) {
+      if (_scroll.hasClients) {
+        await _scroll.animateTo(
+          _scroll.position.maxScrollExtent,
+          duration: _move,
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
+    setState(() => _newFrom = e.id);
+    _reveal(e.id);
+    await WidgetsBinding.instance.endOfFrame;
+    final ctx = _divider.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(ctx, alignment: .02, duration: _move);
+    }
+  }
+
+  Duration get _move => MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 250);
+
   /// ينزل للبطاقة ويلمّعها. الطلب لبطاقة الطلبات، والغرض لبطاقة قائمته،
   /// والتعليق لبطاقته.
   Future<void> _focus(String id) async {
     if (!mounted) return;
     final snap = ref.read(groupsProvider).snap;
-    final group = snap.group(widget.groupId);
     var it = snap.items.where((x) => x.id == id).firstOrNull;
-    if (group == null || it == null) return;
+    if (snap.group(widget.groupId) == null || it == null) return;
     final comment = it.kind == SharedKind.comment;
     if (comment) {
       final on = it.payload['on'];
@@ -440,27 +612,19 @@ class _GroupPageState extends ConsumerState<GroupPage> {
       }
       setState(() => _focusReq = it!.id);
     }
-    final entries = _feed(snap, group, ref.read(todayProvider));
-    final target = entries.where((e) => e.ids.contains(it!.id)).firstOrNull?.id;
-    if (target == null || !_scroll.hasClients) return;
-    _scroll.jumpTo(0);
+    _feed = _entries();
+    final target = _feed.where((e) => e.ids.contains(it!.id)).firstOrNull?.id;
+    if (target == null) return;
+    _reveal(target);
     await WidgetsBinding.instance.endOfFrame;
-    for (var k = 0; k < 40 && mounted; k++) {
-      final ctx = _keys[target]?.currentContext;
-      if (ctx != null && ctx.mounted) {
-        await Scrollable.ensureVisible(
-          ctx,
-          alignment: .2,
-          duration: const Duration(milliseconds: 250),
-        );
-        break;
-      }
-      final pos = _scroll.position;
-      if (pos.pixels >= pos.maxScrollExtent) break;
-      _scroll.jumpTo(
-        (pos.pixels + pos.viewportDimension * .8).clamp(0, pos.maxScrollExtent),
+    if (!mounted) return;
+    final ctx = _keys[target]?.currentContext;
+    if (ctx != null && ctx.mounted) {
+      await Scrollable.ensureVisible(
+        ctx,
+        alignment: .5,
+        duration: _ready ? _move : Duration.zero,
       );
-      await WidgetsBinding.instance.endOfFrame;
     }
     if (!mounted) return;
     setState(() => _flash = target);
@@ -474,8 +638,18 @@ class _GroupPageState extends ConsumerState<GroupPage> {
   Widget build(BuildContext context) {
     final c = context.c;
     final st = ref.watch(groupsProvider);
-    // وصل جديد وأنت فاتحها: انحسب مقروء.
-    ref.listen(groupsProvider, (_, _) => _markSeen());
+    ref.listen(groupsProvider, (_, _) => _onSnap());
+    final read = ref.watch(
+      appDataProvider.select(
+        (d) => (
+          d.meta[groupSeenKey(widget.groupId)],
+          d.meta[groupReadKey(widget.groupId)],
+        ),
+      ),
+    );
+    // رجعت للصفحة أو للتبويب: نحسب اللي قدامك مقروء.
+    ModalRoute.of(context);
+    TickerMode.valuesOf(context);
     final snap = st.snap;
     final group = snap.groups.where((g) => g.id == widget.groupId).firstOrNull;
     if (group == null) {
@@ -490,7 +664,21 @@ class _GroupPageState extends ConsumerState<GroupPage> {
     }
     final me = ref.watch(groupsRemoteProvider)?.myId;
     final today = ref.watch(todayProvider);
-    final entries = _feed(snap, group, today);
+    _feed = feedOf(snap, group.id, today);
+    if (!_started) {
+      _started = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+    } else {
+      _afterFrame();
+    }
+    final entries = _feed.length > _limit
+        ? _feed.sublist(_feed.length - _limit)
+        : _feed;
+    final state = ReadState.of({
+      groupSeenKey(group.id): ?read.$1,
+      groupReadKey(group.id): ?read.$2,
+    }, group.id);
+    final unread = _feed.fold(0, (n, e) => n + state.unreadIn(e, me));
     final pending = ref.read(groupsProvider.notifier).pending(group.id);
     final names = [
       for (final m in group.members) m.userId == me ? 'أنت' : m.name,
@@ -530,17 +718,32 @@ class _GroupPageState extends ConsumerState<GroupPage> {
           PopupMenuButton<String>(
             tooltip: 'خيارات',
             onSelected: (v) => switch (v) {
+              'read' => markGroupsRead(context, ref, [group]),
               'edit' => pushPage(context, GroupSetupPage(group: group)),
               'info' => pushPage(context, GroupInfoPage(groupId: group.id)),
               'notify' => showGroupNotifySheet(context, ref, group),
               'leave' => _leave(context, group),
               _ => null,
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'info', child: Text('معلومات المجموعة')),
-              PopupMenuItem(value: 'notify', child: Text('الإشعارات والحجب')),
-              PopupMenuItem(value: 'edit', child: Text('وش تتشاركون؟')),
-              PopupMenuItem(value: 'leave', child: Text('اطلع من المجموعة')),
+            itemBuilder: (_) => [
+              if (unread > 0)
+                const PopupMenuItem(
+                  value: 'read',
+                  child: Text('تحديد الكل كمقروء'),
+                ),
+              const PopupMenuItem(
+                value: 'info',
+                child: Text('معلومات المجموعة'),
+              ),
+              const PopupMenuItem(
+                value: 'notify',
+                child: Text('الإشعارات والحجب'),
+              ),
+              const PopupMenuItem(value: 'edit', child: Text('وش تتشاركون؟')),
+              const PopupMenuItem(
+                value: 'leave',
+                child: Text('اطلع من المجموعة'),
+              ),
             ],
           ),
         ],
@@ -553,118 +756,136 @@ class _GroupPageState extends ConsumerState<GroupPage> {
           onPressed: () => showShareActions(context, ref, group),
         ),
       ),
-      body: RefreshIndicator(
-        onRefresh: () => ref.read(groupsProvider.notifier).refresh(),
-        child: ListView.builder(
-          controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-          itemCount: entries.length + 1,
-          itemBuilder: (_, k) {
-            if (k == 0) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (st.error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: NoteLine(st.error!, color: c.amber),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (st.error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: NoteLine(st.error!, color: c.amber),
+            ),
+          _Shortcuts(
+            group: group,
+            snap: snap,
+            today: today,
+            pending: pending.length,
+            pendingOpen: _pendingOpen,
+            onPending: () => setState(() => _pendingOpen = !_pendingOpen),
+          ),
+          if (_pendingOpen && pending.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .36,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: _PendingCard(
+                  items: pending,
+                  group: group,
+                  snap: snap,
+                  onOpen: (id) {
+                    setState(() => _pendingOpen = false);
+                    _focus(id);
+                  },
+                ),
+              ),
+            ),
+          Divider(height: 1, color: c.line),
+          Expanded(
+            child: Stack(
+              key: _view,
+              children: [
+                Positioned.fill(
+                  child: RefreshIndicator(
+                    onRefresh: () =>
+                        ref.read(groupsProvider.notifier).refresh(),
+                    child: NotificationListener<ScrollMetricsNotification>(
+                      // صورة حمّلت أو بطاقة كبرت وأنت تحت: تبقى تحت.
+                      onNotification: (n) {
+                        if (_ready && _atEnd && n.metrics.extentAfter > 0) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && _atEnd) _toEnd();
+                          });
+                        }
+                        return false;
+                      },
+                      child: Opacity(
+                        opacity: _ready ? 1 : 0,
+                        child: SingleChildScrollView(
+                          controller: _scroll,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_feed.length > entries.length)
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => _limit += _page),
+                                  child: const Text('عرض الأقدم'),
+                                ),
+                              if (entries.isEmpty) const _EmptyGroup(),
+                              for (final e in entries) ...[
+                                if (e.id == _newFrom)
+                                  _NewDivider(key: _divider),
+                                _card(e, group, snap, me),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  if (pending.isNotEmpty)
-                    _PendingCard(
-                      items: pending,
-                      group: group,
-                      snap: snap,
-                      onOpen: _focus,
-                    ),
-                  if (entries.isEmpty) const _EmptyGroup(),
-                ],
-              );
-            }
-            final e = entries[k - 1];
-            final key = _keys.putIfAbsent(e.id, GlobalKey.new);
-            if (e.item.kind == SharedKind.request) {
-              return Padding(
-                key: key,
-                padding: const EdgeInsets.only(bottom: 16),
-                child: _Glow(
-                  on: _flash == e.id,
-                  child: _RequestsCard(
-                    group: group,
-                    snap: snap,
-                    me: me,
-                    focus: _focusReq,
                   ),
                 ),
-              );
-            }
-            return _Bubble(
-              key: key,
-              item: e.item,
-              ids: e.ids,
-              by: e.last?.by,
-              at: e.last?.at,
-              group: group,
-              mine: (e.last ?? e.item).by == me,
-              highlight: _flash == e.id,
-              comments: _commentsOn(snap, e.ids),
-              child: e.list != null
-                  ? _ListCard(list: e.list!)
-                  : cardFor(e.item, group, snap, me),
-            );
-          },
-        ),
+                if (_ready && (unread > 0 || _far))
+                  PositionedDirectional(
+                    end: 16,
+                    bottom: 12,
+                    child: _JumpButton(
+                      count: unread,
+                      up: unread > 0 && _newAbove,
+                      onTap: _toNew,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  /// البطاقات، الأحدث فوق. الطلبات كلها بطاقة وحدة، وكل قائمة بطاقة.
-  List<_Entry> _feed(GroupsSnapshot snap, Group g, Day today) {
-    final out = <_Entry>[];
-    final reqs = snap.of(g.id, SharedKind.request);
-    if (reqs.isNotEmpty) {
-      final last = reqs.reduce((a, b) => b.at.isAfter(a.at) ? b : a);
-      out.add(_Entry('requests', last.at, last, {for (final r in reqs) r.id}));
-    }
-    final shop = snap.of(g.id, SharedKind.shop);
-    for (final l in groupListsOf(snap, g.id, today)) {
-      final mine = [
-        for (final i in shop)
-          if (listIdOf(i, snap) == l.id) i,
-      ];
-      if (mine.isEmpty) continue;
-      // قائمة ما فيها شي باقي ولا انشرى اليوم وما لها بطاقة: تاريخ بس.
-      if (l.header == null && l.total == 0) continue;
-      final last = mine.reduce((a, b) => b.at.isAfter(a.at) ? b : a);
-      out.add(
-        _Entry(
-          'list:${l.id}',
-          last.at,
-          l.header ?? last,
-          {for (final i in mine) i.id},
-          list: l,
-          last: last,
+  Widget _card(FeedEntry e, Group group, GroupsSnapshot snap, String? me) {
+    final key = _keys.putIfAbsent(e.id, GlobalKey.new);
+    if (e.item.kind == SharedKind.request) {
+      return Padding(
+        key: key,
+        padding: const EdgeInsets.only(bottom: 16),
+        child: _Glow(
+          on: _flash == e.id,
+          child: _RequestsCard(
+            group: group,
+            snap: snap,
+            me: me,
+            focus: _focusReq,
+          ),
         ),
       );
     }
-    for (final i in snap.items) {
-      if (i.groupId != g.id) continue;
-      switch (i.kind) {
-        case SharedKind.comment ||
-            SharedKind.cheer ||
-            SharedKind.request ||
-            SharedKind.shop:
-          continue;
-        case SharedKind.challenge:
-          final ch = sharedChallengeOf(i, today);
-          // النتيجة تبقى أسبوع بعد ما يخلص.
-          if (ch == null || today.difference(ch.end) > 7) continue;
-          out.add(_Entry(i.id, i.at, i, {i.id}));
-        default:
-          out.add(_Entry(i.id, i.at, i, {i.id}));
-      }
-    }
-    return out..sort((a, b) => b.at.compareTo(a.at));
+    return _Bubble(
+      key: key,
+      item: e.item,
+      ids: e.ids,
+      by: e.last?.by,
+      at: e.last?.at,
+      group: group,
+      mine: (e.last ?? e.item).by == me,
+      highlight: _flash == e.id,
+      comments: _commentsOn(snap, e.ids),
+      child: e.list != null
+          ? _ListCard(list: e.list!)
+          : cardFor(e.item, group, snap, me),
+    );
   }
 
   Future<void> _leave(BuildContext context, Group group) async {
@@ -693,17 +914,195 @@ class _GroupPageState extends ConsumerState<GroupPage> {
   }
 }
 
-/// بطاقة في صفحة المجموعة، وكل العناصر اللي تنتمي لها.
-class _Entry {
-  const _Entry(this.id, this.at, this.item, this.ids, {this.list, this.last});
-  final String id;
-  final DateTime at;
-  final SharedItem item;
-  final Set<String> ids;
-  final GroupList? list;
+/// فاصل «الجديد»: تحته كل شي نزل بعد آخر مرة.
+class _NewDivider extends StatelessWidget {
+  const _NewDivider({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final line = Expanded(
+      child: Divider(height: 1, color: c.accent.withValues(alpha: .5)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          line,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'الجديد',
+              style: T.label.copyWith(
+                color: c.accent,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          line,
+        ],
+      ),
+    );
+  }
+}
 
-  /// آخر غرض انضاف في القائمة (مين ومتى).
-  final SharedItem? last;
+/// «↓ 3 جديدة»، أو سهم بس لو ما فيه جديد وأنت بعيد فوق.
+class _JumpButton extends StatelessWidget {
+  const _JumpButton({
+    required this.count,
+    required this.onTap,
+    this.up = false,
+  });
+  final int count;
+  final bool up;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final label = switch (count) {
+      0 => null,
+      1 => 'بطاقة جديدة',
+      2 => 'بطاقتين جديدتين',
+      _ => nums('$count جديدة'),
+    };
+    return Semantics(
+      button: true,
+      label: label ?? 'انزل لآخر شي',
+      excludeSemantics: true,
+      child: Material(
+        color: count > 0 ? c.accent : c.card,
+        elevation: 3,
+        shape: StadiumBorder(
+          side: count > 0 ? BorderSide.none : BorderSide(color: c.line),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  up ? Icons.arrow_upward : Icons.arrow_downward,
+                  size: 18,
+                  color: count > 0 ? c.onAccent : c.ink2,
+                ),
+                if (label != null) ...[
+                  const SizedBox(width: 6),
+                  Text(label, style: T.label.copyWith(color: c.onAccent)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ثابتة فوق البطاقات: «بانتظار ردّك»، ثم المقاضي والطلبات المفتوحة حسب
+/// أقسام المجموعة.
+class _Shortcuts extends ConsumerWidget {
+  const _Shortcuts({
+    required this.group,
+    required this.snap,
+    required this.today,
+    required this.pending,
+    required this.pendingOpen,
+    required this.onPending,
+  });
+  final Group group;
+  final GroupsSnapshot snap;
+  final Day today;
+  final int pending;
+  final bool pendingOpen;
+  final VoidCallback onPending;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final lists = groupListsOf(snap, group.id, today);
+    // «المقاضي»، ولو ما عندهم فأول قائمة فيها باقي.
+    final list =
+        lists
+            .where((l) => l.id == mainListId && l.left.isNotEmpty)
+            .firstOrNull ??
+        lists.where((l) => l.left.isNotEmpty).firstOrNull;
+    final open = snap
+        .of(group.id, SharedKind.request)
+        .where((i) => !i.done)
+        .length;
+    Widget chip(
+      String label, {
+      IconData? icon,
+      required VoidCallback onTap,
+      bool warn = false,
+    }) => Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: Material(
+        color: warn ? c.nowSoft : c.card,
+        shape: StadiumBorder(
+          side: BorderSide(color: warn ? c.now.withValues(alpha: .3) : c.line),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                if (icon != null && !warn) ...[
+                  Icon(icon, size: 18, color: c.accent),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  nums(label),
+                  style: T.label.copyWith(
+                    color: warn ? c.now : c.ink,
+                    fontWeight: warn ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                if (icon != null && warn) ...[
+                  const SizedBox(width: 4),
+                  Icon(icon, size: 18, color: c.now),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final chips = [
+      if (pending > 0)
+        chip(
+          'بانتظار ردّك · $pending',
+          icon: pendingOpen ? Icons.expand_less : Icons.expand_more,
+          warn: true,
+          onTap: onPending,
+        ),
+      if (group.has(GroupFeature.shop) && list != null)
+        chip(
+          '${list.name} · ${list.left.length}',
+          icon: Icons.shopping_cart_outlined,
+          onTap: () => openGroupList(context, group.id, list.id),
+        ),
+      if (group.has(GroupFeature.request) && open > 0)
+        chip(
+          'الطلبات المفتوحة · $open',
+          icon: Icons.checklist_rtl,
+          onTap: () => pushPage(context, RequestsPage(groupId: group.id)),
+        ),
+    ];
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 8, 10),
+      child: Row(children: chips),
+    );
+  }
 }
 
 /// التعليقات على أي عنصر من [on] (القائمة: على أي غرض فيها).
@@ -862,8 +1261,7 @@ class _PendingCard extends ConsumerWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
       decoration: BoxDecoration(
         color: c.nowSoft,
         borderRadius: BorderRadius.circular(R.lg),
@@ -871,13 +1269,7 @@ class _PendingCard extends ConsumerWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            nums('بانتظار ردّك · ${items.length}'),
-            style: T.label.copyWith(color: c.now, fontWeight: FontWeight.w700),
-          ),
-          for (final i in items) row(i),
-        ],
+        children: [for (final i in items) row(i)],
       ),
     );
   }

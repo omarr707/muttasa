@@ -128,9 +128,10 @@ class _ShellState extends ConsumerState<_Shell> {
     final snap = ref.watch(groupsProvider.select((s) => s.snap));
     final meta = ref.watch(appDataProvider.select((d) => d.meta));
     final me = ref.watch(groupsRemoteProvider)?.myId;
+    final today = ref.watch(todayProvider);
     var unread = 0;
     for (final g in snap.groups) {
-      unread += unreadOf(snap, g.id, me, meta);
+      unread += unreadOf(snap, g, me, meta, today);
     }
     return Scaffold(
       body: shell,

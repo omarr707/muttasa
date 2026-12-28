@@ -896,6 +896,9 @@ const groupNameKey = 'grp.me';
 /// آخر مرة فتحت المجموعة (عشان عدد الجديد مثل الواتساب).
 String groupSeenKey(String groupId) => 'grp.seen.$groupId';
 
+/// بطاقات انقرت بعد آخر [groupSeenKey]: {رقم البطاقة: وقت آخر شي شفته فيها}.
+String groupReadKey(String groupId) => 'grp.read.$groupId';
+
 /// طلب عليك وله يوم: مفتاحه في يومك (+ رقم الطلب).
 const groupRequestPrefix = 'grp.req.';
 

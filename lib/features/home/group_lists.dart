@@ -62,6 +62,9 @@ class GroupList {
       : nums('${left.length} باقية من $total');
 }
 
+/// ترتيب الغرض في قائمة انتشرت دفعة وحدة.
+int _seqOf(SharedItem i) => (i.payload['s'] as num?)?.toInt() ?? 0;
+
 /// قوائم المجموعة. الأساسية تطلع لو فيها أغراض من قبل.
 List<GroupList> groupListsOf(GroupsSnapshot s, String groupId, Day today) {
   final all = s.of(groupId, SharedKind.shop);
@@ -85,7 +88,18 @@ List<GroupList> groupListsOf(GroupsSnapshot s, String groupId, Day today) {
   }
   GroupList build(String id, SharedItem? h) {
     final fin = DateTime.tryParse(finOf(h));
-    final mine = items[id] ?? const <SharedItem>[];
+    // قائمة انتشرت دفعة وحدة: السيرفر يعطيها نفس الوقت، فترتيبها من «s».
+    final got = items[id] ?? const <SharedItem>[];
+    final mine = [
+      for (final (_, i)
+          in got.indexed.toList()..sort((a, b) {
+            final t = b.$2.at.compareTo(a.$2.at);
+            if (t != 0) return t;
+            final (x, y) = (_seqOf(a.$2), _seqOf(b.$2));
+            return x != y ? x.compareTo(y) : a.$1.compareTo(b.$1);
+          }))
+        i,
+    ];
     DateTime? at = h?.at;
     for (final i in mine) {
       if (at == null || i.at.isAfter(at)) at = i.at;
@@ -798,6 +812,9 @@ class GroupListPage extends ConsumerStatefulWidget {
 class _GroupListPageState extends ConsumerState<GroupListPage> {
   var _tiles = false;
   var _showDone = true;
+
+  /// «ابدأ التسوّق»: التأشير بس، بدون الإضافة وطريقة العرض.
+  var _trip = false;
   String? _flash;
 
   GroupsController get _ctrl => ref.read(groupsProvider.notifier);
@@ -906,15 +923,36 @@ class _GroupListPageState extends ConsumerState<GroupListPage> {
                         _TotalLine(rows: _rowsOf(l.all)),
                         const SizedBox(height: 8),
                       ],
-                      PillButton(
-                        label: 'خلّصت التسوّق',
-                        icon: Icons.shopping_bag_outlined,
-                        soft: true,
-                        expand: true,
-                        onPressed: () => l.bought.isEmpty
-                            ? toast(context, 'أشّر على اللي اشتريته أول.')
-                            : showFinishTrip(context, ref, l, priced: priced),
-                      ),
+                      if (!_trip && l.bought.isEmpty)
+                        PillButton(
+                          label: 'ابدأ التسوّق',
+                          icon: Icons.shopping_cart_outlined,
+                          soft: true,
+                          expand: true,
+                          onPressed: () => l.left.isEmpty
+                              ? toast(context, 'أضف أغراض للقائمة أول.')
+                              : setState(() => _trip = true),
+                        )
+                      else
+                        PillButton(
+                          label: 'خلّصت التسوّق',
+                          icon: Icons.shopping_bag_outlined,
+                          soft: true,
+                          expand: true,
+                          onPressed: () async {
+                            if (l.bought.isEmpty) {
+                              toast(context, 'أشّر على اللي اشتريته أول.');
+                              return;
+                            }
+                            await showFinishTrip(
+                              context,
+                              ref,
+                              l,
+                              priced: priced,
+                            );
+                            if (mounted) setState(() => _trip = false);
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -927,44 +965,62 @@ class _GroupListPageState extends ConsumerState<GroupListPage> {
                 child: SharedBadge(group: g),
               ),
               const SizedBox(height: 10),
-              Segmented<bool>(
-                values: const [false, true],
-                labels: const ['قائمة سريعة', 'جدول أسعار'],
-                selected: priced,
-                // طريقة العرض لك أنت؛ الأغراض نفسها.
-                onChanged: (v) => ref
-                    .read(appDataProvider.notifier)
-                    .setMeta(key, v ? 'priced' : 'quick'),
-              ),
-              const SizedBox(height: 10),
-              _AddLine(hint: 'أضف غرض…', onAdd: _add),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: c.accent,
-                    padding: EdgeInsets.zero,
-                    textStyle: T.label.copyWith(fontSize: 13),
-                  ),
-                  onPressed: () => setState(() => _tiles = !_tiles),
-                  child: Text(
-                    _tiles
-                        ? 'أخفِ الاقتراحات'
-                        : 'اقتراحات من اللي تشترونه دايمًا',
+              if (_trip)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'أشّر على كل غرض تشتريه.',
+                        style: T.body.copyWith(color: c.ink2),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: c.accent),
+                      onPressed: () => setState(() => _trip = false),
+                      child: const Text('أضف أغراض'),
+                    ),
+                  ],
+                )
+              else ...[
+                Segmented<bool>(
+                  values: const [false, true],
+                  labels: const ['قائمة سريعة', 'جدول أسعار'],
+                  selected: priced,
+                  // طريقة العرض لك أنت؛ الأغراض نفسها.
+                  onChanged: (v) => ref
+                      .read(appDataProvider.notifier)
+                      .setMeta(key, v ? 'priced' : 'quick'),
+                ),
+                const SizedBox(height: 10),
+                _AddLine(hint: 'أضف غرض…', onAdd: _add),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.accent,
+                      padding: EdgeInsets.zero,
+                      textStyle: T.label.copyWith(fontSize: 13),
+                    ),
+                    onPressed: () => setState(() => _tiles = !_tiles),
+                    child: Text(
+                      _tiles
+                          ? 'أخفِ الاقتراحات'
+                          : 'اقتراحات من اللي تشترونه دايمًا',
+                    ),
                   ),
                 ),
-              ),
-              if (_tiles)
-                _ShopTiles(
-                  usual: usualShop(st.snap, widget.groupId),
-                  has: (t) => l.left.any((i) => i.text == t),
-                  onAdd: _add,
-                  onRemove: (t) {
-                    for (final i in l.left) {
-                      if (i.text == t) unawaited(_ctrl.delete(i));
-                    }
-                  },
-                ),
+                if (_tiles)
+                  _ShopTiles(
+                    usual: usualShop(st.snap, widget.groupId),
+                    has: (t) => l.left.any((i) => i.text == t),
+                    onAdd: _add,
+                    onRemove: (t) {
+                      for (final i in l.left) {
+                        if (i.text == t) unawaited(_ctrl.delete(i));
+                      }
+                    },
+                  ),
+              ],
               SectionTitle(nums('الباقي (${l.left.length})')),
               if (l.left.isEmpty)
                 Padding(
@@ -1541,17 +1597,13 @@ class _FinishSheetState extends State<_FinishSheet> {
 
 // -- قائمة جديدة --------------------------------------------------------------
 
-/// «أضف قائمة»: قائمة موجودة، أو سريعة، أو جدول أسعار.
+/// «أضف قائمة»: سريعة، أو جدول أسعار، أو قائمة جاهزة عندك تشاركها.
+/// إضافة الأغراض على قائمة منشورة مكانها داخل القائمة نفسها.
 Future<void> showNewListSheet(
   BuildContext context,
   WidgetRef ref,
   Group g,
 ) async {
-  final lists = groupListsOf(
-    ref.read(groupsProvider).snap,
-    g.id,
-    ref.read(todayProvider),
-  );
   final pick = await showAppSheet<String>(
     context: context,
     useRootNavigator: true,
@@ -1576,24 +1628,20 @@ Future<void> showNewListSheet(
               sub: 'الكمية وسعر الوحدة والمجموع',
               onTap: () => Navigator.pop(ctx, 'priced'),
             ),
-            if (lists.isNotEmpty) ...[
-              const FieldLabel('أو أضف على قائمة موجودة'),
-              for (final l in lists)
-                _AddRow(
-                  icon: Icons.playlist_add,
-                  title: l.name,
-                  sub: l.status,
-                  onTap: () => Navigator.pop(ctx, 'l:${l.id}'),
-                ),
-            ],
+            _AddRow(
+              icon: Icons.ios_share,
+              title: 'شارك قائمة موجودة',
+              sub: 'من قوائمك الجاهزة في «حقيبتي»',
+              onTap: () => Navigator.pop(ctx, 'share'),
+            ),
           ],
         ),
       ),
     ),
   );
   if (pick == null || !context.mounted) return;
-  if (pick.startsWith('l:')) {
-    openGroupList(context, g.id, pick.substring(2));
+  if (pick == 'share') {
+    await pickMyListToShare(context, ref, g);
   } else {
     pushPage(context, NewListPage(groupId: g.id, priced: pick == 'priced'));
   }
@@ -1734,24 +1782,15 @@ class _NewListPageState extends ConsumerState<NewListPage> {
   }
 
   Future<void> _publish() async {
-    final ctrl = ref.read(groupsProvider.notifier);
     final name = _name.text.trim();
-    final id = await ctrl.add(widget.groupId, SharedKind.shop, {
-      'list': 'own',
-      'text': name.isEmpty ? 'قائمة جديدة' : name,
-      'view': _priced ? 'priced' : 'quick',
-    });
+    final id = await publishList(
+      ref.read(groupsProvider.notifier),
+      widget.groupId,
+      name: name.isEmpty ? 'قائمة جديدة' : name,
+      priced: _priced,
+      items: [for (final i in _items) (i.text, i.qty, i.price)],
+    );
     if (id == null) return;
-    // الأحدث يطلع فوق: نرسلها بالعكس عشان تبقى بترتيبك.
-    await ctrl.addMany(widget.groupId, SharedKind.shop, [
-      for (final i in _items.reversed)
-        {
-          'text': i.text,
-          'l': id,
-          if (i.qty > 1) 'q': i.qty,
-          if (i.price != null) 'p': i.price,
-        },
-    ]);
     await _data.deleteMeta(_draftKey(widget.groupId));
     if (!mounted) return;
     final nav = Navigator.of(context)..pop();
