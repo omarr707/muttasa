@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/core/form_sheet.dart' show SaveBar;
+import 'package:muttasa/features/day/hours.dart' show FoldGap;
 import 'package:muttasa/app.dart';
 import 'package:muttasa/features/day/notification_open.dart';
 import 'package:muttasa/features/settings/people_bulk.dart';
@@ -1999,7 +2000,9 @@ void main() {
     expect(after.meta['sudden.once.${visit.first.id}'], '1');
   });
 
-  testWidgets('سهرة: زواج لين 3 الفجر، النوم بعده', (tester) async {
+  testWidgets('سهرة: زواج لين 3 الفجر، النوم كما هو لين «أخّر نوم الليلة»', (
+    tester,
+  ) async {
     final d = sample();
     await pumpApp(
       tester,
@@ -2022,13 +2025,70 @@ void main() {
     await tester.pumpAndSettle();
     final ctx = tester.element(find.byType(MaterialApp).first);
     final container = ProviderScope.containerOf(ctx);
-    final plan = container.read(dayPlanProvider(const Day(2026, 11, 26)));
+    const thu = Day(2026, 11, 26);
+    final before = container.read(dayPlanProvider(thu)).bedtime;
+    // قبل الاختيار: وقت النوم المعروض ما يتغيّر، ويطلع تنبيه تعارض.
+    expect(before, lessThan(minutesPerDay));
+    expect(container.read(engineProvider).lateConflictOn(thu), isNotNull);
+    await shot(tester, 'late_conflict');
+    expect(find.text('أخّر نوم الليلة'), findsOneWidget);
+    expect(find.textContaining('«زواج خالد» تنتهي'), findsOneWidget);
+    await shot(tester, 'late_conflict');
+    await tester.tap(find.text('أخّر نوم الليلة'));
+    await tester.pumpAndSettle();
+    final plan = container.read(dayPlanProvider(thu));
     expect(plan.bedtime, greaterThanOrEqualTo(minutesPerDay + 3 * 60 + 15));
     final next = container.read(dayPlanProvider(const Day(2026, 11, 27)));
     expect(next.items.any((i) => i.key == 'late#tail'), isTrue);
     // 11:30 م وهو في الزواج: ما ندخل وضع النوم.
     expect(find.text('زواج خالد'), findsWidgets);
+    await tester.ensureVisible(find.text('رجّع نومي', skipOffstage: false));
+    await tester.pumpAndSettle();
+    expect(find.text('رجّع نومي'), findsOneWidget);
     await shot(tester, 'late_wedding');
+    await tester.tap(find.text('رجّع نومي'));
+    await tester.pumpAndSettle();
+    expect(container.read(dayPlanProvider(thu)).bedtime, before);
+    expect(find.text('أخّر نوم الليلة', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('فترة فارغة: «أضف» يفتح النموذج بوقتها، والساعة بساعتها', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final container = ProviderScope.containerOf(ctx);
+    final now = container.read(nowMinuteProvider);
+    final add = find.text('+ أضف').hitTestable();
+    await tester.scrollUntilVisible(
+      add,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    final gap = tester.widget<FoldGap>(
+      find.ancestor(of: add.first, matching: find.byType(FoldGap)),
+    );
+    await tester.tap(add.first);
+    await tester.pumpAndSettle();
+    expect(find.text('أضف في هذا الوقت'), findsOneWidget);
+    // فراغ بدأ قبل الحين: يبدأ من الحين (مقرّب لخمس دقايق)، مو وقت فات.
+    final from = gap.from < now ? ((now + 4) ~/ 5) * 5 : gap.from;
+    expect(
+      find.textContaining(
+        nums(
+          '${fmtDayLong(container.read(todayProvider))} · ${fmtRange(from, gap.to % minutesPerDay)}',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await shot(tester, 'gap_add');
   });
 
   testWidgets('التحديات: المشي من سجلاتك، إنجازاتنا، وتحدي جديد', (

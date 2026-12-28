@@ -196,8 +196,8 @@ String? lateNote(ScheduleEngine engine, int start, int duration) {
   final end = start + duration;
   if (start < 12 * 60 || end <= engine.bedtime) return null;
   return 'تنتهي ${fmtTime(end % minutesPerDay)}، بعد وقت نومك المخطط '
-      '(${fmtTime(engine.bedtime % minutesPerDay)}). خطة نومك نفسها ما تتغيّر، '
-      'وليلتها بس يبان نومك بعدها${end >= minutesPerDay ? '، وصحيانك بكرة يتأخر قبل دوامك' : ''}.';
+      '(${fmtTime(engine.bedtime % minutesPerDay)}). نومك يبقى كما هو، '
+      'ويطلع لك في يومي تنبيه تعارض فيه «أخّر نوم الليلة».';
 }
 
 /// بطاقة مناسبة في يومي (مو «تجهّز» ولا «هنّئ»).

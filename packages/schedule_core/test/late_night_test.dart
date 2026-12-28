@@ -18,15 +18,26 @@ OneOff _event(Day d, int start, int dur, {String title = 'زواج'}) => OneOff(
   duration: dur,
 );
 
+/// [late]: اخترت «أخّر نوم الليلة» يوم [lateOn].
 ScheduleEngine _engine({
   List<OneOff> oneOffs = const [],
   ContactsConfig contacts = const ContactsConfig(),
+  bool late = true,
+  Day lateOn = thu,
 }) => ScheduleEngine(
   input(
     rules: [...basicRules, rule('work', morningWork())],
     oneOffs: oneOffs,
     contacts: contacts,
     today: thu,
+    overrides: {
+      if (late)
+        recordKey(lateOn, lateNightKey): DayOverride(
+          date: lateOn,
+          itemKey: lateNightKey,
+          start: 0,
+        ),
+    },
   ),
 );
 
@@ -46,6 +57,16 @@ void main() {
     expect(e.day(thu).bedtime, 1350);
     expect(e.day(fri).wake, 270);
     expect(e.lateNightOn(thu), isNull);
+  });
+
+  test('مناسبة لين 3 الفجر بدون «أخّر نوم الليلة»: النوم كما هو وتنبيه', () {
+    final e = _engine(oneOffs: [_event(thu, 21 * 60, 6 * 60)], late: false);
+    expect(e.day(thu).bedtime, 1350);
+    expect(e.day(fri).wake, 270);
+    expect(e.lateNightOn(thu), isNull);
+    final cf = e.lateConflictOn(thu)!;
+    expect(cf.end, minutesPerDay + 3 * 60);
+    expect(cf.title, 'زواج');
   });
 
   test('مناسبة لين 3 الفجر: النوم بعدها، والصحيان يتأخّر', () {
@@ -85,7 +106,7 @@ void main() {
   });
 
   test('سهرة قبل يوم دوام: الصحيان ما يتعدّى الدوام', () {
-    final e = _engine(oneOffs: [_event(sat, 21 * 60, 5 * 60)]);
+    final e = _engine(oneOffs: [_event(sat, 21 * 60, 5 * 60)], lateOn: sat);
     final s = e.day(sun);
     expect(s.wake, greaterThan(270));
     expect(s.wake, lessThanOrEqualTo(450 - 45));

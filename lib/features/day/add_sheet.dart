@@ -859,12 +859,28 @@ class _AddFormState extends ConsumerState<_AddForm> {
             _ => 'اتصل بـ${p!.name}',
           }
         : _title.text.trim();
+    // جلسة أو مهمة بدون وقت لليوم: أول فراغ من الحين، مو وقت فات.
+    int? at = timed ? _start : null;
+    final today = ref.read(todayProvider);
+    if (!timed &&
+        _date == today &&
+        (isHabit || widget.kind == OneOffKind.task)) {
+      at = firstFreeAfter(
+        ref.read(dayPlanProvider(today)),
+        _duration,
+        ref.read(nowMinuteProvider),
+      );
+      if (at == null && isHabit) {
+        toast(context, 'ما بقى وقت فاضي يكفيها اليوم. اختر وقت أو يوم ثاني');
+        return;
+      }
+    }
     final o = OneOff(
       id: newId(),
       kind: widget.kind,
       title: title,
       date: _date,
-      start: timed ? _start : null,
+      start: at,
       duration: _duration,
       window: _window,
       habitKey: _habit?.key,

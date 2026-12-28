@@ -685,6 +685,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
+                                  LateNightBanner(date: date, top: false),
                                   SleepBanner(
                                     fallback: FriendLine(
                                       plan: plan,
@@ -2038,6 +2039,8 @@ class _Banners extends ConsumerWidget {
         ),
       );
     }
+    // اليوم يطلع فوق ثابت (تحت سطر «الحين»)، الأيام الثانية هنا.
+    if (date != today) banners.add(LateNightBanner(date: date));
     if (date == today) {
       final y = ref.watch(dayPlanProvider(today.prev));
       final missed = y.items
@@ -2530,4 +2533,62 @@ class _TopIcon extends StatelessWidget {
       child: SizedBox(width: 34, height: 40, child: Center(child: icon)),
     ),
   );
+}
+
+/// سهرة تعدّي وقت نومك: نومك المعروض يبقى كما هو، وتختار أنت «أخّر نوم
+/// الليلة». بعد الاختيار تقدر ترجّع نومك المخطط.
+class LateNightBanner extends ConsumerWidget {
+  const LateNightBanner({super.key, required this.date, this.top = true});
+  final Day date;
+
+  /// مسافة فوق مثل باقي التنبيهات (لا في الشريط الثابت).
+  final bool top;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final engine = ref.watch(engineProvider);
+    final late = engine.lateConflictOn(date);
+    final data = ref.read(appDataProvider.notifier);
+    Widget wrap(Widget w) =>
+        top ? w : Padding(padding: const EdgeInsets.only(bottom: 6), child: w);
+    if (late != null) {
+      return wrap(
+        _Banner(
+          icon: Icons.nights_stay_outlined,
+          title: nums(
+            '«${late.title}» تنتهي ${fmtTime(late.end % minutesPerDay)}، بعد وقت نومك',
+          ),
+          body: nums(
+            'نومك المخطط ${fmtTime(engine.bedtimeOn(date) % minutesPerDay)} يبقى كما هو. لو بتسهر، أخّر نوم الليلة.',
+          ),
+          action: 'أخّر نوم الليلة',
+          onTap: () => data.setOverride(
+            DayOverride(
+              date: date,
+              itemKey: lateNightKey,
+              start: ref.read(nowMinuteProvider),
+            ),
+          ),
+        ),
+      );
+    }
+    final opted = ref.watch(
+      appDataProvider.select(
+        (d) => d.overrides[recordKey(date, lateNightKey)] != null,
+      ),
+    );
+    final applied = opted ? engine.lateNightOn(date) : null;
+    if (applied == null) return const SizedBox.shrink();
+    return wrap(
+      _Banner(
+        icon: Icons.nights_stay_outlined,
+        title: nums(
+          'أخّرت نوم الليلة لـ${fmtTime(applied.bed % minutesPerDay)}',
+        ),
+        body: 'بعد «${applied.title}». تقدر ترجّع نومك المخطط.',
+        action: 'رجّع نومي',
+        onTap: () => data.clearOverride(date, lateNightKey),
+      ),
+    );
+  }
 }
