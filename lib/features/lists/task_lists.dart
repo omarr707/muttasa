@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/pickers.dart';
 import '../../core/icons.dart';
 import '../../core/line_art.dart';
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
@@ -469,6 +470,14 @@ Future<void> _startList(
   if (context.mounted) await openTaskList(context, l.id);
 }
 
+String _iconLabel(String i) => switch (i) {
+  'bills' => 'فواتير',
+  'cart' => 'مقاضي',
+  'gift' => 'هدايا',
+  'check' => 'مهام',
+  _ => 'قائمة',
+};
+
 Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
   final ctrl = TextEditingController();
   var icon = 'list';
@@ -490,25 +499,38 @@ Future<void> createTaskList(BuildContext context, WidgetRef ref) async {
               hintText: 'مثلًا: يوم الراتب، مقاضي البيت',
             ),
           ),
-          const FieldLabel('الرمز'),
-          ChoiceChips<String>(
-            values: const ['list', 'bills', 'cart', 'gift', 'check'],
-            label: (i) => switch (i) {
-              'bills' => 'فواتير',
-              'cart' => 'مقاضي',
-              'gift' => 'هدايا',
-              'check' => 'مهام',
-              _ => 'قائمة',
-            },
-            selected: (i) => i == icon,
-            onSelected: (i) => set(() => icon = i),
-          ),
-          const FieldLabel('التكرار'),
-          ChoiceChips<ListRepeat>(
-            values: ListRepeat.values,
-            label: (r) => r.label,
-            selected: (r) => r == repeat,
-            onSelected: (r) => set(() => repeat = r),
+          const SizedBox(height: 12),
+          SettingGroup(
+            children: [
+              SettingRow(
+                label: 'الرمز',
+                value: _iconLabel(icon),
+                onTap: () async {
+                  final i = await pickOne<String>(
+                    ctx,
+                    title: 'الرمز',
+                    values: const ['list', 'bills', 'cart', 'gift', 'check'],
+                    label: _iconLabel,
+                    selected: icon,
+                  );
+                  if (i != null) set(() => icon = i);
+                },
+              ),
+              SettingRow(
+                label: 'التكرار',
+                value: repeat.label,
+                onTap: () async {
+                  final r = await pickOne<ListRepeat>(
+                    ctx,
+                    title: 'التكرار',
+                    values: ListRepeat.values,
+                    label: (r) => r.label,
+                    selected: repeat,
+                  );
+                  if (r != null) set(() => repeat = r);
+                },
+              ),
+            ],
           ),
         ],
       ),
@@ -724,12 +746,24 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                 decoration: const InputDecoration(labelText: 'الاسم'),
               ),
             if (!_l.isMisc) ...[
-              const FieldLabel('التكرار'),
-              ChoiceChips<ListRepeat>(
-                values: ListRepeat.values,
-                label: (r) => r.label,
-                selected: (r) => r == repeat,
-                onSelected: (r) => set(() => repeat = r),
+              const SizedBox(height: 12),
+              SettingGroup(
+                children: [
+                  SettingRow(
+                    label: 'التكرار',
+                    value: repeat.label,
+                    onTap: () async {
+                      final r = await pickOne<ListRepeat>(
+                        ctx,
+                        title: 'التكرار',
+                        values: ListRepeat.values,
+                        label: (r) => r.label,
+                        selected: repeat,
+                      );
+                      if (r != null) set(() => repeat = r);
+                    },
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
               Text(

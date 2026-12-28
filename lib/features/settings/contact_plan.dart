@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:schedule_core/schedule_core.dart';
 
+import '../../core/setting_row.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 
@@ -104,12 +105,24 @@ class ContactPlanFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const FieldLabel('وش يكون لك؟'),
-        ChoiceChips<Relation>(
-          values: Relation.values,
-          label: (x) => x.chip,
-          selected: (x) => x == r,
-          onSelected: (x) => onChanged(applyRelation(p, x)),
+        const SizedBox(height: 12),
+        SettingGroup(
+          children: [
+            SettingRow(
+              label: 'وش يكون لك؟',
+              value: r.chip,
+              onTap: () async {
+                final x = await pickOne<Relation>(
+                  context,
+                  title: 'وش يكون لك؟',
+                  values: Relation.values,
+                  label: (x) => x.chip,
+                  selected: r,
+                );
+                if (x != null && x != r) onChanged(applyRelation(p, x));
+              },
+            ),
+          ],
         ),
         if (feats.isNotEmpty) ...[
           FieldLabel('يتفعّل مع ${p.name.isEmpty ? 'الشخص' : p.name}'),
@@ -355,22 +368,20 @@ class ContactPlanFields extends StatelessWidget {
                     ),
                   ),
                   if (p.visitDay != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                      child: ChoiceChips<int>(
-                        values: const [
-                          DateTime.saturday,
-                          DateTime.sunday,
-                          DateTime.monday,
-                          DateTime.tuesday,
-                          DateTime.wednesday,
-                          DateTime.thursday,
-                          DateTime.friday,
-                        ],
-                        label: (d) => arabicWeekdays[d]!,
-                        selected: (d) => d == p.visitDay,
-                        onSelected: (d) => onChanged(p.copyWith(visitDay: d)),
-                      ),
+                    SettingsRow(
+                      icon: Icons.event_outlined,
+                      title: 'يوم الزيارة',
+                      value: arabicWeekdays[p.visitDay]!,
+                      onTap: () async {
+                        final d = await pickOne<int>(
+                          context,
+                          title: 'يوم الزيارة',
+                          values: weekOrder,
+                          label: (d) => arabicWeekdays[d]!,
+                          selected: p.visitDay,
+                        );
+                        if (d != null) onChanged(p.copyWith(visitDay: d));
+                      },
                     ),
                 ],
               ),

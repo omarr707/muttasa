@@ -33,6 +33,12 @@ IconData outingIcon(OutingKind k) => switch (k) {
   OutingKind.cafe => Icons.local_cafe_outlined,
 };
 
+String _every(int w) => switch (w) {
+  1 => 'أسبوعيًا',
+  2 => 'كل أسبوعين',
+  _ => 'شهريًا',
+};
+
 /// الطلعات: تبويبان، خرجة الأصحاب وطلعة العائلة. كل واحدة بأيامها وفترتها
 /// ومدتها وتكرارها، ثابتة أو مقترحة، ومع مين.
 class OutingsPage extends ConsumerStatefulWidget {
@@ -65,13 +71,28 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
           style: T.meta.copyWith(color: c.muted),
         ),
         const SizedBox(height: 8),
-        ChoiceChips<OutingKind>(
-          values: OutingKind.values,
-          label: (k) => k.label,
-          selected: (k) => k == _tab,
-          onSelected: (k) => setState(() => _tab = k),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              icon: Icons.category_outlined,
+              title: 'نوع الطلعة',
+              value: _tab.label,
+              onTap: () async {
+                final k = await pickOne<OutingKind>(
+                  context,
+                  title: 'نوع الطلعة',
+                  subtitle: 'كل نوع له إعداده',
+                  values: OutingKind.values,
+                  label: (k) =>
+                      cfg.outing(k).enabled ? '${k.label} ✓' : k.label,
+                  selected: _tab,
+                );
+                if (k != null) setState(() => _tab = k);
+              },
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         SettingsGroup(
           children: [
             SettingsRow(
@@ -145,21 +166,37 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
                   if (v != null) set(o.copyWith(duration: v));
                 },
               ),
+              SettingsRow(
+                icon: Icons.repeat,
+                title: 'كم مرة؟',
+                value: _every(o.everyWeeks),
+                onTap: () async {
+                  final v = await pickOne<int>(
+                    context,
+                    title: 'كم مرة؟',
+                    values: const [1, 2, 4],
+                    label: _every,
+                    selected: o.everyWeeks,
+                  );
+                  if (v != null) set(o.copyWith(everyWeeks: v));
+                },
+              ),
+              SettingsRow(
+                icon: Icons.push_pin_outlined,
+                title: 'ثابتة أو مقترحة؟',
+                value: o.suggested ? 'مقترحة' : 'ثابتة',
+                onTap: () async {
+                  final v = await pickOne<bool>(
+                    context,
+                    title: 'ثابتة أو مقترحة؟',
+                    values: const [true, false],
+                    label: (v) => v ? 'مقترحة' : 'ثابتة',
+                    selected: o.suggested,
+                  );
+                  if (v != null) set(o.copyWith(suggested: v));
+                },
+              ),
             ],
-          ),
-          label('كم مرة؟'),
-          Segmented<int>(
-            values: const [1, 2, 4],
-            labels: const ['أسبوعيًا', 'كل أسبوعين', 'شهريًا'],
-            selected: o.everyWeeks,
-            onChanged: (v) => set(o.copyWith(everyWeeks: v)),
-          ),
-          label('ثابتة أو مقترحة؟'),
-          Segmented<bool>(
-            values: const [true, false],
-            labels: const ['مقترحة', 'ثابتة'],
-            selected: o.suggested,
-            onChanged: (v) => set(o.copyWith(suggested: v)),
           ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(4, 6, 4, 0),
@@ -210,40 +247,51 @@ class _OutingsPageState extends ConsumerState<OutingsPage> {
               ),
             ),
           ],
-          label('مع مين؟ (اختياري)'),
+          const SizedBox(height: 8),
           if (people.isEmpty)
-            Text(
-              'أضف أشخاصًا من روتيني › التواصل مع الناس، وتقدر تختارهم هنا.',
-              style: T.meta.copyWith(color: c.muted),
-            )
-          else ...[
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final p in people)
-                  FilterChip(
-                    label: Text(p.name),
-                    selected: o.people.contains(p.id),
-                    showCheckmark: false,
-                    onSelected: (on) => set(
-                      o.copyWith(
-                        people: on
-                            ? [...o.people, p.id]
-                            : (o.people.where((x) => x != p.id).toList()),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(4, 6, 4, 0),
+              padding: const EdgeInsetsDirectional.fromSTEB(4, 10, 4, 0),
               child: Text(
-                'إذا تمّت الطلعة تنحسب تواصلًا مع اللي اخترتهم.',
+                'أضف أشخاصًا من روتيني › التواصل مع الناس، وتقدر تختارهم هنا.',
                 style: T.meta.copyWith(color: c.muted),
               ),
+            )
+          else
+            SettingsGroup(
+              children: [
+                SettingsRow(
+                  icon: Icons.people_outline,
+                  title: 'مع مين؟',
+                  subtitle: 'إذا تمّت تنحسب تواصلًا معهم',
+                  value: o.people.isEmpty
+                      ? 'اختياري'
+                      : [
+                          for (final p in people)
+                            if (o.people.contains(p.id)) p.name,
+                        ].join('، '),
+                  onTap: () async {
+                    final v = await editInSheet<List<String>>(
+                      context,
+                      title: 'مع مين؟',
+                      subtitle: 'إذا تمّت الطلعة تنحسب تواصلًا معهم',
+                      initial: o.people,
+                      builder: (ctx, sel, put) => ChoiceChips<String>(
+                        values: [for (final p in people) p.id],
+                        label: (id) =>
+                            people.firstWhere((p) => p.id == id).name,
+                        selected: sel.contains,
+                        onSelected: (id) => put(
+                          sel.contains(id)
+                              ? sel.where((x) => x != id).toList()
+                              : [...sel, id],
+                        ),
+                      ),
+                    );
+                    if (v != null) set(o.copyWith(people: v));
+                  },
+                ),
+              ],
             ),
-          ],
         ],
         const SizedBox(height: 24),
       ],
