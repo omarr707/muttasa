@@ -1369,6 +1369,21 @@ class _PendingStrip extends ConsumerWidget {
   }
 }
 
+/// «بانتظار ردّك» للمواعيد بس (في «مواعيدي»): دعوات وطلعات ما رديت
+/// عليها، ومواعيد تغيّرت.
+class PendingInvites extends ConsumerWidget {
+  const PendingInvites({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(groupsProvider);
+    final items = [
+      for (final i in ref.read(groupsProvider.notifier).pending())
+        if (i.kind == SharedKind.event) i,
+    ];
+    return _PendingStrip(items: items, showGroup: true);
+  }
+}
+
 String pendingLine(SharedItem i, GroupsSnapshot s, bool showGroup) {
   final g = s.group(i.groupId);
   final who = g?.nameOf(i.by) ?? '';

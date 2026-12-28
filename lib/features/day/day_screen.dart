@@ -434,7 +434,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               ),
             const Spacer(),
             // «ارجع للحين» بين الزرين تحت، عشان ما تغطي البطاقات.
-            if (isToday && !_grid && _awayFromNow) ...[
+            if (isToday && !_grid && !_monthView && _awayFromNow) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: FilledButton.icon(

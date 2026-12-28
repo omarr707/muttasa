@@ -9,7 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../state/providers.dart';
 import '../settings/settings_screen.dart' show pushPage;
-import '../home/sharing_page.dart' show openSharedItem;
+import '../home/sharing_page.dart' show openSharedItem, PendingInvites;
 import '../home/groups.dart' show groupsProvider;
 import 'item_sheet.dart' show showItemSheet;
 import 'add_sheet.dart' show showAddSheet;
@@ -248,12 +248,15 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
           },
         ),
         const SizedBox(height: 8),
+        // التاريخ المختار فوق قائمته دايمًا، و«اليوم» تمييز له بس.
         SectionTitle(
-          sel == today
-              ? 'اليوم'
-              : sel == today.add(1)
-              ? 'بكرة'
-              : fmtDayLong(sel),
+          nums(
+            sel == today
+                ? 'اليوم · ${fmtDayLong(sel)}'
+                : sel == today.add(1)
+                ? 'بكرة · ${fmtDayLong(sel)}'
+                : fmtDayLong(sel),
+          ),
         ),
         if (dayList.isEmpty)
           Padding(
@@ -276,9 +279,11 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
             child: Column(children: [for (final e in next) row(e, true)]),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        const PendingInvites(),
+        const SizedBox(height: 4),
         _Note(
-          'هنا المؤكد بس: مواعيدك، زواجات، طلعات، مناسبات أشخاصك، ومواعيد مجموعاتك اللي أكّدت حضورها. الدعوات اللي تنتظر ردك في «مشاركة».',
+          'هنا المؤكد بس: مواعيدك، زواجات، طلعات، مناسبات أشخاصك، ومواعيد مجموعاتك اللي أكّدت حضورها. الدعوات اللي تنتظر ردك فوق في «بانتظار ردّك».',
           color: c.muted,
         ),
       ],
@@ -401,7 +406,10 @@ class _MonthGrid extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSel ? c.accentSoft.withValues(alpha: .55) : null,
           borderRadius: BorderRadius.circular(10),
-          border: Border(top: BorderSide(color: c.line)),
+          // اليوم: رقم معبّى. المختار: إطار (فما يختلطون).
+          border: isSel
+              ? Border.all(color: c.accent, width: 1.5)
+              : Border(top: BorderSide(color: c.line)),
         ),
         child: Column(
           children: [
