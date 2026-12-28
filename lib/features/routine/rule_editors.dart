@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:schedule_core/schedule_core.dart';
 
 import '../../core/pickers.dart';
+import '../../core/setting_row.dart';
 import '../../core/icons.dart';
 import '../meds/meds.dart' show MedsScreen;
 import 'sport_plan.dart' show SportSetupPage;
@@ -806,6 +807,104 @@ class _FlexEditorState extends State<_FlexEditor> {
   Window _w(int i) =>
       _windows.isEmpty ? Window.any : _windows[i.clamp(0, _windows.length - 1)];
 
+  String _recLabel() => switch (_rec) {
+    _RecType.daily => 'كل يوم',
+    _RecType.weekdays =>
+      _days.length == 7
+          ? 'كل يوم'
+          : [
+              for (final d in weekOrder)
+                if (_days.contains(d)) arabicWeekdays[d]!,
+            ].join('، '),
+    _RecType.perWeek => nums('$_n ${_n == 1 ? 'مرة' : 'مرات'} بالأسبوع'),
+    _RecType.everyWeeks =>
+      '${_everyLabel(_everyN)} · ${arabicWeekdays[_everyWd]}',
+  };
+
+  static String _everyLabel(int n) => switch (n) {
+    1 => 'كل أسبوع',
+    2 => 'كل أسبوعين',
+    4 => 'كل شهر',
+    8 => 'كل شهرين',
+    13 => 'كل 3 شهور',
+    _ => nums('كل $n أسابيع'),
+  };
+
+  /// ورقة التكرار: «أيام محددة» بس تكشف الأيام، و«عدد بالأسبوع» تكشف العدد.
+  Future<void> _pickRec() async {
+    final v = await editInSheet<(_RecType, Set<int>, int, int, int)>(
+      context,
+      title: 'التكرار',
+      initial: (_rec, _days, _n, _everyN, _everyWd),
+      canSave: (v) => v.$1 != _RecType.weekdays || v.$2.isNotEmpty,
+      builder: (ctx, v, set) {
+        final c = ctx.c;
+        final (rec, days, n, every, wd) = v;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ChoiceChips<_RecType>(
+              values: _RecType.values,
+              label: (r) => switch (r) {
+                _RecType.daily => 'كل يوم',
+                _RecType.weekdays => 'أيام محددة',
+                _RecType.perWeek => 'عدد مرات بالأسبوع',
+                _RecType.everyWeeks => 'كل كم أسبوع',
+              },
+              selected: (r) => r == rec,
+              onSelected: (r) => set((r, days, n, every, wd)),
+            ),
+            if (rec == _RecType.weekdays) ...[
+              const FieldLabel('الأيام'),
+              WeekdayPicker(
+                selected: days,
+                onChanged: (s) => set((rec, s, n, every, wd)),
+              ),
+            ],
+            if (rec == _RecType.perWeek) ...[
+              const FieldLabel('كم مرة بالأسبوع؟'),
+              ChoiceChips<int>(
+                values: const [1, 2, 3, 4, 5, 6],
+                label: (k) => nums('$k'),
+                selected: (k) => k == n,
+                onSelected: (k) => set((rec, days, k, every, wd)),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'نوزّعها على الأسبوع ونختار الأيام اللي فيها مكان.',
+                style: TextStyle(color: c.muted, fontSize: 12),
+              ),
+            ],
+            if (rec == _RecType.everyWeeks) ...[
+              const FieldLabel('كل كم؟'),
+              ChoiceChips<int>(
+                values: const [1, 2, 3, 4, 6, 8, 13],
+                label: _everyLabel,
+                selected: (k) => k == every,
+                onSelected: (k) => set((rec, days, n, k, wd)),
+              ),
+              const FieldLabel('في يوم'),
+              ChoiceChips<int>(
+                values: weekOrder,
+                label: (d) => arabicWeekdays[d]!,
+                selected: (d) => d == wd,
+                onSelected: (d) => set((rec, days, n, every, d)),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+    if (v == null) return;
+    setState(() {
+      _rec = v.$1;
+      _days = v.$2;
+      _n = v.$3;
+      _everyN = v.$4;
+      _everyWd = v.$5;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
@@ -876,61 +975,51 @@ class _FlexEditorState extends State<_FlexEditor> {
           autofocus: _title.text.isEmpty,
           onChanged: (_) => setState(() {}),
         ),
-        const FieldLabel('التكرار'),
-        ChoiceChips<_RecType>(
-          values: _RecType.values,
-          label: (r) => switch (r) {
-            _RecType.daily => 'كل يوم',
-            _RecType.weekdays => 'أيام محددة',
-            _RecType.perWeek => 'عدد بالأسبوع',
-            _RecType.everyWeeks => 'كل كم أسبوع',
-          },
-          selected: (r) => r == _rec,
-          onSelected: (r) => setState(() => _rec = r),
+        // صفوف تعرض القيمة، واللمسة تفتح ورقة الاختيار (umar 2026-12-28).
+        SettingGroup(
+          children: [
+            SettingRow(label: 'التكرار', value: _recLabel(), onTap: _pickRec),
+            SettingRow(
+              label: 'المدة',
+              value: fmtDuration(_duration),
+              onTap: () async {
+                final v = await pickDurationRow(
+                  context,
+                  initial: _duration,
+                  title: 'مدة الجلسة',
+                );
+                if (v != null) setState(() => _duration = v);
+              },
+            ),
+            for (var i = 0; i < _perDay; i++)
+              Builder(
+                builder: (_) {
+                  final when = WhenChoice(
+                    window: _w(i),
+                    exact: i == 0 ? _preferred : null,
+                  );
+                  return SettingRow(
+                    label: _perDay == 1 ? 'الوقت' : 'وقت الجلسة ${i + 1}',
+                    value: when.label,
+                    hint: when.hint,
+                    onTap: () async {
+                      final v = await pickWhen(context, initial: when);
+                      if (v == null) return;
+                      setState(() {
+                        while (_windows.length <= i) {
+                          _windows.add(
+                            _windows.isEmpty ? Window.any : _windows.last,
+                          );
+                        }
+                        _windows[i] = v.isExact ? Window.any : v.window;
+                        if (i == 0) _preferred = v.exact;
+                      });
+                    },
+                  );
+                },
+              ),
+          ],
         ),
-        if (_rec == _RecType.weekdays) ...[
-          const SizedBox(height: 8),
-          WeekdayPicker(
-            selected: _days,
-            onChanged: (s) => setState(() => _days = s),
-          ),
-        ],
-        if (_rec == _RecType.perWeek) ...[
-          const SizedBox(height: 8),
-          ChoiceChips<int>(
-            values: const [1, 2, 3, 4, 5, 6],
-            label: (n) => '$n',
-            selected: (n) => n == _n,
-            onSelected: (n) => setState(() => _n = n),
-          ),
-          Text(
-            'نوزّعها على الأسبوع ونختار الأيام اللي فيها مكان.',
-            style: TextStyle(color: c.muted, fontSize: 12),
-          ),
-        ],
-        if (_rec == _RecType.everyWeeks) ...[
-          const SizedBox(height: 8),
-          ChoiceChips<int>(
-            values: const [1, 2, 3, 4, 6, 8, 13],
-            label: (n) => switch (n) {
-              1 => 'كل أسبوع',
-              2 => 'كل أسبوعين',
-              4 => 'كل شهر',
-              8 => 'كل شهرين',
-              13 => 'كل 3 شهور',
-              _ => nums('كل $n أسابيع'),
-            },
-            selected: (n) => n == _everyN,
-            onSelected: (n) => setState(() => _everyN = n),
-          ),
-          const FieldLabel('في يوم'),
-          ChoiceChips<int>(
-            values: weekOrder,
-            label: (d) => arabicWeekdays[d]!,
-            selected: (d) => d == _everyWd,
-            onSelected: (d) => setState(() => _everyWd = d),
-          ),
-        ],
         if (_isHobby) ...[
           const FieldLabel('مشروعك الصغير (اختياري)'),
           TextField(
@@ -940,28 +1029,8 @@ class _FlexEditorState extends State<_FlexEditor> {
             ),
           ),
         ],
-        const FieldLabel('مدة الجلسة'),
-        DurationPicker(
-          value: _duration,
-          options: const [15, 30, 45, 60, 90],
-          onChanged: (v) => setState(() => _duration = v),
-        ),
-        for (var i = 0; i < _perDay; i++) ...[
-          FieldLabel(_perDay == 1 ? 'الفترة المفضلة' : 'فترة الجلسة ${i + 1}'),
-          ChoiceChips<Window>(
-            values: Window.values,
-            label: (w) => w.label,
-            selected: (w) => w == _w(i),
-            onSelected: (w) => setState(() {
-              while (_windows.length <= i) {
-                _windows.add(_windows.isEmpty ? Window.any : _windows.last);
-              }
-              _windows[i] = w;
-            }),
-          ),
-        ],
         MoreOptions(
-          summary: 'السعر، الأيقونة، عدد الجلسات، الوقت المفضل، التسجيل',
+          summary: 'السعر، الأيقونة، عدد الجلسات، التسجيل',
           children: [
             if (!isMeal && !isQuran) ...[
               const FieldLabel('السعر للمرة (اختياري)'),
@@ -1004,23 +1073,6 @@ class _FlexEditorState extends State<_FlexEditor> {
                 onSelected: (n) => setState(() => _perDay = n),
               ),
             ],
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('وقت مفضل'),
-              subtitle: Text(
-                _preferred == null
-                    ? 'نختار أول وقت فاضي داخل الفترة'
-                    : 'نبدأ البحث من ${fmtTime(_preferred!)}',
-              ),
-              value: _preferred != null,
-              onChanged: (v) => setState(() => _preferred = v ? 17 * 60 : null),
-            ),
-            if (_preferred != null)
-              TimeField(
-                label: 'الوقت المفضل',
-                value: _preferred!,
-                onChanged: (v) => setState(() => _preferred = v),
-              ),
             if (!isMeal) ...[
               const FieldLabel('طريقة التسجيل'),
               ChoiceChips<TrackMode>(

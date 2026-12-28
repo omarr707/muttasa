@@ -1178,7 +1178,11 @@ class _SuddenSheetState extends ConsumerState<_SuddenSheet> {
           await ctrl.markDone(today, same, at: from);
           if (!mounted) return;
           Navigator.pop(context);
-          undoToast(context, snap, 'سجّلنا «${same.title}» من ${fmtTime(from)}');
+          undoToast(
+            context,
+            snap,
+            'سجّلنا «${same.title}» من ${fmtTime(from)}',
+          );
           return;
         }
       }

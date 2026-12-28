@@ -275,3 +275,30 @@ ReflowResult reflowAfter(DayPlan plan, PlanItem item, int newStart) {
   }
   return ReflowResult(moves, overlapped);
 }
+
+/// الفترات الفاضية في [plan] من [from] لين موعد النوم (أو [to])، بما فيها
+/// الفراغات القصيرة بين الأنشطة. كل فترة طولها [minLength] دقيقة أو أكثر.
+/// النوم والدوام وكل المحجوز ما يحسب فاضي.
+List<Span> freeGaps(
+  DayPlan plan, {
+  int from = 0,
+  int? to,
+  int minLength = 10,
+  bool passWork = false,
+}) {
+  final end = (to ?? plan.bedtime).clamp(0, minutesPerDay);
+  final busy = [
+    for (final b in plan.busy)
+      if (!(passWork && b.kind == BusyKind.work)) b.span,
+  ]..sort((a, b) => a.start.compareTo(b.start));
+  final out = <Span>[];
+  var cursor = from.clamp(0, minutesPerDay);
+  for (final b in busy) {
+    if (b.end <= cursor) continue;
+    if (b.start >= end) break;
+    if (b.start - cursor >= minLength) out.add(Span(cursor, b.start));
+    if (b.end > cursor) cursor = b.end;
+  }
+  if (end - cursor >= minLength) out.add(Span(cursor, end));
+  return out;
+}

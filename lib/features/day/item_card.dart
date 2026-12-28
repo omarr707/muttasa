@@ -1269,6 +1269,37 @@ class ReminderLineTile extends ConsumerWidget {
                         decorationColor: c.muted,
                       ),
                     ),
+                    // الطريق يتداخل مع شي ثابت (مثل «توصيل (دورك)»): ننبّه.
+                    if (line.kind == LineKind.commute && !line.done)
+                      Builder(
+                        builder: (_) {
+                          final dur = int.tryParse(line.subtitle ?? '') ?? 0;
+                          final hit = ref
+                              .watch(dayPlanProvider(date))
+                              .items
+                              .where(
+                                (i) =>
+                                    i.fixed &&
+                                    i.kind != ItemKind.work &&
+                                    i.start < line.minute + dur &&
+                                    i.end > line.minute,
+                              )
+                              .firstOrNull;
+                          if (dur == 0 || hit == null) {
+                            return const SizedBox.shrink();
+                          }
+                          return Text(
+                            nums(
+                              'يتداخل مع «${hit.title}» (${fmtRange(hit.start, hit.end % minutesPerDay)})',
+                            ),
+                            maxLines: 2,
+                            style: T.micro.copyWith(
+                              color: c.warn,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          );
+                        },
+                      ),
                     // اقتراح الطريق بسطر لحاله عشان ما ينقص.
                     if (line.kind == LineKind.commute &&
                         !line.done &&

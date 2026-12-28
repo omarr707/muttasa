@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muttasa/core/form_sheet.dart' show SaveBar;
-import 'package:muttasa/features/day/hours.dart' show FoldGap;
+import 'package:muttasa/features/routine/rule_editors.dart' show editRuleConfig;
+import 'package:muttasa/core/widgets.dart' show WeekdayPicker;
+import 'package:muttasa/features/day/hours.dart' show FoldGap, SleepBlock;
 import 'package:muttasa/app.dart';
 import 'package:muttasa/features/day/notification_open.dart';
 import 'package:muttasa/features/settings/people_bulk.dart';
@@ -1947,7 +1949,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'خالد');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('كل أسبوع'));
+    // «تتكرر؟» صف يعرض القيمة، واللمسة تفتح الاختيار.
+    final rep = find.text('تتكرر؟', skipOffstage: false);
+    await Scrollable.ensureVisible(tester.element(rep), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(rep);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كل أسبوع').last);
+    await tester.pumpAndSettle();
+    expect(find.text('كل أسبوع'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, 900));
     await tester.pumpAndSettle();
     // الزواج لين 12: بعد موعد النوم، فنقول إن النوم يتأخّر.
     expect(find.textContaining('بعد وقت نومك المخطط'), findsOneWidget);
@@ -2062,7 +2073,7 @@ void main() {
     final ctx = tester.element(find.byType(MaterialApp).first);
     final container = ProviderScope.containerOf(ctx);
     final now = container.read(nowMinuteProvider);
-    final add = find.text('+ أضف').hitTestable();
+    final add = find.text('+ أضف هنا').hitTestable();
     await tester.scrollUntilVisible(
       add,
       200,
@@ -2081,16 +2092,135 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('أضف في هذا الوقت'), findsOneWidget);
     // فراغ بدأ قبل الحين: يبدأ من الحين (مقرّب لخمس دقايق)، مو وقت فات.
+    // والمدة المقترحة تخلص قبل أقرب التزام (ساعة بالكثير).
     final from = gap.from < now ? ((now + 4) ~/ 5) * 5 : gap.from;
+    final to = gap.to - from > 60 ? from + 60 : gap.to;
     expect(
       find.textContaining(
         nums(
-          '${fmtDayLong(container.read(todayProvider))} · ${fmtRange(from, gap.to % minutesPerDay)}',
+          '${fmtDayLong(container.read(todayProvider))} · ${fmtRange(from, to % minutesPerDay)}',
         ),
       ),
       findsOneWidget,
     );
     await shot(tester, 'gap_add');
+  });
+
+  testWidgets('يومي: «العودة لليوم» ثابتة، واليوم بإطار، والطي يطوي الليل', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final container = ProviderScope.containerOf(ctx);
+    final today = container.read(todayProvider);
+    expect(find.text('يومي'), findsWidgets);
+    expect(find.text('العودة لليوم'), findsNothing);
+    // نتصفّح بعد يومين.
+    container.read(selectedDayProvider.notifier).set(today.add(2));
+    await tester.pumpAndSettle();
+    expect(find.text('العودة لليوم'), findsOneWidget);
+    // تنزل في الجدول: الزر يبقى ظاهر.
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -900),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('العودة لليوم').hitTestable(), findsOneWidget);
+    await shot(tester, 'day_back_today');
+    // تفتح الليل بيدك، تنزل، تضغط «طي الفترات»، ترجع فوق: مطوي.
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 900),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.expand_more).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(SleepBlock), findsWidgets);
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    final foldBtn = find.text('طي الفترات', skipOffstage: false).first;
+    await Scrollable.ensureVisible(tester.element(foldBtn), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(foldBtn);
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 2000),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SleepBlock), findsNothing);
+    expect(find.text('عرض كل الساعات'), findsOneWidget);
+    // «العودة لليوم»: يرجع لليوم.
+    await tester.tap(find.text('العودة لليوم'));
+    await tester.pumpAndSettle();
+    expect(container.read(selectedDayProvider), today);
+    expect(find.text('العودة لليوم'), findsNothing);
+  });
+
+  testWidgets('نموذج القيلولة: صفوف تعرض القيمة، واللمسة تفتح الاختيار', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byType(MaterialApp).first);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    RuleConfig? out;
+    unawaited(
+      editRuleConfig(
+        nav.context,
+        const FlexConfig(
+          kind: RuleKind.habit,
+          title: 'قيلولة',
+          icon: 'bed',
+          recurrence: Daily(),
+          duration: 45,
+          windows: [Window.afternoon],
+        ),
+      ).then((v) => out = v),
+    );
+    await tester.pumpAndSettle();
+    expect(ctx.mounted, isTrue);
+    expect(find.text('التكرار'), findsOneWidget);
+    expect(find.text('كل يوم'), findsOneWidget);
+    expect(find.text('45 دقيقة'), findsOneWidget);
+    // ما فيه أيام الأسبوع ولا شبكة مدد مفتوحة.
+    expect(find.byType(WeekdayPicker), findsNothing);
+    await shot(tester, 'nap_rows');
+    // التكرار: «أيام محددة» بس يكشف الأيام.
+    await tester.tap(find.text('التكرار'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WeekdayPicker), findsNothing);
+    await tester.tap(find.text('أيام محددة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WeekdayPicker), findsOneWidget);
+    await shot(tester, 'nap_repeat');
+    await tester.tap(find.text('عدد مرات بالأسبوع'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WeekdayPicker), findsNothing);
+    expect(find.text('كم مرة بالأسبوع؟'), findsOneWidget);
+    await tester.tap(find.text('تمّ'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 مرات بالأسبوع'), findsOneWidget);
+    // الوقت: فترة مفضلة أو وقت محدد.
+    await tester.tap(find.text('الوقت'));
+    await tester.pumpAndSettle();
+    expect(find.text('فترة مفضلة'), findsOneWidget);
+    expect(find.text('وقت محدد'), findsOneWidget);
+    await shot(tester, 'nap_when');
+    await tester.tap(find.text('وقت محدد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تمّ'));
+    await tester.pumpAndSettle();
+    expect(find.text('وقت محدد تختاره أنت'), findsOneWidget);
+    await tester.tap(find.text('احفظ'));
+    await tester.pumpAndSettle();
+    final cfg = out as FlexConfig;
+    expect(cfg.recurrence, isA<TimesPerWeek>());
+    expect(cfg.preferred, 17 * 60);
   });
 
   testWidgets('التحديات: المشي من سجلاتك، إنجازاتنا، وتحدي جديد', (
