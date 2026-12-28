@@ -1316,6 +1316,12 @@ Future<void> openSharedItem(
   final router = GoRouter.maybeOf(context);
   final local = Navigator.maybeOf(context);
   if (router != null) {
+    // صفحات مفتوحة فوق التبويبات كلها (قائمة من «حقيبتي»): نسكّرها، وإلا
+    // تنفتح البطاقة وراها.
+    Navigator.maybeOf(
+      context,
+      rootNavigator: true,
+    )?.popUntil((r) => r.settings is Page || r.isFirst);
     router.go('/share');
     await WidgetsBinding.instance.endOfFrame;
   }

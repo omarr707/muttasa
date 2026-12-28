@@ -21,7 +21,8 @@ import 'package:muttasa/data/defaults.dart';
 import 'package:muttasa/data/library.dart';
 import 'package:muttasa/data/repository.dart';
 import 'package:muttasa/features/challenges/challenges.dart';
-import 'package:muttasa/features/home/sharing_page.dart' show unreadOf;
+import 'package:muttasa/features/home/sharing_page.dart'
+    show GroupPage, unreadOf;
 import 'package:muttasa/features/home/groups.dart';
 import 'package:muttasa/features/routine/study.dart';
 import 'package:muttasa/features/day/occasion.dart' show occOf;
@@ -3768,8 +3769,20 @@ void main() {
     await tester.tap(find.text('زيت'));
     await tester.pumpAndSettle();
     await shot(tester, 'v6_trip');
+    expect(find.text('الباقي (2)'), findsOneWidget);
     expect(find.text('خلّصت التسوّق'), findsOneWidget);
     await calm(tester);
+    // من القائمة نفسها في «حقيبتي»: نفس الطريق، وتوصل لبطاقتها.
+    await tester.tap(find.text('حقيبتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مقاضي الشهر').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('شاركها مع مجموعة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GroupPage).hitTestable(), findsOneWidget);
+    expect(fake.added.length, n + 4);
+    await tester.pump(const Duration(minutes: 6));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('v5: الوضع الداكن', (tester) async {
@@ -3881,6 +3894,10 @@ class FakeGroups extends GroupsRemote {
           payload: p,
           by: 'me',
           at: DateTime(2026, 11, 26, 10),
+          doneBy: done.contains(addedIds[n]) ? 'me' : null,
+          doneAt: done.contains(addedIds[n])
+              ? DateTime(2026, 11, 26, 10)
+              : null,
         ),
       for (final i in snap.items)
         done.contains(i.id)

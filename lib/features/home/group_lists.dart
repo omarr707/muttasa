@@ -669,7 +669,11 @@ class _TableRow extends StatelessWidget {
     this.lead,
     this.trail,
     this.under,
+    this.onName,
   });
+
+  /// لمسة على اسم الغرض: تأشّره، مثل القائمة السريعة.
+  final VoidCallback? onName;
   final String name;
   final int qty;
   final num? price;
@@ -688,11 +692,21 @@ class _TableRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final total = price == null ? '—' : nums(_n(price! * qty));
-    final label = Text(
-      name,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: T.body,
+    final label = InkWell(
+      onTap: onName,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: onName == null ? 0 : 44),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          heightFactor: 1,
+          child: Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: T.body,
+          ),
+        ),
+      ),
     );
     final field = _PriceField(
       key: fieldKey,
@@ -1138,6 +1152,7 @@ class _GroupListPageState extends ConsumerState<GroupListPage> {
     qty: i.qty,
     price: i.price,
     lead: _TickBox(item: i, onTap: () => _tick(i)),
+    onName: () => _tick(i),
     onQty: (q) => _ctrl.update(i, {'q': q}),
     onPrice: (p) => _ctrl.update(i, {'p': p}),
     under: _sendLine(i, st),
