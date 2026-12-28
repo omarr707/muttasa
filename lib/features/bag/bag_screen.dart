@@ -11,6 +11,7 @@ import '../challenges/challenges_page.dart' show openChallenges;
 import '../car/car_model.dart' show carDues, carOf;
 import '../car/car_page.dart' show openCarPage;
 import '../day/night.dart' show JournalPage, allJournal;
+import '../home/sharing_page.dart' show SharedListsSection;
 import '../lists/task_lists.dart' show taskListsProvider;
 import '../settings/contacts_screens.dart'
     show ContactsSettingsPage, OccasionsPage;
@@ -33,8 +34,9 @@ class BagScreen extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: const [
             TabTitle('حقيبتي', subtitle: 'قوائمك وأغراضك في مكان واحد.'),
-            SectionTitle('التسوّق'),
+            SectionTitle('قوائم التسوّق · أنت بس تشوفها'),
             ShopSection(),
+            SharedListsSection(),
             SectionTitle('أغراضي'),
             _Rows(),
           ],
